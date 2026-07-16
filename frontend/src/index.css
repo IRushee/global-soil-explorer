@@ -26,10 +26,10 @@
   --border-primary: rgba(60, 54, 47, 0.07);
   --border-secondary: rgba(60, 54, 47, 0.04);
   
-  /* Softer slate-charcoal text contrast */
-  --text-primary: #2c323e;
-  --text-secondary: #4e5564;
-  --text-muted: #7e8796;
+  /* Bolder slate-charcoal text contrast for high readability */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
   
   /* Soft translucent card variables */
   --card-bg: rgba(60, 54, 47, 0.015);
@@ -37,7 +37,7 @@
   
   --btn-inactive-bg: rgba(60, 54, 47, 0.025);
   --btn-inactive-border: rgba(60, 54, 47, 0.05);
-  --btn-inactive-text: #4e5564;
+  --btn-inactive-text: #334155;
 }
 
 .dark {
@@ -48,10 +48,10 @@
   --border-primary: rgba(255, 255, 255, 0.07);
   --border-secondary: rgba(255, 255, 255, 0.04);
   
-  /* Soft slate-grey text values */
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
-  --text-muted: #5c6a7e;
+  /* Crisp bright text values for dark mode visibility */
+  --text-primary: #f8fafc;
+  --text-secondary: #e2e8f0;
+  --text-muted: #94a3b8;
   
   /* Soft translucent card variables */
   --card-bg: rgba(255, 255, 255, 0.015);
@@ -59,7 +59,7 @@
   
   --btn-inactive-bg: rgba(255, 255, 255, 0.025);
   --btn-inactive-border: rgba(255, 255, 255, 0.05);
-  --btn-inactive-text: #94a3b8;
+  --btn-inactive-text: #e2e8f0;
 }
 
 /* Base layout resets */

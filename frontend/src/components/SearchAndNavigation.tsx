@@ -210,7 +210,7 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full bg-transparent border-none outline-none px-3 py-2.5 text-xs text-theme-text placeholder-theme-text-muted"
+          className="w-full bg-transparent border-none outline-none px-3 py-2.5 text-[13px] text-theme-text placeholder-theme-text-muted"
         />
         {query && (
           <button
@@ -237,7 +237,7 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
                     key={item.id}
                     onClick={() => handleSelect(item)}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    className={`flex items-center gap-2.5 px-3.5 py-2.5 text-xs transition-colors cursor-pointer border-b border-theme-border-sec last:border-none ${
+                    className={`flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] transition-colors cursor-pointer border-b border-theme-border-sec last:border-none ${
                       isActive ? 'bg-teal-500/10 text-teal-650 dark:text-teal-400 font-semibold border-l-2 border-teal-500' : 'text-theme-text-sec hover:bg-theme-btn-bg/50 hover:text-theme-text'
                     }`}
                   >
@@ -251,7 +251,7 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
               })}
             </ul>
           ) : (
-            <div className="p-3 text-[11px] text-theme-text-muted italic text-center">
+            <div className="p-3 text-[13px] text-theme-text-muted italic text-center">
               No results found. Type coordinates (e.g. 52.0, 10.0) or place names.
             </div>
           )}
@@ -416,15 +416,15 @@ export const BookmarksPanel: React.FC = () => {
   )
 
   return (
-    <div className="flex flex-col gap-4 font-sans text-xs">
+    <div className="flex flex-col gap-4 font-sans text-[13px]">
       {/* Bookmarks Section */}
       <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
         <div className="flex justify-between items-center border-b border-theme-border-sec pb-1.5">
-          <span className="font-semibold text-theme-text uppercase tracking-wider text-[10px]">Saved Bookmarks</span>
+          <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Saved Bookmarks</span>
           {selectedCoordinate && !isCurrentBookmarked && (
             <button
               onClick={handleSaveCurrent}
-              className="text-[10px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-650 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
+              className="text-[12px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-650 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
             >
               Save Current
             </button>
@@ -444,11 +444,11 @@ export const BookmarksPanel: React.FC = () => {
                       type="text"
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
-                      className="w-full bg-theme-bg border border-theme-border rounded px-1.5 py-0.5 text-xs text-theme-text outline-none"
+                      className="w-full bg-theme-bg border border-theme-border rounded px-1.5 py-0.5 text-[13px] text-theme-text outline-none"
                     />
                     <button
                       onClick={() => saveRename(b)}
-                      className="px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 text-[10px]"
+                      className="px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 text-[12px]"
                     >
                       Save
                     </button>
@@ -484,7 +484,7 @@ export const BookmarksPanel: React.FC = () => {
             ))}
           </ul>
         ) : (
-          <div className="text-theme-text-muted italic text-[11px] text-center p-2">
+          <div className="text-theme-text-muted italic text-[13px] text-center p-2">
             No bookmarks saved. Click a location on map to save it.
           </div>
         )}
@@ -493,11 +493,11 @@ export const BookmarksPanel: React.FC = () => {
       {/* Recent History Section */}
       <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
         <div className="flex justify-between items-center border-b border-theme-border-sec pb-1.5">
-          <span className="font-semibold text-theme-text uppercase tracking-wider text-[10px]">Recent Searches</span>
+          <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Recent Searches</span>
           {history.length > 0 && (
             <button
               onClick={clearHistory}
-              className="text-[10px] text-theme-text-muted hover:text-theme-text cursor-pointer"
+              className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer"
             >
               Clear
             </button>
@@ -513,14 +513,14 @@ export const BookmarksPanel: React.FC = () => {
                 onClick={() => handleNavigate(h, h.name)}
               >
                 <span className="truncate text-theme-text-sec hover:text-theme-text flex-1">{h.name}</span>
-                <span className="text-[9px] font-mono text-theme-text-muted shrink-0">
+                <span className="text-[13px] font-mono text-theme-text-muted shrink-0">
                   {h.latitude.toFixed(3)}, {h.longitude.toFixed(3)}
                 </span>
               </li>
             ))}
           </ul>
         ) : (
-          <div className="text-theme-text-muted italic text-[11px] text-center p-2">
+          <div className="text-theme-text-muted italic text-[13px] text-center p-2">
             No recent search history.
           </div>
         )}

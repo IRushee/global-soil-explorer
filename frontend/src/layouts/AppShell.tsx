@@ -659,51 +659,51 @@ export const AppShell: React.FC = () => {
   const renderScientificProfile = () => {
     if (!selectedCoordinate) {
       return (
-        <div className="flex-1 p-5 text-theme-text-sec text-xs flex flex-col gap-4 overflow-y-auto font-sans leading-relaxed select-none">
+        <div className="flex-1 p-5 text-theme-text-sec text-[13px] flex flex-col gap-4 overflow-y-auto font-sans leading-relaxed select-none">
           <div className="flex flex-col gap-1.5 pb-3 border-b border-theme-border">
-            <h3 className="text-sm font-bold text-theme-text bg-gradient-to-r from-teal-500 to-cyan-500 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent">
+            <h3 className="text-[15px] font-bold text-theme-text bg-gradient-to-r from-teal-500 to-cyan-500 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent">
               Welcome to Global Soil Explorer
             </h3>
-            <p className="text-[11px] text-theme-text-muted">
+            <p className="text-[13px] text-theme-text-muted">
               An open-source Web GIS platform for exploring soil datasets and scientific characteristics.
             </p>
           </div>
 
           <div className="flex flex-col gap-3">
-            <span className="text-[10px] font-bold text-theme-text-muted uppercase tracking-wider">How to get started:</span>
+            <span className="text-[12px] font-bold text-theme-text-muted uppercase tracking-wider">How to get started:</span>
             
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[12px] shrink-0 mt-0.5">
                 1
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-theme-text">Select a Location</span>
-                <span className="text-[11px] text-theme-text-sec">Click any point on the map, or use the search box in the top-left to query coordinates.</span>
+                <span className="text-[13px] text-theme-text-sec">Click any point on the map, or use the search box in the top-left to query coordinates.</span>
               </div>
             </div>
 
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[12px] shrink-0 mt-0.5">
                 2
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-theme-text">View Soil Horizons</span>
-                <span className="text-[11px] text-theme-text-sec">Soil profiles are split into depth layers (horizons). Click a horizon card to reveal chemical and physical properties.</span>
+                <span className="text-[13px] text-theme-text-sec">Soil profiles are split into depth layers (horizons). Click a horizon card to reveal chemical and physical properties.</span>
               </div>
             </div>
 
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[12px] shrink-0 mt-0.5">
                 3
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-theme-text">Explore Interactive Glossary</span>
-                <span className="text-[11px] text-theme-text-sec">Click on any soil measurement (like pH, Base Saturation, or Organic Carbon) in the properties table to view its definition.</span>
+                <span className="text-[13px] text-theme-text-sec">Click on any soil measurement (like pH, Base Saturation, or Organic Carbon) in the properties table to view its definition.</span>
               </div>
             </div>
           </div>
 
-          <div className="mt-2 p-3 rounded-xl border border-theme-border bg-theme-btn-bg/35 text-[11px] text-theme-text-muted">
+          <div className="mt-2 p-3 rounded-xl border border-theme-border bg-theme-btn-bg/35 text-[13px] text-theme-text-muted">
             <span className="font-semibold text-theme-text block mb-1">💡 Pro-Tip</span>
             You can configure the active <strong className="text-theme-text">Study Area</strong> or active <strong className="text-theme-text">Dataset</strong> in the left <strong className="text-theme-text">Data</strong> panel.
           </div>
@@ -713,7 +713,7 @@ export const AppShell: React.FC = () => {
 
     if (loading && !activeObservation) {
       return (
-        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col items-center justify-center gap-4 font-sans">
+        <div className="flex-1 p-6 text-theme-text-sec text-[15px] flex flex-col items-center justify-center gap-4 font-sans">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-500"></div>
           <p className="text-theme-text-sec font-medium">Loading soil profile...</p>
         </div>
@@ -722,8 +722,8 @@ export const AppShell: React.FC = () => {
 
     if (error && !activeObservation) {
       return (
-        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto font-sans">
-          <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-xl text-xs text-red-650 dark:text-red-400">
+        <div className="flex-1 p-6 text-theme-text-sec text-[15px] flex flex-col gap-4 overflow-y-auto font-sans">
+          <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-xl text-[13px] text-red-650 dark:text-red-400">
             <span className="font-semibold block mb-1">Query Failed:</span>
             {error}
           </div>
@@ -733,8 +733,8 @@ export const AppShell: React.FC = () => {
 
     if (!activeObservation && !loading) {
       return (
-        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto font-sans">
-          <p className="italic text-xs text-theme-text-muted leading-relaxed">
+        <div className="flex-1 p-6 text-theme-text-sec text-[15px] flex flex-col gap-4 overflow-y-auto font-sans">
+          <p className="italic text-[13px] text-theme-text-muted leading-relaxed">
             Water or Unmapped Land. No soil profile is available for this coordinate.
           </p>
         </div>
@@ -746,7 +746,7 @@ export const AppShell: React.FC = () => {
     const activeProfile = profiles[activeProfileIndex] || profiles[0]
 
     return (
-      <div className="flex-1 p-5 text-theme-text-sec text-sm flex flex-col gap-5 overflow-y-auto select-none relative">
+      <div className="flex-1 p-5 text-theme-text-sec text-[15px] flex flex-col gap-5 overflow-y-auto select-none relative">
         {loading && (
           <div className="absolute top-0 left-0 right-0 h-1 bg-theme-btn-bg overflow-hidden z-20">
             <div className="h-full bg-teal-500 animate-pulse w-full duration-1000" style={{ animationDuration: '1.5s' }} />
@@ -754,7 +754,7 @@ export const AppShell: React.FC = () => {
         )}
 
         {error && activeObservation && (
-          <div className="bg-red-950/20 border border-red-900/50 p-3 rounded-xl text-xs text-red-650 dark:text-red-400">
+          <div className="bg-red-950/20 border border-red-900/50 p-3 rounded-xl text-[13px] text-red-650 dark:text-red-400">
             <span className="font-semibold block">Reload Failed:</span> {error}
           </div>
         )}
@@ -791,7 +791,7 @@ export const AppShell: React.FC = () => {
             />
           </div>
         ) : (
-          !loading && <div className="text-xs text-theme-text-muted italic">No profile data available.</div>
+          !loading && <div className="text-[13px] text-theme-text-muted italic">No profile data available.</div>
         )}
       </div>
     )
@@ -802,18 +802,18 @@ export const AppShell: React.FC = () => {
     switch (activeTab) {
       case 'data': {
         return (
-          <div className="flex flex-col gap-4 text-xs text-theme-text-sec font-sans select-none">
+          <div className="flex flex-col gap-4 text-[13px] text-theme-text-sec font-sans select-none">
             {/* Study Area Selection Selector */}
             <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border/40 pb-1">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border/40 pb-1">
                 Study Area Selection
               </span>
               <div className="flex flex-col gap-1">
-                <label className="text-[9px] text-theme-text-muted font-medium">Select Active Region:</label>
+                <label className="text-[13px] text-theme-text-muted font-medium">Select Active Region:</label>
                 <select
                   value={activeStudyArea.id}
                   onChange={handleStudyAreaChange}
-                  className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-xs outline-none transition-all cursor-pointer font-sans"
+                  className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-[13px] outline-none transition-all cursor-pointer font-sans"
                 >
                   {studyAreaRegistry.list().map((areaId) => {
                     const area = studyAreaRegistry.get(areaId)
@@ -830,15 +830,15 @@ export const AppShell: React.FC = () => {
             {/* Dataset Selection Selector - Hidden if only 1 exists */}
             {activeStudyArea.availableDatasets.length > 1 && (
               <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card">
-                <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border/40 pb-1">
+                <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border/40 pb-1">
                   Dataset Selection
                 </span>
                 <div className="flex flex-col gap-1">
-                  <label className="text-[9px] text-theme-text-muted font-medium">Select Active Schema:</label>
+                  <label className="text-[13px] text-theme-text-muted font-medium">Select Active Schema:</label>
                   <select
                     value={activeDatasetId}
                     onChange={handleDatasetChange}
-                    className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-xs outline-none transition-all cursor-pointer font-sans"
+                    className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-[13px] outline-none transition-all cursor-pointer font-sans"
                   >
                     {activeStudyArea.availableDatasets.map((ds) => (
                       <option key={ds} value={ds} className="bg-theme-bg text-theme-text">
@@ -857,8 +857,8 @@ export const AppShell: React.FC = () => {
 
             {/* Future Data Providers & Plugins */}
             <div className="border border-theme-border border-dashed bg-theme-card/30 p-3 rounded-xl flex flex-col gap-1 opacity-50 select-none">
-              <span className="font-semibold text-theme-text-muted uppercase tracking-wider text-[9px]">Data Providers & Plugins</span>
-              <span className="text-[9px] italic text-theme-text-muted font-medium">Register custom WMS/WFS or NetCDF adapters in future.</span>
+              <span className="font-semibold text-theme-text-muted uppercase tracking-wider text-[13px]">Data Providers & Plugins</span>
+              <span className="text-[13px] italic text-theme-text-muted font-medium">Register custom WMS/WFS or NetCDF adapters in future.</span>
             </div>
           </div>
         )
@@ -871,12 +871,12 @@ export const AppShell: React.FC = () => {
             <BookmarksPanel />
 
             {/* Saved Views Panel */}
-            <div className="border border-theme-border bg-theme-card p-3 rounded-xl flex flex-col gap-2.5 text-xs">
+            <div className="border border-theme-border bg-theme-card p-3 rounded-xl flex flex-col gap-2.5 text-[13px]">
               <div className="flex justify-between items-center border-b border-theme-border-sec pb-1 select-none">
-                <span className="font-semibold text-theme-text uppercase tracking-wider text-[9px]">Saved Views</span>
+                <span className="font-semibold text-theme-text uppercase tracking-wider text-[13px]">Saved Views</span>
                 <button
                   onClick={handleSaveView}
-                  className="text-[9px] px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
+                  className="text-[13px] px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
                 >
                   Capture View
                 </button>
@@ -888,7 +888,7 @@ export const AppShell: React.FC = () => {
                     <li
                       key={v.id}
                       onClick={() => handleLoadView(v)}
-                      className="flex items-center justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/40 border border-theme-border hover:border-theme-border/80 cursor-pointer text-[10px]"
+                      className="flex items-center justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/40 border border-theme-border hover:border-theme-border/80 cursor-pointer text-[12px]"
                     >
                       <span className="font-medium text-theme-text-sec hover:text-theme-text truncate flex-1" title={v.name}>
                         {v.name}
@@ -904,7 +904,7 @@ export const AppShell: React.FC = () => {
                   ))}
                 </ul>
               ) : (
-                <div className="text-theme-text-muted italic text-[10px] text-center p-1 select-none">
+                <div className="text-theme-text-muted italic text-[12px] text-center p-1 select-none">
                   No views saved. Click capture to save active zoom and basemap configuration.
                 </div>
               )}
@@ -912,26 +912,26 @@ export const AppShell: React.FC = () => {
 
             {/* Future Saved Projects */}
             <div className="border border-theme-border bg-theme-card/50 p-3 rounded-xl flex flex-col gap-1 opacity-50 select-none">
-              <span className="font-semibold text-theme-text-muted uppercase tracking-wider text-[9px]">Saved Projects</span>
-              <span className="text-[9px] italic text-theme-text-muted font-medium">Cloud synchronization is coming soon.</span>
+              <span className="font-semibold text-theme-text-muted uppercase tracking-wider text-[13px]">Saved Projects</span>
+              <span className="text-[13px] italic text-theme-text-muted font-medium">Cloud synchronization is coming soon.</span>
             </div>
           </div>
         )
 
       case 'settings':
         return (
-          <div className="flex flex-col gap-3.5 text-xs text-theme-text-sec font-sans select-none">
+          <div className="flex flex-col gap-3.5 text-[13px] text-theme-text-sec font-sans select-none">
             {/* Units Selection */}
             <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border pb-1">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1">
                 Measurement Units
               </span>
               <div className="flex items-center justify-between gap-4 mt-0.5">
-                <span className="text-theme-text-muted text-[10px]">Depth Dimension:</span>
+                <span className="text-theme-text-muted text-[12px]">Depth Dimension:</span>
                 <div className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border">
                   <button
                     onClick={() => setDepthUnits('metric')}
-                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
                       depthUnits === 'metric' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
@@ -939,7 +939,7 @@ export const AppShell: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setDepthUnits('imperial')}
-                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
                       depthUnits === 'imperial' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
@@ -951,15 +951,15 @@ export const AppShell: React.FC = () => {
 
             {/* Coordinate Format */}
             <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border pb-1">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1">
                 Coordinates Display
               </span>
               <div className="flex items-center justify-between gap-4 mt-0.5">
-                <span className="text-theme-text-muted text-[10px]">Format:</span>
+                <span className="text-theme-text-muted text-[12px]">Format:</span>
                 <div className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border">
                   <button
                     onClick={() => setCoordFormat('decimal')}
-                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
                       coordFormat === 'decimal' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
@@ -967,7 +967,7 @@ export const AppShell: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setCoordFormat('dms')}
-                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
                       coordFormat === 'dms' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
@@ -979,11 +979,11 @@ export const AppShell: React.FC = () => {
 
             {/* Keyboard Shortcuts Documentation */}
             <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border pb-1 flex items-center gap-1">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1 flex items-center gap-1">
                 <HelpCircle className="w-3 h-3 text-teal-500" />
                 <span>Quick Hotkeys</span>
               </span>
-              <div className="flex flex-col gap-1 mt-0.5 font-mono text-[9px]">
+              <div className="flex flex-col gap-1 mt-0.5 font-mono text-[13px]">
                 <div className="flex justify-between border-b border-theme-border-sec pb-1">
                   <span>Ctrl + B</span> <span className="bg-theme-btn-bg px-1 rounded text-theme-text scale-90">Toggle Sidebar</span>
                 </div>
@@ -1021,7 +1021,7 @@ export const AppShell: React.FC = () => {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden font-sans bg-theme-bg text-sm">
+    <div className="relative h-screen w-screen overflow-hidden font-sans bg-theme-bg text-[15px]">
       {/* Map canvas fills the entire screen underneath all floating elements */}
       <div
         id="map-canvas-container"
@@ -1043,7 +1043,7 @@ export const AppShell: React.FC = () => {
               <div className="flex flex-col gap-2.5 flex-1 min-h-0">
                 {/* Header Title section - Sizing and weights standardized */}
                 <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
-                  <span className="font-extrabold text-xs text-theme-text uppercase tracking-wider">
+                  <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
                     {activeTab === 'data' && 'Explorer'}
                     {activeTab === 'workspace' && 'Workspace'}
                     {activeTab === 'settings' && 'Settings'}
@@ -1064,7 +1064,7 @@ export const AppShell: React.FC = () => {
               </div>
 
               {/* Branding details placed at the bottom of the Content Area */}
-              <div className="pt-2 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[9px] text-theme-text-muted font-bold tracking-wide uppercase">
+              <div className="pt-2 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[13px] text-theme-text-muted font-bold tracking-wide uppercase">
                 <span>🌍 Global Soil Explorer</span>
                 <span>v2.0</span>
               </div>
@@ -1089,7 +1089,7 @@ export const AppShell: React.FC = () => {
 
               {/* Panel Header */}
               <div className="px-4 py-3 border-b border-theme-border flex items-center bg-theme-btn-bg/15 h-12 justify-between select-none rounded-t-2xl shrink-0 gap-3">
-                <h2 className="font-black text-theme-text tracking-wider text-sm uppercase shrink-0">
+                <h2 className="font-black text-theme-text tracking-wider text-[15px] uppercase shrink-0">
                   Scientific Profile
                 </h2>
 
@@ -1350,15 +1350,15 @@ export const AppShell: React.FC = () => {
         )}
 
         {/* Region 6: Unobtrusive single-line dynamic status bar in bottom-left corner */}
-        <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2.5 px-3 py-1 bg-theme-panel/65 backdrop-blur-md border border-theme-border/35 rounded-xl shadow-premium pointer-events-auto select-none text-[9px] font-mono text-theme-text-muted">
-          <span className="truncate max-w-[200px]">
+        <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2.5 px-3.5 py-1.5 bg-theme-panel backdrop-blur-md border border-theme-border rounded-xl shadow-premium pointer-events-auto select-none text-[13px] font-mono text-theme-text-sec">
+          <span className="truncate max-w-[220px]">
             {hoverCoord
               ? `Cursor: ${hoverCoord.longitude.toFixed(6)}°E, ${hoverCoord.latitude.toFixed(6)}°N`
               : 'Cursor: --, --'}
           </span>
-          <span className="text-theme-border/40">|</span>
+          <span className="text-theme-border">|</span>
           <span>{scaleString}</span>
-          <span className="text-theme-border/40">|</span>
+          <span className="text-theme-border">|</span>
           <span>{activeStudyArea.projection}</span>
         </div>
 
@@ -1368,7 +1368,7 @@ export const AppShell: React.FC = () => {
       {toast && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans">
           <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${toast.type === 'error' ? 'bg-red-500 animate-pulse' : toast.type === 'info' ? 'bg-sky-500 animate-pulse' : 'bg-teal-500'}`} />
-          <span className="font-semibold text-xs leading-none">{toast.message}</span>
+          <span className="font-semibold text-[13px] leading-none">{toast.message}</span>
         </div>
       )}
     </div>

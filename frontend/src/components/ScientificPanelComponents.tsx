@@ -36,7 +36,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
         onClick={toggleCollapse}
         className="flex items-center justify-between cursor-pointer select-none group py-0.5"
       >
-        <h2 className="text-[10px] font-black text-theme-text-muted uppercase tracking-wider block group-hover:text-theme-text transition-colors">
+        <h2 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider block group-hover:text-theme-text transition-colors">
           {title}
         </h2>
         <span className="p-0.5 rounded text-theme-text-muted group-hover:text-theme-text transition-colors flex items-center justify-center shrink-0">
@@ -92,59 +92,59 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = ({
         {/* Coordinates Row */}
         <div className="flex gap-4 items-center">
           <div className="flex-1">
-            <span className="text-[10px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Latitude</span>
-            <span className="font-mono text-xs font-bold text-theme-text">{formatLatitude(selectedCoordinate.latitude)}</span>
+            <span className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Latitude</span>
+            <span className="font-mono text-[13px] font-bold text-theme-text">{formatLatitude(selectedCoordinate.latitude)}</span>
           </div>
           <div className="flex-1 border-l border-theme-border pl-4">
-            <span className="text-[10px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Longitude</span>
-            <span className="font-mono text-xs font-bold text-theme-text">{formatLongitude(selectedCoordinate.longitude)}</span>
+            <span className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Longitude</span>
+            <span className="font-mono text-[13px] font-bold text-theme-text">{formatLongitude(selectedCoordinate.longitude)}</span>
           </div>
         </div>
 
         {/* Dataset Info List */}
-        <div className="flex flex-col gap-1.5 text-xs pt-2 border-t border-theme-border">
+        <div className="flex flex-col gap-1.5 text-[13px] pt-2 border-t border-theme-border">
           <div className="flex justify-between items-center py-0.5">
-            <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Dataset</span>
-            <span className="font-bold text-theme-text uppercase text-xs">{datasetId.replace('_', ' ')} (v{version})</span>
+            <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Dataset</span>
+            <span className="font-bold text-theme-text uppercase text-[13px]">{datasetId.replace('_', ' ')} (v{version})</span>
           </div>
           {library && (
             <div className="flex justify-between items-center py-0.5">
-              <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Methodology</span>
-              <span className="font-semibold text-theme-text text-xs">{library}</span>
+              <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Methodology</span>
+              <span className="font-semibold text-theme-text text-[13px]">{library}</span>
             </div>
           )}
           <div className="flex justify-between items-center py-0.5">
-            <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Source</span>
-            <span className="font-semibold text-theme-text italic text-xs">{source}</span>
+            <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Source</span>
+            <span className="font-semibold text-theme-text italic text-[13px]">{source}</span>
           </div>
           <div className="flex justify-between items-center py-0.5">
-            <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Profiles Found</span>
-            <span className="font-bold text-theme-text text-xs">{profileCount} {profileCount === 1 ? 'profile' : 'profiles'}</span>
+            <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Profiles Found</span>
+            <span className="font-bold text-theme-text text-[13px]">{profileCount} {profileCount === 1 ? 'profile' : 'profiles'}</span>
           </div>
         </div>
 
         {/* Coverage & Spatial Identifiers Row */}
         <div className="grid grid-cols-2 gap-4 pt-2 border-t border-theme-border">
           <div className="flex flex-col gap-0.5">
-            <span className="text-theme-text-muted text-[9px] uppercase font-bold tracking-wider block mb-0.5">Coverage</span>
-            <p className="text-xs text-theme-text-sec leading-normal font-semibold">
+            <span className="text-theme-text-muted text-[13px] uppercase font-bold tracking-wider block mb-0.5">Coverage</span>
+            <p className="text-[13px] text-theme-text-sec leading-normal font-semibold">
               {coverage} {coverageCode ? `(Code: ${coverageCode})` : ''}
             </p>
           </div>
 
           <div className="flex flex-col gap-1 border-l border-theme-border pl-4">
-            <span className="text-theme-text-muted text-[9px] font-bold tracking-wider uppercase block mb-0.5">Spatial Identifiers</span>
+            <span className="text-theme-text-muted text-[13px] font-bold tracking-wider uppercase block mb-0.5">Spatial Identifiers</span>
             {metadata?.reference_identifiers && metadata.reference_identifiers.length > 0 ? (
               <div className="flex flex-wrap gap-1">
                 {metadata.reference_identifiers.map(([key, val], idx) => (
-                  <div key={idx} className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-border rounded-lg text-[10px] font-mono flex gap-1 items-center select-all">
-                    <span className="text-theme-text-muted text-[8px] uppercase font-sans font-extrabold">{key}:</span>
+                  <div key={idx} className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-border rounded-lg text-[12px] font-mono flex gap-1 items-center select-all">
+                    <span className="text-theme-text-muted text-[12px] uppercase font-sans font-extrabold">{key}:</span>
                     <span className="text-teal-655 dark:text-teal-400 font-bold">{val}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <span className="text-[10px] text-theme-text-muted italic font-medium">None</span>
+              <span className="text-[12px] text-theme-text-muted italic font-medium">None</span>
             )}
           </div>
         </div>
@@ -181,7 +181,7 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
             <button
               key={idx}
               onClick={() => onChange(idx)}
-              className={`text-xs px-3 py-1.5 rounded-lg transition-all duration-200 font-semibold cursor-pointer ${
+              className={`text-[13px] px-3 py-1.5 rounded-lg transition-all duration-200 font-semibold cursor-pointer ${
                 isActive
                   ? 'bg-teal-500/10 text-teal-655 dark:text-teal-400 font-bold border border-teal-500/35'
                   : 'bg-theme-card border border-theme-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/60'
@@ -383,7 +383,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
               <div style={{ width: `${clay.value}%` }} className="bg-red-500/80 h-full" title={`Clay: ${clay.value}%`} />
             )}
           </div>
-          <div className="flex justify-between text-[10px] font-mono text-theme-text-muted">
+          <div className="flex justify-between text-[12px] font-mono text-theme-text-muted">
             <span
               onClick={() => setSelectedProp(selectedProp === 'sand' ? null : 'sand')}
               className={`flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors ${
@@ -416,7 +416,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
       )}
 
       {/* Tight single column parameters list */}
-      <div className="flex flex-col gap-1 text-[11px] leading-relaxed">
+      <div className="flex flex-col gap-1 text-[13px] leading-relaxed">
         {rows.map((row) => {
           const isSelected = selectedProp === row.key
           return (
@@ -443,14 +443,14 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
 
       {/* Interactive Glossary Detail Card - Shaded background removed, matching normal layout styling */}
       {selectedProp && PROPERTY_DEFINITIONS[selectedProp] ? (
-        <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-xs leading-relaxed transition-all duration-200 shadow-premium">
+        <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-[13px] leading-relaxed transition-all duration-200 shadow-premium">
           <div className="flex justify-between items-center mb-1 border-b border-theme-border pb-0.5">
-            <span className="font-extrabold text-teal-655 dark:text-teal-400 text-[10px] uppercase tracking-wider">
+            <span className="font-extrabold text-teal-655 dark:text-teal-400 text-[12px] uppercase tracking-wider">
               {PROPERTY_DEFINITIONS[selectedProp].label}
             </span>
             <button
               onClick={() => setSelectedProp(null)}
-              className="text-[10px] text-theme-text-muted hover:text-theme-text cursor-pointer font-bold"
+              className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer font-bold"
             >
               Close
             </button>
@@ -458,15 +458,15 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
           <p className="text-theme-text-sec font-medium mb-1.5 leading-relaxed">
             {PROPERTY_DEFINITIONS[selectedProp].definition}
           </p>
-          <div className="text-theme-text-muted text-[10px] leading-relaxed font-semibold">
-            <span className="text-teal-650 dark:text-teal-500/70 font-extrabold tracking-wider text-[9px] uppercase mr-1 inline-block">
+          <div className="text-theme-text-muted text-[12px] leading-relaxed font-semibold">
+            <span className="text-teal-650 dark:text-teal-500/70 font-extrabold tracking-wider text-[13px] uppercase mr-1 inline-block">
               Significance:
             </span>
             {PROPERTY_DEFINITIONS[selectedProp].significance}
           </div>
         </div>
       ) : (
-        <div className="mt-0.5 text-center text-[9px] text-theme-text-muted italic select-none">
+        <div className="mt-0.5 text-center text-[13px] text-theme-text-muted italic select-none">
           💡 Tip: Click any row or texture label to view its scientific explanation.
         </div>
       )}
@@ -488,7 +488,7 @@ export const LayerList: React.FC<LayerListProps> = ({
 }) => {
   if (!layers || layers.length === 0) {
     return (
-      <div className="bg-theme-card border border-theme-border p-3.5 rounded-xl select-none text-xs text-theme-text-muted italic">
+      <div className="bg-theme-card border border-theme-border p-3.5 rounded-xl select-none text-[13px] text-theme-text-muted italic">
         No depth layers available.
       </div>
     )
@@ -501,7 +501,7 @@ export const LayerList: React.FC<LayerListProps> = ({
       <div className="flex flex-col gap-4 mt-2">
         {/* Select Depth Layer header */}
         <div className="flex flex-col gap-1.5">
-          <span className="text-[10px] font-bold text-theme-text-muted uppercase tracking-wider block">
+          <span className="text-[12px] font-bold text-theme-text-muted uppercase tracking-wider block">
             Select Horizon Depth
           </span>
           <div className="grid grid-cols-4 gap-1.5">
@@ -511,14 +511,14 @@ export const LayerList: React.FC<LayerListProps> = ({
                 <button
                   key={idx}
                   onClick={() => onLayerSelect(isActive ? null : idx)}
-                  className={`py-1.5 px-1 rounded-lg text-center border text-xs font-semibold transition-all duration-200 cursor-pointer select-none ${
+                  className={`py-1.5 px-1 rounded-lg text-center border text-[13px] font-semibold transition-all duration-200 cursor-pointer select-none ${
                     isActive
                       ? 'bg-teal-500/10 border-teal-500 text-teal-650 dark:text-teal-400 font-bold shadow-sm'
                       : 'bg-theme-btn-bg border-theme-btn-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/80'
                   }`}
                 >
-                  <div className="text-[9px] text-theme-text-muted font-mono font-bold leading-none mb-0.5">#{idx + 1}</div>
-                  <div className="font-bold leading-none text-[10px]">{layer.top_depth_cm}-{layer.bottom_depth_cm}</div>
+                  <div className="text-[13px] text-theme-text-muted font-mono font-bold leading-none mb-0.5">#{idx + 1}</div>
+                  <div className="font-bold leading-none text-[12px]">{layer.top_depth_cm}-{layer.bottom_depth_cm}</div>
                 </button>
               )
             })}
@@ -531,7 +531,7 @@ export const LayerList: React.FC<LayerListProps> = ({
             <ScientificPropertyTable layer={selectedLayer} />
           </div>
         ) : (
-          <div className="text-center py-6 border border-dashed border-theme-border rounded-xl text-[10px] text-theme-text-muted italic bg-theme-panel/40 select-none">
+          <div className="text-center py-6 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
             👆 Select a depth layer button above to view scientific measurements.
           </div>
         )}
@@ -558,46 +558,46 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = ({ profile 
           {/* Main Taxonomic Name and Symbol Code with prominent emphasis */}
           <div className="flex items-start justify-between gap-3 pb-1.5 border-b border-theme-border-sec">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[10px] text-theme-text-muted font-bold uppercase tracking-wider">Taxonomic Name</span>
-              <div className="text-theme-text font-black text-xs select-all leading-normal">{classification.class_name}</div>
+              <span className="text-[12px] text-theme-text-muted font-bold uppercase tracking-wider">Taxonomic Name</span>
+              <div className="text-theme-text font-black text-[13px] select-all leading-normal">{classification.class_name}</div>
             </div>
             {classification.codes.class_symbol && (
               <div className="flex flex-col items-end gap-0.5">
-                <span className="text-[10px] text-theme-text-muted font-bold uppercase tracking-wider">Symbol</span>
-                <span className="px-2 py-0.5 bg-teal-500/10 text-teal-650 dark:text-teal-400 font-mono font-bold text-[10px] rounded-lg border border-teal-500/25">{classification.codes.class_symbol}</span>
+                <span className="text-[12px] text-theme-text-muted font-bold uppercase tracking-wider">Symbol</span>
+                <span className="px-2 py-0.5 bg-teal-500/10 text-teal-650 dark:text-teal-400 font-mono font-bold text-[12px] rounded-lg border border-teal-500/25">{classification.codes.class_symbol}</span>
               </div>
             )}
           </div>
 
           {/* Sub-standards Justified list */}
-          <div className="flex flex-col gap-1.5 text-[11px]">
+          <div className="flex flex-col gap-1.5 text-[13px]">
             {classification.taxonomy_standard && (
               <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Standard</span>
+                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Standard</span>
                 <span className="font-semibold text-theme-text text-right">{classification.taxonomy_standard}</span>
               </div>
             )}
             {classification.wrb4_name && (
               <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">WRB 2022 (4th Ed)</span>
+                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB 2022 (4th Ed)</span>
                 <span className="font-semibold text-theme-text text-right">{classification.wrb4_name}</span>
               </div>
             )}
             {classification.wrb2_name && (
               <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">WRB 2006 (2nd Ed)</span>
+                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB 2006 (2nd Ed)</span>
                 <span className="font-semibold text-theme-text text-right">{classification.wrb2_name}</span>
               </div>
             )}
             {classification.fao90_name && (
               <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">FAO 1990</span>
+                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">FAO 1990</span>
                 <span className="font-semibold text-theme-text text-right">{classification.fao90_name}</span>
               </div>
             )}
             {classification.wrb_phase_name && (
               <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">WRB Phase</span>
+                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB Phase</span>
                 <span className="font-semibold text-theme-text text-right">{classification.wrb_phase_name}</span>
               </div>
             )}
@@ -607,23 +607,23 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = ({ profile 
         {/* Hydrology Section */}
         {hydro && (
           <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
-            <h3 className="text-[10px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">Hydrologic Context</h3>
-            <div className="flex flex-col gap-1 text-[11px]">
+            <h3 className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">Hydrologic Context</h3>
+            <div className="flex flex-col gap-1 text-[13px]">
               {hydro.drainage_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Drainage Class</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Drainage Class</span>
                   <span className="font-semibold text-theme-text text-right">{hydro.drainage_description}</span>
                 </div>
               )}
               {hydro.water_regime_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Water Regime</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Water Regime</span>
                   <span className="font-semibold text-theme-text text-right">{hydro.water_regime_description}</span>
                 </div>
               )}
               {hydro.impermeable_layer_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Impermeable Horizon</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Impermeable Horizon</span>
                   <span className="font-semibold text-theme-text text-right">{hydro.impermeable_layer_description}</span>
                 </div>
               )}
@@ -634,35 +634,35 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = ({ profile 
         {/* Land Limitations Section */}
         {limitations && (
           <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
-            <h3 className="text-[10px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">Limiting Factors</h3>
-            <div className="flex flex-col gap-1 text-[11px]">
+            <h3 className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">Limiting Factors</h3>
+            <div className="flex flex-col gap-1 text-[13px]">
               {limitations.root_depth_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Root Depth Limit</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Root Depth Limit</span>
                   <span className="font-semibold text-theme-text text-right">{limitations.root_depth_description}</span>
                 </div>
               )}
               {limitations.root_obstacles_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Root Obstacles</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Root Obstacles</span>
                   <span className="font-semibold text-theme-text text-right">{limitations.root_obstacles_description}</span>
                 </div>
               )}
               {limitations.phase1_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Phase 1</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Phase 1</span>
                   <span className="font-semibold text-theme-text text-right">{limitations.phase1_description}</span>
                 </div>
               )}
               {limitations.phase2_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Phase 2</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Phase 2</span>
                   <span className="font-semibold text-theme-text text-right">{limitations.phase2_description}</span>
                 </div>
               )}
               {limitations.additional_property_description && (
                 <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[10px] uppercase font-bold tracking-wider">Additional limitation</span>
+                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Additional limitation</span>
                   <span className="font-semibold text-theme-text text-right">{limitations.additional_property_description}</span>
                 </div>
               )}
