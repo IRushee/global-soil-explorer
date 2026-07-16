@@ -92,7 +92,7 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             type: 'continuous', 
             title: 'pH Scale', 
             unit: 'pH', 
-            colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#3b82f6'], 
+            colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#a855f7'], 
             labels: ['4.0', '7.0', '9.0'],
             values: [4.0, 7.0, 9.0]
           },
@@ -100,7 +100,7 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             type: 'continuous',
             property: 'ph',
             colorRamp: {
-              colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#3b82f6'],
+              colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#a855f7'],
               stops: [4.0, 7.0, 9.0]
             }
           },
@@ -371,7 +371,7 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             type: 'categorical', 
             title: 'WRB Reference Group', 
             unit: 'Group', 
-            colors: ['#fbcfe8', '#db2777', '#4c0519'], 
+            colors: ['#f59e0b', '#854d0e', '#38bdf8'], 
             labels: ['Luvisol', 'Cambisol', 'Fluvisol'],
             values: [1, 2, 3]
           },
@@ -379,7 +379,7 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             type: 'categorical',
             property: 'wrb_group',
             colorRamp: {
-              colors: ['#fbcfe8', '#db2777', '#4c0519'],
+              colors: ['#f59e0b', '#854d0e', '#38bdf8'],
               values: [1, 2, 3]
             }
           }

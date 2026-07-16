@@ -596,6 +596,15 @@ export class MapLibreRenderer implements MapRenderer {
       this.mapInstance.resize()
     }
   }
+
+  queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[] {
+    if (!this.mapInstance) return []
+    try {
+      return this.mapInstance.queryRenderedFeatures([point.x, point.y], layers ? { layers } : undefined)
+    } catch (e) {
+      return []
+    }
+  }
 }
 
 export const mapRenderer: MapRenderer = new MapLibreRenderer()

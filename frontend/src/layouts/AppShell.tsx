@@ -128,6 +128,9 @@ export const AppShell: React.FC = () => {
   // Local state for hover coordinates, scale string
   const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null)
   const [scaleString, setScaleString] = useState('Scale: 1 : --')
+  const [hoverProperties, setHoverProperties] = useState<string | null>(null)
+  const [hoverSmuId, setHoverSmuId] = useState<number | null>(null)
+  const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
 
   // Toast notification state
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null)
@@ -461,6 +464,9 @@ export const AppShell: React.FC = () => {
   useEffect(() => {
     mouseMoveHandlerRef.current = (e: any) => {
       setHoverCoord(e.coordinate)
+      if (e.point) {
+        setMousePos(e.point)
+      }
 
       // Continuous map scale update on mousemove (which fires continuously during panning!)
       const currentZoom = scientificRenderingEngine.getZoom()
@@ -470,6 +476,45 @@ export const AppShell: React.FC = () => {
         const resolution = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, currentZoom)
         const scaleValue = Math.round(resolution / 0.000264583)
         setScaleString(`Scale: 1 : ${scaleValue.toLocaleString()}`)
+      }
+
+      // Query vector features at mouse cursor
+      const activeLayer = overlays.find(l => l.visible)
+      if (activeLayer && isInitialized && e.point) {
+        const features = scientificRenderingEngine.queryRenderedFeatures(e.point, [activeLayer.id])
+        if (features && features.length > 0) {
+          const props = features[0].properties
+          const smuId = props.smu_id
+          setHoverSmuId(smuId)
+          
+          // Format based on layer property
+          const propName = activeLayer.styleRule?.property || 'value'
+          const val = props[propName]
+          if (val !== undefined && val !== null) {
+            let label: string
+            if (activeLayer.id === 'hwsd_texture') {
+              const labels = ['Sandy', 'Loamy', 'Clayey']
+              label = `Texture: ${labels[val - 1] || 'Unknown'}`
+            } else if (activeLayer.id === 'hwsd_drainage') {
+              const labels = ['Poorly', 'Moderately', 'Well']
+              label = `Drainage: ${labels[val - 1] || 'Unknown'}`
+            } else if (activeLayer.id === 'hwsd_wrb') {
+              const labels = ['Luvisol', 'Cambisol', 'Fluvisol']
+              label = `WRB Group: ${labels[val - 1] || 'Unknown'}`
+            } else {
+              label = `${activeLayer.title.replace('Soil ', '')}: ${val} ${activeLayer.units || ''}`
+            }
+            setHoverProperties(label)
+          } else {
+            setHoverProperties(null)
+          }
+        } else {
+          setHoverProperties(null)
+          setHoverSmuId(null)
+        }
+      } else {
+        setHoverProperties(null)
+        setHoverSmuId(null)
       }
     }
   })
@@ -514,6 +559,8 @@ export const AppShell: React.FC = () => {
 
         scientificRenderingEngine.on('mouseout', () => {
           setHoverCoord(null)
+          setHoverProperties(null)
+          setHoverSmuId(null)
         })
       } catch (err) {
         logger.error('AppShell failed to load Map engine:', err)
@@ -1429,7 +1476,31 @@ export const AppShell: React.FC = () => {
           <span>{scaleString}</span>
           <span className="text-theme-border">|</span>
           <span>{activeStudyArea.projection}</span>
+          {hoverProperties && (
+            <>
+              <span className="text-theme-border">|</span>
+              <span className="text-teal-500 font-semibold">{hoverProperties}</span>
+            </>
+          )}
         </div>
+
+        {/* Floating Map Tooltip */}
+        {hoverCoord && hoverProperties && (
+          <div
+            style={{
+              position: 'absolute',
+              left: mousePos.x + 16,
+              top: mousePos.y + 16,
+              pointerEvents: 'none',
+              zIndex: 40,
+            }}
+            className="px-2.5 py-1.5 bg-theme-panel/95 backdrop-blur-md border border-theme-border/80 rounded-xl shadow-premium text-[11px] font-sans text-theme-text flex flex-col gap-0.5 select-none"
+          >
+            <div className="font-extrabold text-[9px] text-teal-400 uppercase tracking-wider">Soil Property</div>
+            <div className="font-bold text-theme-text-sec">{hoverProperties}</div>
+            <div className="text-[9px] text-theme-text-muted">SMU ID: {hoverSmuId}</div>
+          </div>
+        )}
 
       </div>
 

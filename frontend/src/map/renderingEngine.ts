@@ -185,6 +185,10 @@ export class ScientificRenderingEngine {
     const layer = this.activeLayers.get(layerId)
     return layer ? layer.legend : null
   }
+
+  queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[] {
+    return this.initialized ? mapRenderer.queryRenderedFeatures(point, layers) : []
+  }
 }
 
 export const scientificRenderingEngine = new ScientificRenderingEngine()

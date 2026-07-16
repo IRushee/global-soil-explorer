@@ -266,6 +266,7 @@ export interface MapRenderer {
   on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void
   destroy(): void
   resize(): void
+  queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[]
 }
 
 export interface StudyArea {
