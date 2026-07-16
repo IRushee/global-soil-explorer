@@ -1,4 +1,4 @@
-"""FastAPI router for serving geographic soil property map tiles."""
+"""FastAPI router for serving geographic soil property map vector tiles (MVT)."""
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -8,14 +8,14 @@ MIN_ZOOM = 0
 MAX_ZOOM = 18
 
 
-@router.get("/tiles/world/{layer_id}/{z}/{x}/{y}.png")
+@router.get("/tiles/world/{layer_id}/{z}/{x}/{y}.mvt")
 async def get_tile(
     layer_id: str, z: int, x: int, y: int, request: Request
 ) -> Response:
-    """Fetch a rendered soil property map tile PNG image.
+    """Fetch a rendered soil property map vector tile (MVT) protobuf.
 
     Args:
-        layer_id: The identifier of the soil property layer.
+        layer_id: The identifier of the active soil property layer.
         z: Tile zoom level.
         x: Tile x coordinate.
         y: Tile y coordinate.
@@ -29,7 +29,7 @@ async def get_tile(
             status_code=500, detail="Tile service is not initialized."
         )
 
-    if layer_id not in tile_generator.styles:
+    if layer_id not in tile_generator.columns:
         raise HTTPException(
             status_code=404, detail=f"Layer style '{layer_id}' not found."
         )
@@ -43,23 +43,23 @@ async def get_tile(
             status_code=400, detail="Tile coordinates out of bounds."
         )
 
-    # Lazy-load the property cache mapping for this specific layer
-    if layer_id not in tile_caches:
-        try:
-            tile_caches[layer_id] = tile_generator.load_layer_cache(layer_id)
-        except Exception as e:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to load soil property mapping: {e}",
-            )
+    # Ensure all layers are pre-loaded into the caching store
+    for key in tile_generator.columns:
+        if key not in tile_caches:
+            try:
+                tile_caches[key] = tile_generator.load_layer_cache(key)
+            except Exception as e:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Failed to load soil property mapping '{key}': {e}",
+                )
 
     try:
-        # Generate the PNG tile image
-        tile_png = tile_generator.generate_tile(
-            layer_id, z, x, y, tile_caches[layer_id]
-        )
-        return Response(content=tile_png, media_type="image/png")
+        # Generate the binary MVT protobuf payload
+        tile_mvt = tile_generator.generate_tile(z, x, y, tile_caches)
+        # Vector tiles use the application/x-protobuf MIME type standard
+        return Response(content=tile_mvt, media_type="application/x-protobuf")
     except Exception as e:
         raise HTTPException(
-            status_code=500, detail=f"Failed to render map tile: {e}"
+            status_code=500, detail=f"Failed to render vector tile: {e}"
         )

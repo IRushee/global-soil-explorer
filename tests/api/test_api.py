@@ -212,22 +212,22 @@ def test_v1_api_soil_valid_land(client: TestClient) -> None:
 
 
 def test_api_tiles_endpoint(client: TestClient) -> None:
-    """Verify GET /tiles/world/{layer_id}/{z}/{x}/{y}.png returns 200 and PNG data."""
+    """Verify GET /tiles/world/{layer_id}/{z}/{x}/{y}.mvt returns 200 and MVT data."""
     # Request a valid tile at zoom 5
-    response = client.get("/tiles/world/hwsd_ph/5/16/11.png")
+    response = client.get("/tiles/world/hwsd_ph/5/16/11.mvt")
     assert response.status_code == 200
-    assert response.headers["content-type"] == "image/png"
+    assert response.headers["content-type"] == "application/x-protobuf"
     assert len(response.content) > 0
 
     # Test versioned endpoint
-    response_v1 = client.get("/v1/tiles/world/hwsd_ph/5/16/11.png")
+    response_v1 = client.get("/v1/tiles/world/hwsd_ph/5/16/11.mvt")
     assert response_v1.status_code == 200
-    assert response_v1.headers["content-type"] == "image/png"
+    assert response_v1.headers["content-type"] == "application/x-protobuf"
 
 
 def test_api_tiles_invalid_layer(client: TestClient) -> None:
     """Verify GET /tiles/world with invalid layer ID returns 404."""
-    response = client.get("/tiles/world/invalid_layer/5/16/11.png")
+    response = client.get("/tiles/world/invalid_layer/5/16/11.mvt")
     assert response.status_code == 404
     assert "Layer style" in response.json()["detail"]
 
@@ -235,9 +235,9 @@ def test_api_tiles_invalid_layer(client: TestClient) -> None:
 def test_api_tiles_out_of_bounds(client: TestClient) -> None:
     """Verify GET /tiles/world with out-of-bounds coords returns 400."""
     # Out of bounds zoom
-    response_zoom = client.get("/tiles/world/hwsd_ph/19/16/11.png")
+    response_zoom = client.get("/tiles/world/hwsd_ph/19/16/11.mvt")
     assert response_zoom.status_code == 400
 
     # Out of bounds coordinates (x >= 2^z)
-    response_coord = client.get("/tiles/world/hwsd_ph/5/32/11.png")
+    response_coord = client.get("/tiles/world/hwsd_ph/5/32/11.mvt")
     assert response_coord.status_code == 400
