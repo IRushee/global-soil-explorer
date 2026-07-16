@@ -212,17 +212,27 @@ def test_v1_api_soil_valid_land(client: TestClient) -> None:
 
 
 def test_api_tiles_endpoint(client: TestClient) -> None:
-    """Verify GET /tiles/world/{layer_id}/{z}/{x}/{y}.mvt returns 200 and MVT data."""
-    # Request a valid tile at zoom 5
-    response = client.get("/tiles/world/hwsd_ph/5/16/11.mvt")
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/x-protobuf"
-    assert len(response.content) > 0
+    """Verify GET /tiles/{layer_id}/{z}/{x}/{y}.mvt returns 200 and MVT data."""
+    # Test standard unversioned tile path
+    response_std = client.get("/tiles/hwsd_ph/5/16/11.mvt")
+    assert response_std.status_code == 200
+    assert response_std.headers["content-type"] == "application/x-protobuf"
+    assert len(response_std.content) > 0
 
-    # Test versioned endpoint
-    response_v1 = client.get("/v1/tiles/world/hwsd_ph/5/16/11.mvt")
-    assert response_v1.status_code == 200
-    assert response_v1.headers["content-type"] == "application/x-protobuf"
+    # Test standard versioned tile path
+    response_std_v1 = client.get("/v1/tiles/hwsd_ph/5/16/11.mvt")
+    assert response_std_v1.status_code == 200
+    assert response_std_v1.headers["content-type"] == "application/x-protobuf"
+
+    # Test backward-compatible world-prefixed path
+    response_world = client.get("/tiles/world/hwsd_ph/5/16/11.mvt")
+    assert response_world.status_code == 200
+    assert response_world.headers["content-type"] == "application/x-protobuf"
+
+    # Test versioned world-prefixed path
+    response_world_v1 = client.get("/v1/tiles/world/hwsd_ph/5/16/11.mvt")
+    assert response_world_v1.status_code == 200
+    assert response_world_v1.headers["content-type"] == "application/x-protobuf"
 
 
 def test_api_tiles_invalid_layer(client: TestClient) -> None:

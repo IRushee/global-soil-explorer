@@ -48,6 +48,20 @@ async def validation_exception_handler(
     )
 
 
+async def global_exception_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Catch-all handler for unhandled exceptions to prevent internal leaks."""
+    import logging
+    logging.getLogger("uvicorn.error").error(
+        f"Unhandled server error on {request.url}: {exc}", exc_info=True
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "An unexpected internal server error occurred."},
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register custom exception handlers with the FastAPI application."""
     app.add_exception_handler(
@@ -61,4 +75,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(
         RequestValidationError,
         validation_exception_handler,  # type: ignore[arg-type]
+    )
+    app.add_exception_handler(
+        Exception,
+        global_exception_handler,
     )

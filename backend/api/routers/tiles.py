@@ -8,6 +8,7 @@ MIN_ZOOM = 0
 MAX_ZOOM = 18
 
 
+@router.get("/tiles/{layer_id}/{z}/{x}/{y}.mvt")
 @router.get("/tiles/world/{layer_id}/{z}/{x}/{y}.mvt")
 async def get_tile(
     layer_id: str, z: int, x: int, y: int, request: Request
