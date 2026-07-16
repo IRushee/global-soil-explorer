@@ -1350,8 +1350,8 @@ export const AppShell: React.FC = () => {
         )}
 
         {/* Region 6: Unobtrusive single-line dynamic status bar in bottom-left corner */}
-        <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2.5 px-3.5 py-1.5 bg-theme-panel backdrop-blur-md border border-theme-border rounded-xl shadow-premium pointer-events-auto select-none text-[13px] font-mono text-theme-text-sec">
-          <span className="truncate max-w-[220px]">
+        <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-md border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec">
+          <span className="truncate max-w-[200px]">
             {hoverCoord
               ? `Cursor: ${hoverCoord.longitude.toFixed(6)}°E, ${hoverCoord.latitude.toFixed(6)}°N`
               : 'Cursor: --, --'}
