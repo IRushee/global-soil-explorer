@@ -148,16 +148,34 @@ export interface SoilObservation {
 }
 
 // Map Interface Constants
-export type LegendConfig = Record<string, any>
-export type StyleRule = Record<string, any>
+export interface ScientificLegend {
+  type: 'continuous' | 'categorical'
+  title: string
+  unit: string
+  colors: string[]
+  labels: string[]
+  values?: number[]
+}
+
+export interface RenderingStyle {
+  type: 'categorical' | 'continuous'
+  property: string
+  colorRamp: {
+    colors: string[]
+    stops?: number[]
+    values?: any[]
+  }
+}
 
 export interface OverlayLayer {
   id: string
   title: string
   description: string
   dataset: string
+  category: string
   renderer: string
   type: 'raster' | 'vector' | 'geojson'
+  geometryType: 'fill' | 'line' | 'point' | 'raster'
   sourceUrl: string
   visible: boolean
   opacity: number
@@ -172,7 +190,11 @@ export interface OverlayLayer {
   }
   refreshPolicy: 'on_mount' | 'manual' | 'never'
   dependencies: string[]
-  legend: LegendConfig
+  legend: ScientificLegend
+  styleRule: RenderingStyle
+  supportedStudyAreas: string[]
+  units: string
+  scientificMetadata?: Record<string, any>
 }
 
 export interface DatasetCapabilities {
@@ -236,10 +258,12 @@ export interface MapRenderer {
   setCursor(cursorType: string): void
   setSelectionMarker(lat: number | null, lon: number | null): void
   flyTo(lat: number, lon: number, zoom?: number): void
+  fitBounds(bounds: [[number, number], [number, number]], options?: any): void
   addLayer(layer: OverlayLayer): void
   updateLayer(layerId: string, updates: Partial<OverlayLayer>): void
   removeLayer(layerId: string): void
-  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove', handler: (e: any) => void): void
+  setLayerOrder(layersOrder: string[]): void
+  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void
   destroy(): void
   resize(): void
 }
@@ -337,5 +361,19 @@ export interface ConfigurationService {
   isFeatureEnabled(flagName: string): boolean
   updateActiveStudyArea(studyAreaId: string): void
   updateActiveDataset(datasetId: string): void
+}
+
+export interface BasemapDefinition {
+  id: string
+  name: string
+  type: 'raster' | 'vector'
+  url: string
+  tileSize: number
+  minZoom: number
+  maxZoom: number
+  attribution: string
+  maxZoomObserved?: number      // Observed maximum zoom in remote or low-resolution regions
+  maxZoomAdvertised?: number    // Global maximum zoom advertised in provider capabilities
+  providerLimitations?: string  // Documentation explaining spatial variability, resampling, or placeholders
 }
 

@@ -1,75 +1,131 @@
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { MapRenderer, MapOptions, OverlayLayer } from '../types'
+import { MapRenderer, MapOptions, OverlayLayer, BasemapDefinition } from '../types'
 import { MapError } from '../utils/errors'
 import { logger } from '../utils/logger'
 
-const BASEMAP_STYLES: Record<string, any> = {
-  satellite: {
-    version: 8,
-    sources: {
-      'satellite-tiles': {
-        type: 'raster',
-        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-        tileSize: 256,
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
-      },
-    },
-    layers: [
-      {
-        id: 'satellite-layer',
-        type: 'raster',
-        source: 'satellite-tiles',
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
+export const BASEMAPS: BasemapDefinition[] = [
+  {
+    id: 'satellite',
+    name: 'Satellite',
+    type: 'raster',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 19,
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+    maxZoomAdvertised: 19,
+    maxZoomObserved: 17,
+    providerLimitations: 'Esri World Imagery is a compilation of global imagery. While major urban areas support up to zoom 19 (or 23), remote, unpopulated, or oceanic regions typically terminate at zoom 17. Zooming past regional limits results in HTTP 200 OK responses containing a "Map data not yet available" placeholder tile.',
   },
-  streets: {
-    version: 8,
-    sources: {
-      'osm-tiles': {
-        type: 'raster',
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        attribution: '&copy; OpenStreetMap contributors',
-      },
-    },
-    layers: [
-      {
-        id: 'osm-layer',
-        type: 'raster',
-        source: 'osm-tiles',
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
+  {
+    id: 'streets',
+    name: 'Streets',
+    type: 'raster',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoomAdvertised: 19,
+    maxZoomObserved: 19,
+    providerLimitations: 'OpenStreetMap provides global vector-derived raster tile coverage up to zoom 19. Zooming past zoom 19 triggers client-side overzooming seamlessly.',
   },
-  terrain: {
-    version: 8,
-    sources: {
-      'terrain-tiles': {
-        type: 'raster',
-        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}'],
-        tileSize: 256,
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri',
-      },
-    },
-    layers: [
-      {
-        id: 'terrain-layer',
-        type: 'raster',
-        source: 'terrain-tiles',
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
+  {
+    id: 'terrain',
+    name: 'Terrain',
+    type: 'raster',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 17,
+    attribution: 'Tiles &copy; Esri &mdash; Source: Esri',
+    maxZoomAdvertised: 13,
+    maxZoomObserved: 17,
+    providerLimitations: 'Esri World Shaded Relief has native Level of Detail (LOD) source files up to zoom 13. The Esri servers perform server-side resampling up to zoom 17. Requests at zoom 18+ return a "Map data not yet available" placeholder tile. Setting maxZoom to 17 allows utilizing the resampled tiles while preventing requests for the placeholder at zoom 18.',
   },
+]
+
+const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => {
+  const sources: Record<string, any> = {}
+  const layers: any[] = []
+
+  basemaps.forEach((basemap) => {
+    sources[`${basemap.id}-tiles`] = {
+      type: basemap.type,
+      tiles: [basemap.url],
+      tileSize: basemap.tileSize,
+      maxzoom: basemap.maxZoom,
+      attribution: basemap.attribution,
+    }
+
+    layers.push({
+      id: `${basemap.id}-layer`,
+      type: basemap.type,
+      source: `${basemap.id}-tiles`,
+      minzoom: basemap.minZoom,
+      layout: {
+        visibility: basemap.id === activeId ? 'visible' : 'none',
+      },
+    })
+  })
+
+  return {
+    version: 8,
+    sources,
+    layers,
+  }
+}
+
+const BASEMAP_STYLES: Record<string, any> = BASEMAPS.reduce((acc, basemap) => {
+  acc[basemap.id] = buildCombinedStyle(BASEMAPS, basemap.id)
+  return acc
+}, {} as Record<string, any>)
+
+function getMapLibreStyleExpression(styleRule: any, fallbackColor: string = '#06b6d4'): any {
+  if (!styleRule) return fallbackColor
+
+  if (styleRule.type === 'continuous') {
+    const colors = styleRule.colorRamp.colors
+    const stops = styleRule.colorRamp.stops || []
+    if (stops.length > 0 && colors.length > 0) {
+      return [
+        'interpolate',
+        ['linear'],
+        ['get', styleRule.property],
+        ...stops.flatMap((stop: number, idx: number) => [
+          stop,
+          colors[idx] || fallbackColor
+        ])
+      ]
+    }
+  }
+
+  if (styleRule.type === 'categorical') {
+    const colors = styleRule.colorRamp.colors
+    const values = styleRule.colorRamp.values || []
+    if (values.length > 0 && colors.length > 0) {
+      return [
+        'match',
+        ['get', styleRule.property],
+        ...values.flatMap((val: any, idx: number) => [
+          val,
+          colors[idx] || fallbackColor
+        ]),
+        fallbackColor
+      ]
+    }
+  }
+
+  return fallbackColor
 }
 
 export class MapLibreRenderer implements MapRenderer {
   private mapInstance: maplibregl.Map | null = null
   private selectionMarker: maplibregl.Marker | null = null
+  private isMapReady = false
+  private queue: (() => void)[] = []
+  private addedLayers: Map<string, OverlayLayer> = new Map()
 
   initialize(containerId: string, options: MapOptions): void {
     if (this.mapInstance) {
@@ -104,6 +160,21 @@ export class MapLibreRenderer implements MapRenderer {
 
       this.mapInstance.on('load', () => {
         logger.info('MapLibre GL Map load complete')
+        this.isMapReady = true
+        this.flushQueue()
+      })
+
+      this.mapInstance.on('style.load', () => {
+        logger.info('MapLibre GL Style load complete')
+        this.isMapReady = true
+
+        // Re-add all registered layers since style changes wipe them
+        this.addedLayers.forEach((layer) => {
+          logger.info(`Restoring layer on style load: ${layer.id}`)
+          this.addLayerToMapInstance(layer)
+        })
+
+        this.flushQueue()
       })
     } catch (e) {
       logger.error('Failed to initialize MapLibre GL Map:', e)
@@ -111,107 +182,29 @@ export class MapLibreRenderer implements MapRenderer {
     }
   }
 
-  setCenter(lat: number, lon: number): void {
-    if (!this.mapInstance) {
-      logger.warn('Cannot set center: map not initialized')
-      return
-    }
-    this.mapInstance.setCenter([lon, lat])
-  }
-
-  setZoom(zoom: number): void {
-    if (!this.mapInstance) {
-      logger.warn('Cannot set zoom: map not initialized')
-      return
-    }
-    this.mapInstance.setZoom(zoom)
-  }
-
-  getCenter(): [number, number] | null {
-    if (!this.mapInstance) return null
-    const c = this.mapInstance.getCenter()
-    return [c.lng, c.lat]
-  }
-
-  getZoom(): number | null {
-    if (!this.mapInstance) return null
-    return this.mapInstance.getZoom()
-  }
-
-  setMaxBounds(bounds: [[number, number], [number, number]]): void {
+  private addLayerToMapInstance(layer: OverlayLayer): void {
     if (!this.mapInstance) return
-    logger.info('Setting map max bounds:', bounds)
-    this.mapInstance.setMaxBounds(bounds)
-  }
-
-  setBasemapStyle(basemap: string): void {
-    if (!this.mapInstance) return
-    logger.info(`Setting basemap style: ${basemap}`)
-    const style = BASEMAP_STYLES[basemap] || BASEMAP_STYLES['satellite']
-    this.mapInstance.setStyle(style)
-  }
-
-  setSelectionMarker(lat: number | null, lon: number | null): void {
-    if (!this.mapInstance) return
-    if (this.selectionMarker) {
-      this.selectionMarker.remove()
-      this.selectionMarker = null
-    }
-    if (lat !== null && lon !== null) {
-      // Test safety if maplibregl or Marker isn't fully set up in headless
-      try {
-        this.selectionMarker = new maplibregl.Marker({
-          color: '#06b6d4',
-        })
-          .setLngLat([lon, lat])
-          .addTo(this.mapInstance)
-      } catch (err) {
-        logger.warn('Failed to add maplibregl Marker (likely running in a headless test environment):', err)
-      }
-    }
-  }
-
-  flyTo(lat: number, lon: number, zoom?: number): void {
-    if (!this.mapInstance) {
-      logger.warn('Cannot flyTo: map not initialized')
-      return
-    }
-    logger.info(`Flying to center: [${lon}, ${lat}] at zoom: ${zoom}`)
-    this.mapInstance.flyTo({
-      center: [lon, lat],
-      zoom: zoom !== undefined ? zoom : this.mapInstance.getZoom(),
-      essential: true,
-      duration: 1500,
-    })
-  }
-
-  setCursor(cursorType: string): void {
-    if (!this.mapInstance) return
-    const canvas = this.mapInstance.getCanvas()
-    if (canvas) {
-      canvas.style.cursor = cursorType
-    }
-  }
-
-  addLayer(layer: OverlayLayer): void {
-    if (!this.mapInstance) {
-      logger.warn('Cannot add layer: map not initialized')
-      return
-    }
-    logger.info(`Adding layer: ${layer.id} (${layer.type})`)
+    logger.info(`Adding layer to MapInstance: ${layer.id} (${layer.type})`)
     try {
       const sourceId = `src-${layer.id}`
+      const minSourceZoom = layer.minZoom !== undefined ? layer.minZoom : 0
+      const maxSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 17) : 17
+
       if (!this.mapInstance.getSource(sourceId)) {
         if (layer.type === 'raster') {
           this.mapInstance.addSource(sourceId, {
             type: 'raster',
             tiles: [layer.sourceUrl],
-            tileSize: 256
+            tileSize: 256,
+            minzoom: minSourceZoom,
+            maxzoom: maxSourceZoom,
           })
         } else {
           this.mapInstance.addSource(sourceId, {
             type: 'vector',
-            tiles: [layer.sourceUrl]
+            tiles: [layer.sourceUrl],
+            minzoom: minSourceZoom,
+            maxzoom: maxSourceZoom,
           })
         }
       }
@@ -230,6 +223,7 @@ export class MapLibreRenderer implements MapRenderer {
             }
           })
         } else {
+          const fillColor = getMapLibreStyleExpression(layer.styleRule, layer.legend?.colors?.[0] || '#06b6d4')
           this.mapInstance.addLayer({
             id: layer.id,
             type: 'fill',
@@ -240,18 +234,178 @@ export class MapLibreRenderer implements MapRenderer {
             },
             paint: {
               'fill-opacity': layer.opacity,
-              'fill-color': layer.legend?.colors?.[0] || '#06b6d4'
+              'fill-color': fillColor
             }
           })
         }
       }
     } catch (err) {
-      logger.warn(`Headless or rendering error adding layer ${layer.id}:`, err)
+      logger.warn(`Headless or rendering error adding layer ${layer.id} to map instance:`, err)
     }
   }
 
-  updateLayer(layerId: string, updates: Partial<OverlayLayer>): void {
+  private flushQueue(): void {
+    if (!this.mapInstance || !this.isMapReady) return
+    if (this.queue.length === 0) return
+    logger.info(`Flushing map operation queue (${this.queue.length} operations)`)
+    const currentQueue = [...this.queue]
+    this.queue = []
+    currentQueue.forEach((op) => {
+      try {
+        op()
+      } catch (err) {
+        logger.error('Failed to execute queued map operation:', err)
+      }
+    })
+  }
+
+  setCenter(lat: number, lon: number): void {
     if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setCenter(lat, lon))
+      return
+    }
+    this.mapInstance.setCenter([lon, lat])
+  }
+
+  setZoom(zoom: number): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setZoom(zoom))
+      return
+    }
+    this.mapInstance.setZoom(zoom)
+  }
+
+  getCenter(): [number, number] | null {
+    if (!this.mapInstance) return null
+    const c = this.mapInstance.getCenter()
+    return [c.lng, c.lat]
+  }
+
+  getZoom(): number | null {
+    if (!this.mapInstance) return null
+    return this.mapInstance.getZoom()
+  }
+
+  setMaxBounds(bounds: [[number, number], [number, number]]): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setMaxBounds(bounds))
+      return
+    }
+    logger.info('Setting map max bounds:', bounds)
+    this.mapInstance.setMaxBounds(bounds)
+  }
+
+  setBasemapStyle(basemap: string): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setBasemapStyle(basemap))
+      return
+    }
+    logger.info(`Setting basemap style: ${basemap}`)
+    
+    BASEMAPS.forEach((bm) => {
+      const layerId = `${bm.id}-layer`
+      if (this.mapInstance!.getLayer(layerId)) {
+        this.mapInstance!.setLayoutProperty(
+          layerId,
+          'visibility',
+          bm.id === basemap ? 'visible' : 'none'
+        )
+      }
+    })
+  }
+
+  setSelectionMarker(lat: number | null, lon: number | null): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setSelectionMarker(lat, lon))
+      return
+    }
+    if (this.selectionMarker) {
+      this.selectionMarker.remove()
+      this.selectionMarker = null
+    }
+    if (lat !== null && lon !== null) {
+      try {
+        this.selectionMarker = new maplibregl.Marker({
+          color: '#06b6d4',
+        })
+          .setLngLat([lon, lat])
+          .addTo(this.mapInstance)
+      } catch (err) {
+        logger.warn('Failed to add maplibregl Marker (likely running in a headless test environment):', err)
+      }
+    }
+  }
+
+  flyTo(lat: number, lon: number, zoom?: number): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.flyTo(lat, lon, zoom))
+      return
+    }
+    logger.info(`Flying to center: [${lon}, ${lat}] at zoom: ${zoom}`)
+    this.mapInstance.flyTo({
+      center: [lon, lat],
+      zoom: zoom !== undefined ? zoom : this.mapInstance.getZoom(),
+      essential: true,
+      duration: 1500,
+    })
+  }
+
+  fitBounds(bounds: [[number, number], [number, number]], options?: any): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.fitBounds(bounds, options))
+      return
+    }
+    logger.info('Fitting map to bounds:', bounds)
+    this.mapInstance.fitBounds(bounds, {
+      padding: {
+        top: 80,
+        bottom: 80,
+        left: 50,
+        right: 50,
+        ...options?.padding
+      },
+      maxZoom: 14,
+      ...options
+    })
+  }
+
+  setCursor(cursorType: string): void {
+    if (!this.mapInstance) return
+    const canvas = this.mapInstance.getCanvas()
+    if (canvas) {
+      canvas.style.cursor = cursorType
+    }
+  }
+
+  addLayer(layer: OverlayLayer): void {
+    this.addedLayers.set(layer.id, layer)
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      logger.info(`Queueing addLayer: ${layer.id}`)
+      this.queue.push(() => this.addLayer(layer))
+      return
+    }
+    this.addLayerToMapInstance(layer)
+  }
+
+  updateLayer(layerId: string, updates: Partial<OverlayLayer>): void {
+    const existing = this.addedLayers.get(layerId)
+    if (existing) {
+      this.addedLayers.set(layerId, { ...existing, ...updates })
+    }
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      logger.info(`Queueing updateLayer: ${layerId}`)
+      this.queue.push(() => this.updateLayer(layerId, updates))
+      return
+    }
     logger.info(`Updating layer: ${layerId}`, updates)
     try {
       if (this.mapInstance.getLayer(layerId)) {
@@ -272,6 +426,13 @@ export class MapLibreRenderer implements MapRenderer {
             }
           }
         }
+        if (updates.styleRule !== undefined) {
+          const l = this.mapInstance.getLayer(layerId)
+          if (l && l.type !== 'raster') {
+            const fillColor = getMapLibreStyleExpression(updates.styleRule)
+            this.mapInstance.setPaintProperty(layerId, 'fill-color', fillColor)
+          }
+        }
       }
     } catch (err) {
       logger.warn(`Headless or rendering error updating layer ${layerId}:`, err)
@@ -279,7 +440,13 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   removeLayer(layerId: string): void {
+    this.addedLayers.delete(layerId)
     if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      logger.info(`Queueing removeLayer: ${layerId}`)
+      this.queue.push(() => this.removeLayer(layerId))
+      return
+    }
     logger.info(`Removing layer: ${layerId}`)
     try {
       if (this.mapInstance.getLayer(layerId)) {
@@ -294,7 +461,26 @@ export class MapLibreRenderer implements MapRenderer {
     }
   }
 
-  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove', handler: (e: any) => void): void {
+  setLayerOrder(layersOrder: string[]): void {
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      logger.info('Queueing setLayerOrder')
+      this.queue.push(() => this.setLayerOrder(layersOrder))
+      return
+    }
+    logger.info('Updating layer order:', layersOrder)
+    try {
+      for (const id of layersOrder) {
+        if (this.mapInstance.getLayer(id)) {
+          this.mapInstance.moveLayer(id)
+        }
+      }
+    } catch (err) {
+      logger.warn('Failed to reorder map layers:', err)
+    }
+  }
+
+  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
     if (!this.mapInstance) {
       logger.warn('Cannot bind map event listener: map not initialized')
       return
@@ -335,6 +521,9 @@ export class MapLibreRenderer implements MapRenderer {
       this.mapInstance.remove()
       this.mapInstance = null
     }
+    this.addedLayers.clear()
+    this.queue = []
+    this.isMapReady = false
   }
 
   resize(): void {

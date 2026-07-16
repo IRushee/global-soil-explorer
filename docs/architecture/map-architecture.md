@@ -16,8 +16,27 @@ The map wrapper maintains a registry of basemap styles:
 *   `terrain-hillshade`: Topographic contours with hillshade relief.
 
 ### B. Overlay Layer Registry
-Overlays represent spatial scientific datasets overlayed on top of the basemap. The `LayerRegistry` defines:
+Overlays represent spatial scientific datasets overlayed on top of the basemap. The `overlayLayersRegistry` defines:
 ```typescript
+interface ScientificLegend {
+  type: 'continuous' | 'categorical';
+  title: string;
+  unit: string;
+  colors: string[];
+  labels: string[];
+  values?: number[];
+}
+
+interface RenderingStyle {
+  type: 'categorical' | 'continuous';
+  property: string;
+  colorRamp: {
+    colors: string[];
+    stops?: number[];
+    values?: any[];
+  };
+}
+
 interface OverlayLayer {
   id: string;
   title: string;
@@ -25,6 +44,7 @@ interface OverlayLayer {
   dataset: string;
   renderer: string;
   type: 'raster' | 'vector' | 'geojson';
+  geometryType: 'fill' | 'line' | 'point' | 'raster';
   sourceUrl: string;
   visible: boolean;
   opacity: number;
@@ -38,8 +58,12 @@ interface OverlayLayer {
     persist: boolean;
   };
   refreshPolicy: 'on_mount' | 'manual' | 'never';
-  dependencies: string[]; // List of other layer IDs that must be loaded first
-  legend: LegendConfig;
+  dependencies: string[];
+  legend: ScientificLegend;
+  styleRule: RenderingStyle;
+  supportedStudyAreas: string[];
+  units: string;
+  scientificMetadata?: Record<string, any>;
 }
 ```
 
@@ -84,45 +108,64 @@ To prevent map queries outside target zones, the engine enforces a `StudyAreaCon
 
 ---
 
-## 4. Renderer Abstraction
+## 4. Renderer Abstraction & Scientific Rendering Engine
 
-To support multiple map visualization backends without rewriting core features (like search, panel display, or data download), the frontend defines a **Unified Renderer Interface**:
+To decouple the application UI and core state (Zustand) from the low-level mapping driver, the platform enforces a strict separation of concerns via the **Scientific Rendering Engine** wrapper:
 
 ```
  ┌─────────────────────────────────────────────────────────────┐
- │                       Feature Modules                       │
- │  (Search, Spatial Filters, Information Panel, Export Tools)  │
+ │                      React UI Components                    │
+ │    (AppShell, LayerLegendPanel, SearchAndNavigation, ...)    │
  └──────────────────────────────┬──────────────────────────────┘
                                 │ Calls
                                 ▼
  ┌─────────────────────────────────────────────────────────────┐
- │                  Unified Renderer Interface                 │
- │ (initialize, setCenter, setZoom, addLayer, removeLayer, ...)│
+ │                 Scientific Rendering Engine                 │
+ │     (Manages activeLayers cache, visibility, styleRules)     │
  └──────────────────────────────┬──────────────────────────────┘
-                                │ Adapts
-        ┌───────────────────────┼───────────────────────┐
-        ▼                       ▼                       ▼
- ┌──────────────┐        ┌──────────────┐        ┌──────────────┐
- │  MapLibre    │        │    Cesium    │        │   Leaflet    │
- │  Adapter     │        │    Adapter   │        │   Adapter    │
- └──────────────┘        └──────────────┘        └──────────────┘
+                                │ Delegates
+                                ▼
+ ┌─────────────────────────────────────────────────────────────┐
+ │                  Unified Renderer Interface                 │
+ │  (initialize, setCenter, addLayer, setLayerOrder, etc.)     │
+ └──────────────────────────────┬──────────────────────────────┘
+                                │ Implements
+                                ▼
+ ┌─────────────────────────────────────────────────────────────┐
+ │                 MapLibre Renderer Adapter                  │
+ │    (Parses continuous/categorical paint style expressions)  │
+ └─────────────────────────────────────────────────────────────┘
 ```
 
-The feature modules interact strictly with the generic `MapRenderer` type definition:
+The feature modules interact strictly with the high-level `ScientificRenderingEngine` class:
+
 ```typescript
-interface MapRenderer {
+export class ScientificRenderingEngine {
   initialize(containerId: string, options: MapOptions): void;
+  destroy(): void;
+  resize(): void;
   setCenter(lat: number, lon: number): void;
   setZoom(zoom: number): void;
-  addLayer(layer: OverlayLayer): void;
-  updateLayer(layerId: string, updates: Partial<OverlayLayer>): void;
-  removeLayer(layerId: string): void;
-  on(event: 'click' | 'zoomend' | 'moveend', handler: (e: any) => void): void;
-  destroy(): void;
+  flyTo(lat: number, lon: number, zoom?: number): void;
+  setSelectionMarker(lat: number | null, lon: number | null): void;
+  setCursor(cursorType: string): void;
+  setBasemapStyle(basemap: string): void;
+  
+  // Layer Lifecycle Abstractions
+  registerLayer(layer: OverlayLayer): void;
+  unregisterLayer(layerId: string): void;
+  setLayerVisibility(layerId: string, visible: boolean): void;
+  setLayerOpacity(layerId: string, opacity: number): void;
+  setLayerStyle(layerId: string, styleRule: RenderingStyle): void;
+  setLayerOrder(layersOrder: string[]): void;
+  getLayerLegend(layerId: string): ScientificLegend | null;
 }
 ```
 
-This guarantees the platform can support 3D globes (Cesium) or simple 2D maps (Leaflet) by exchanging the active adapter without changing any React layout code.
+This architecture ensures:
+1. **Lazy Initialization:** Active layers can be registered before the map container finishes loading. The engine caches the layer specifications and mounts them automatically once `initialize()` completes.
+2. **Basemap Synchronization:** Swapping the active basemap style forces MapLibre to reload, which normally purges overlays. The engine intercepts basemap style changes and seamlessly re-applies all registered overlays.
+3. **No Direct MapLibre Access:** React components cannot query or modify the canvas directly, maintaining high decoupling and facilitating future render engine migration (e.g. to Cesium 3D).
 
 ---
 

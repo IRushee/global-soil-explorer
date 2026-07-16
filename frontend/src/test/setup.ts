@@ -31,6 +31,8 @@ beforeAll(() => {
         }
       }, 0)
     }
+    addEventListener() {}
+    removeEventListener() {}
     terminate() {}
   }
 

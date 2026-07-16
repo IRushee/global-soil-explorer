@@ -15,44 +15,50 @@
   --color-theme-btn-border: var(--btn-inactive-border);
   --color-theme-btn-text: var(--btn-inactive-text);
   
-  --color-slate-850: #1e293b;
+  --color-slate-850: #1a1e2a;
 }
 
 :root {
-  --bg-primary: #f8fafc; /* Soft off-white */
-  --bg-secondary: #f1f5f9; /* Soft slate gray */
-  --bg-panel: rgba(255, 255, 255, 0.94); /* Gentle white transparency */
-  --border-primary: rgba(15, 23, 42, 0.06); /* Extremely subtle line */
-  --border-secondary: rgba(15, 23, 42, 0.03); /* Almost invisible divider */
-  --text-primary: #1e293b; /* Softer slate gray */
-  --text-secondary: #475569; /* Mild gray */
-  --text-muted: #64748b; /* Soft muted gray */
+  /* Warm off-white paper feel to reduce glare and visual fatigue */
+  --bg-primary: #f7f6f0;
+  --bg-secondary: #edebe4;
+  --bg-panel: rgba(247, 246, 240, 0.85);
+  --border-primary: rgba(60, 54, 47, 0.07);
+  --border-secondary: rgba(60, 54, 47, 0.04);
   
-  /* Soft translucent card variables for subtle shadow boundaries */
-  --card-bg: rgba(15, 23, 42, 0.02);
-  --card-border: rgba(15, 23, 42, 0.05);
+  /* Softer slate-charcoal text contrast */
+  --text-primary: #2c323e;
+  --text-secondary: #4e5564;
+  --text-muted: #7e8796;
   
-  --btn-inactive-bg: rgba(15, 23, 42, 0.03);
-  --btn-inactive-border: rgba(15, 23, 42, 0.06);
-  --btn-inactive-text: #475569;
+  /* Soft translucent card variables */
+  --card-bg: rgba(60, 54, 47, 0.015);
+  --card-border: rgba(60, 54, 47, 0.05);
+  
+  --btn-inactive-bg: rgba(60, 54, 47, 0.025);
+  --btn-inactive-border: rgba(60, 54, 47, 0.05);
+  --btn-inactive-text: #4e5564;
 }
 
 .dark {
-  --bg-primary: #070a13; /* Deep navy */
-  --bg-secondary: #0b0f19; /* Navy-slate */
-  --bg-panel: rgba(11, 15, 25, 0.88); /* Translucent dark panel */
-  --border-primary: rgba(255, 255, 255, 0.06); /* Thin dark-mode line */
-  --border-secondary: rgba(255, 255, 255, 0.03);
-  --text-primary: #cbd5e1; /* Mild white-slate */
-  --text-secondary: #94a3b8; /* Muted gray-blue */
-  --text-muted: #64748b;
+  /* Slate-blue dark mode to avoid harsh pure blacks */
+  --bg-primary: #0f1219;
+  --bg-secondary: #161923;
+  --bg-panel: rgba(15, 18, 25, 0.85);
+  --border-primary: rgba(255, 255, 255, 0.07);
+  --border-secondary: rgba(255, 255, 255, 0.04);
   
-  /* Soft translucent card variables for subtle shadow boundaries */
-  --card-bg: rgba(255, 255, 255, 0.02);
+  /* Soft slate-grey text values */
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #5c6a7e;
+  
+  /* Soft translucent card variables */
+  --card-bg: rgba(255, 255, 255, 0.015);
   --card-border: rgba(255, 255, 255, 0.05);
   
-  --btn-inactive-bg: rgba(255, 255, 255, 0.03);
-  --btn-inactive-border: rgba(255, 255, 255, 0.06);
+  --btn-inactive-bg: rgba(255, 255, 255, 0.025);
+  --btn-inactive-border: rgba(255, 255, 255, 0.05);
   --btn-inactive-text: #94a3b8;
 }
 
@@ -63,12 +69,28 @@ html, body, #root {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+/* Custom premium drop shadow */
+.shadow-premium {
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.03), 
+    0 10px 30px -10px rgba(0, 0, 0, 0.08), 
+    0 0 1px 0 rgba(0, 0, 0, 0.04);
+}
+
+.dark .shadow-premium {
+  box-shadow: 
+    0 4px 6px -1px rgba(0, 0, 0, 0.2), 
+    0 10px 30px -10px rgba(0, 0, 0, 0.4), 
+    0 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -77,16 +99,32 @@ html, body, #root {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .hover-float {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease;
 }
 .hover-float:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+  transform: translateY(-0.5px);
+  box-shadow: 0 4px 12px rgba(45, 55, 72, 0.02);
 }
 .dark .hover-float:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Custom premium scrollbar for high-density tables */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(126, 135, 150, 0.2);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(126, 135, 150, 0.4);
 }

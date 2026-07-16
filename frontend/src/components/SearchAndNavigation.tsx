@@ -1,119 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Search, X, MapPin, Bookmark as BookmarkIcon, History, Plus, Minus, Home, Trash2, Edit } from 'lucide-react'
+import { Search, X, MapPin, Bookmark as BookmarkIcon, History, Plus, Minus, Home, Trash2, Edit, Menu } from 'lucide-react'
 import { useGlobalStore, Bookmark } from '../store'
-import { mapRenderer } from '../map/wrapper'
+import { scientificRenderingEngine } from '../map/renderingEngine'
 import { soilApi } from '../api/client'
 import { eventBus } from '../utils/eventBus'
 import { logger } from '../utils/logger'
 import { Coordinate, SearchProvider, SearchResultItem } from '../types'
-
-// 1. OpenStreetMap Nominatim Search Provider Implementation
-export class NominatimSearchProvider implements SearchProvider {
-  id = 'nominatim'
-  name = 'OpenStreetMap Nominatim'
-
-  async search(query: string, bounds?: [[number, number], [number, number]]): Promise<SearchResultItem[]> {
-    if (!query || query.trim().length < 2) return []
-    try {
-      let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=6&addressdetails=1`
-      if (bounds) {
-        // bounds: [[west, south], [east, north]]
-        const [[west, south], [east, north]] = bounds
-        url += `&viewbox=${west},${north},${east},${south}&bounded=1`
-      }
-
-      const response = await fetch(url, {
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'Global-Soil-Explorer-WebGIS'
-        }
-      })
-      if (!response.ok) {
-        throw new Error(`Nominatim response error: ${response.statusText}`)
-      }
-      const data = await response.json()
-      if (!Array.isArray(data)) return []
-
-      return data.map((item: any, idx: number) => {
-        const address = item.address || {}
-        // Resolve a short, clean label
-        const city = address.city || address.town || address.village || address.suburb || ''
-        const state = address.state || ''
-        const country = address.country || ''
-        const parts = [item.name || city, state, country].filter(p => p !== '')
-        const label = parts.length > 0 ? parts.join(', ') : item.display_name
-
-        return {
-          id: `nominatim-${item.place_id || idx}`,
-          label,
-          category: 'location',
-          coordinate: {
-            lat: parseFloat(item.lat),
-            lon: parseFloat(item.lon),
-          },
-          score: 1.0 - idx * 0.1,
-        }
-      })
-    } catch (e) {
-      logger.error('Nominatim search failed:', e)
-      return []
-    }
-  }
-}
-
-// Coordinate Parser Helper
-export const parseCoordinates = (query: string): Coordinate | null => {
-  const clean = query.trim().replace(/[°'"“”]/g, '') // remove degree/quote symbols
-  // Match decimal numbers optionally followed by N/S/E/W direction suffixes
-  const numRegex = /([+-]?\d+(?:\.\d+)?)\s*([NSnsEWew]?)/g
-  const matches = [...clean.matchAll(numRegex)]
-  
-  if (matches.length === 2) {
-    let latVal = parseFloat(matches[0][1])
-    const latDir = matches[0][2].toUpperCase()
-    let lonVal = parseFloat(matches[1][1])
-    const lonDir = matches[1][2].toUpperCase()
-    
-    // Apply sign depending on compass direction suffix
-    if (latDir === 'S') latVal = -Math.abs(latVal)
-    if (latDir === 'N') latVal = Math.abs(latVal)
-    if (lonDir === 'W') lonVal = -Math.abs(lonVal)
-    if (lonDir === 'E') lonVal = Math.abs(lonVal)
-    
-    // Check for prefix compass direction if no suffix was matched
-    if (!latDir) {
-      const matchPrefix = clean.match(/([NSns])\s*[+-]?\d+(?:\.\d+)?/)
-      if (matchPrefix) {
-        const prefix = matchPrefix[1].toUpperCase()
-        if (prefix === 'S') latVal = -Math.abs(latVal)
-      }
-    }
-    if (!lonDir) {
-      const matchPrefix = clean.match(/([EWew])\s*[+-]?\d+(?:\.\d+)?/)
-      if (matchPrefix) {
-        const prefix = matchPrefix[1].toUpperCase()
-        if (prefix === 'W') lonVal = -Math.abs(lonVal)
-      }
-    }
-    
-    // Latitude standard is [-90, 90], Longitude standard is [-180, 180].
-    // If the input was swapped (longitude first), auto-correct.
-    let lat = latVal
-    let lon = lonVal
-    if ((lat < -90 || lat > 90) && (lon >= -90 && lon <= 90)) {
-      lat = lonVal
-      lon = latVal
-    }
-    
-    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
-      return { latitude: lat, longitude: lon }
-    }
-  }
-  return null
-}
+import { NominatimSearchProvider, parseCoordinates } from '../services/search'
 
 // 2. SearchBox Component
-export const SearchBox: React.FC = () => {
+export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; placeholder?: string; onMenuClick?: () => void }> = ({ isHeader, onSelect, placeholder = "Search places or coordinates", onMenuClick }) => {
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<SearchResultItem[]>([])
   const [isOpen, setIsOpen] = useState(false)
@@ -232,8 +128,8 @@ export const SearchBox: React.FC = () => {
     logger.info(`Navigating to query: ${item.label} [${lat}, ${lon}]`)
     
     // Smooth Fly-to Animation
-    mapRenderer.flyTo(lat, lon, 9)
-    mapRenderer.setSelectionMarker(lat, lon)
+    scientificRenderingEngine.flyTo(lat, lon, 9)
+    scientificRenderingEngine.setSelectionMarker(lat, lon)
 
     // Store Update & Fetch Pipeline
     const coord = { latitude: lat, longitude: lon }
@@ -252,7 +148,7 @@ export const SearchBox: React.FC = () => {
       setActiveObservation(obs)
       eventBus.dispatch('ObservationLoaded', obs)
       setActiveProfileIndex(0)
-      setActiveLayerIndex(null)
+      setActiveLayerIndex(obs && obs.profiles?.[0]?.layers?.length ? 0 : null)
     } catch (err: any) {
       logger.error('Failed to retrieve soil observation after navigation:', err)
       setError(err.message || 'Failed to retrieve soil observation')
@@ -261,6 +157,7 @@ export const SearchBox: React.FC = () => {
     } finally {
       setLoading(false)
     }
+    onSelect?.()
   }
 
   // Keyboard navigation handler
@@ -288,9 +185,19 @@ export const SearchBox: React.FC = () => {
 
   const leftClass = sidebarOpen ? 'left-4' : 'left-16'
   return (
-    <div ref={dropdownRef} className={`absolute top-4 ${leftClass} z-20 w-80 font-sans transition-all duration-300`}>
+    <div ref={dropdownRef} className={isHeader ? "relative w-full font-sans" : `absolute top-4 ${leftClass} z-20 w-80 font-sans transition-all duration-300`}>
       <div className="relative flex items-center bg-theme-panel border border-theme-border hover:border-teal-500/35 rounded-xl shadow-md transition-all duration-300">
-        <Search className="w-4 h-4 ml-3 text-theme-text-muted pointer-events-none" />
+        {onMenuClick ? (
+          <button
+            onClick={onMenuClick}
+            className="p-2 ml-1 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/50 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+            title="App Menu"
+          >
+            <Menu className="w-4 h-4 text-teal-650 dark:text-teal-400" />
+          </button>
+        ) : (
+          <Search className="w-4 h-4 ml-3 text-theme-text-muted pointer-events-none shrink-0" />
+        )}
         <input
           ref={inputRef}
           type="text"
@@ -302,7 +209,7 @@ export const SearchBox: React.FC = () => {
           }}
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Search coordinates or places..."
+          placeholder={placeholder}
           className="w-full bg-transparent border-none outline-none px-3 py-2.5 text-xs text-theme-text placeholder-theme-text-muted"
         />
         {query && (
@@ -366,16 +273,16 @@ export const NavigationControls: React.FC = () => {
   } = useGlobalStore()
 
   const handleZoomIn = () => {
-    const current = mapRenderer.getZoom()
+    const current = scientificRenderingEngine.getZoom()
     if (current !== null) {
-      mapRenderer.setZoom(Math.min(current + 1, 18))
+      scientificRenderingEngine.setZoom(Math.min(current + 1, 18))
     }
   }
 
   const handleZoomOut = () => {
-    const current = mapRenderer.getZoom()
+    const current = scientificRenderingEngine.getZoom()
     if (current !== null) {
-      mapRenderer.setZoom(Math.max(current - 1, 1))
+      scientificRenderingEngine.setZoom(Math.max(current - 1, 1))
     }
   }
 
@@ -386,10 +293,10 @@ export const NavigationControls: React.FC = () => {
     logger.info(`Resetting map view to study area home: [${lon}, ${lat}]`)
     
     // Smooth flying animation home
-    mapRenderer.flyTo(lat, lon, activeStudyArea.defaultZoom)
+    scientificRenderingEngine.flyTo(lat, lon, activeStudyArea.defaultZoom)
 
     // Optionally reset selection markers
-    mapRenderer.setSelectionMarker(null, null)
+    scientificRenderingEngine.setSelectionMarker(null, null)
     setSelectedCoordinate(null)
     setActiveObservation(null)
     setInfoPanelOpen(false)
@@ -466,8 +373,8 @@ export const BookmarksPanel: React.FC = () => {
   const handleNavigate = async (coord: Coordinate, name: string) => {
     const lat = coord.latitude
     const lon = coord.longitude
-    mapRenderer.flyTo(lat, lon, 9)
-    mapRenderer.setSelectionMarker(lat, lon)
+    scientificRenderingEngine.flyTo(lat, lon, 9)
+    scientificRenderingEngine.setSelectionMarker(lat, lon)
 
     setSelectedCoordinate(coord)
     eventBus.dispatch('CoordinateSelected', coord)
@@ -480,7 +387,7 @@ export const BookmarksPanel: React.FC = () => {
       setActiveObservation(obs)
       eventBus.dispatch('ObservationLoaded', obs)
       setActiveProfileIndex(0)
-      setActiveLayerIndex(null)
+      setActiveLayerIndex(obs && obs.profiles?.[0]?.layers?.length ? 0 : null)
     } catch (err: any) {
       logger.error('Failed to retrieve soil observation from bookmark:', err)
       setError(err.message || 'Failed to retrieve soil observation')

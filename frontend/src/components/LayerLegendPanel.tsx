@@ -1,19 +1,33 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Eye, EyeOff, Sliders, Info, ChevronDown, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react'
 import { useGlobalStore } from '../store'
 import { OverlayLayer } from '../types'
-import { mapRenderer } from '../map/wrapper'
+import { scientificRenderingEngine } from '../map/renderingEngine'
 import { logger } from '../utils/logger'
-
-const CATEGORIES = [
-  { id: 'physical', name: 'Physical Soil Layers', layerIds: ['hwsd_texture', 'hwsd_bd', 'hwsd_coarse'] },
-  { id: 'chemical', name: 'Chemical Soil Layers', layerIds: ['hwsd_ph', 'hwsd_oc', 'hwsd_cec', 'hwsd_bs'] },
-  { id: 'taxonomy', name: 'Hydrology & Taxonomy', layerIds: ['hwsd_drainage', 'hwsd_wrb'] }
-]
 
 export const LayerLegendPanel: React.FC = () => {
   const { overlays, setOverlays } = useGlobalStore()
-  const [activeLayerId, setActiveLayerId] = useState<string | null>('hwsd_texture')
+  const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+  
+  // Set default active layer dynamically on mount/load
+  useEffect(() => {
+    if (!activeLayerId && overlays.length > 0) {
+      setActiveLayerId(overlays[0].id)
+    }
+  }, [overlays, activeLayerId])
+
+  // Derive categories dynamically from overlays metadata
+  const categoriesMap: Record<string, string> = {
+    physical: 'Physical Soil Layers',
+    chemical: 'Chemical Soil Layers',
+    taxonomy: 'Hydrology & Taxonomy'
+  }
+
+  const categories = Object.entries(categoriesMap).map(([id, name]) => {
+    const layerIds = overlays.filter(l => l.category === id).map(l => l.id)
+    return { id, name, layerIds }
+  }).filter(cat => cat.layerIds.length > 0)
+
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     physical: true,
     chemical: true,
@@ -35,9 +49,9 @@ export const LayerLegendPanel: React.FC = () => {
     const updated = overlays.map(layer => {
       if (layer.id === layerId) {
         const nextVisible = !layer.visible
-        // Sync directly to the map renderer instance
+        // Sync directly to the scientific rendering engine
         try {
-          mapRenderer.updateLayer(layerId, { visible: nextVisible })
+          scientificRenderingEngine.setLayerVisibility(layerId, nextVisible)
         } catch (err) {
           logger.warn('Failed to update layer visibility in renderer:', err)
         }
@@ -52,9 +66,9 @@ export const LayerLegendPanel: React.FC = () => {
     const updated = overlays.map(layer => {
       if (layer.id === layerId) {
         const targetOpacity = opacity / 100
-        // Sync directly to map renderer instance
+        // Sync directly to scientific rendering engine
         try {
-          mapRenderer.updateLayer(layerId, { opacity: targetOpacity })
+          scientificRenderingEngine.setLayerOpacity(layerId, targetOpacity)
         } catch (err) {
           logger.warn('Failed to update layer opacity in renderer:', err)
         }
@@ -77,6 +91,14 @@ export const LayerLegendPanel: React.FC = () => {
     const temp = updated[index]
     updated[index] = updated[nextIndex]
     updated[nextIndex] = temp
+    
+    // Sync ordering directly to scientific rendering engine
+    try {
+      scientificRenderingEngine.setLayerOrder(updated.map(l => l.id))
+    } catch (err) {
+      logger.warn('Failed to update layer order in renderer:', err)
+    }
+
     setOverlays(updated)
   }
 
@@ -85,7 +107,7 @@ export const LayerLegendPanel: React.FC = () => {
     const updated = overlays.map(layer => {
       if (layerIds.includes(layer.id)) {
         try {
-          mapRenderer.updateLayer(layer.id, { visible: targetVisible })
+          scientificRenderingEngine.setLayerVisibility(layer.id, targetVisible)
         } catch (err) {
           logger.warn('Failed to update layer visibility in renderer:', err)
         }
@@ -97,12 +119,12 @@ export const LayerLegendPanel: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col gap-3 select-none">
-      <h3 className="text-[10px] font-bold text-theme-text-muted uppercase tracking-wider mb-0.5">
+    <div className="flex flex-col gap-3.5 select-none font-sans">
+      <h3 className="text-[10px] font-black text-theme-text-muted uppercase tracking-wider mb-0.5 border-b border-theme-border/30 pb-1.5">
         Thematic Overlays & Legends
       </h3>
-      <div className="flex flex-col gap-2.5">
-        {CATEGORIES.map(category => {
+      <div className="flex flex-col gap-3">
+        {categories.map(category => {
           const catLayers = overlays.filter(l => category.layerIds.includes(l.id))
           const isExpanded = expandedGroups[category.id]
 
@@ -111,36 +133,36 @@ export const LayerLegendPanel: React.FC = () => {
               {/* Category Header */}
               <div
                 onClick={() => toggleGroup(category.id)}
-                className="flex items-center justify-between cursor-pointer py-1 border-b border-theme-border-sec hover:text-theme-text transition-colors text-theme-text-sec"
+                className="flex items-center justify-between cursor-pointer py-1 border-b border-theme-border/30 hover:text-theme-text transition-colors text-theme-text-sec"
               >
                 <div className="flex items-center gap-1.5">
-                  {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  <h3 className="text-[10px] font-bold uppercase tracking-wider">
+                  {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-teal-500" /> : <ChevronRight className="w-3.5 h-3.5 text-teal-500" />}
+                  <h3 className="text-[9px] font-black uppercase tracking-wider text-theme-text">
                     {category.name}
                   </h3>
                 </div>
 
                 {/* Batch toggles */}
-                <div className="flex items-center gap-2 text-[9px] font-medium">
+                <div className="flex items-center gap-2 text-[8px] font-bold uppercase tracking-wider text-theme-text-muted">
                   <button
                     onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
-                    className="hover:text-teal-650 dark:hover:text-teal-400 cursor-pointer"
+                    className="hover:text-teal-500 cursor-pointer transition-colors"
                   >
-                    Enable All
+                    All On
                   </button>
-                  <span className="text-theme-border">|</span>
+                  <span className="text-theme-border/50">|</span>
                   <button
                     onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
-                    className="hover:text-teal-650 dark:hover:text-teal-400 cursor-pointer"
+                    className="hover:text-teal-500 cursor-pointer transition-colors"
                   >
-                    Disable All
+                    All Off
                   </button>
                 </div>
               </div>
 
               {/* Group Layers */}
               {isExpanded && (
-                <div className="flex flex-col gap-2.5 pl-1.5">
+                <div className="flex flex-col gap-2 pl-1">
                   {catLayers.map((layer) => {
                     const isSelected = activeLayerId === layer.id
                     const isMetaExpanded = !!expandedMetadata[layer.id]
@@ -152,9 +174,9 @@ export const LayerLegendPanel: React.FC = () => {
                       <div
                         key={layer.id}
                         onClick={() => setActiveLayerId(layer.id)}
-                        className={`border rounded-2xl p-3 hover-float bg-theme-card flex flex-col gap-2.5 transition-all duration-200 shadow-xs cursor-pointer ${
+                        className={`border rounded-xl p-2.5 hover-float bg-theme-card/30 flex flex-col gap-2 transition-all duration-180 shadow-premium cursor-pointer ${
                           isSelected
-                            ? 'border-teal-500 ring-1 ring-teal-500/10'
+                            ? 'border-teal-500/40 ring-1 ring-teal-500/5'
                             : 'border-theme-border hover:border-theme-border/80'
                         }`}
                       >
@@ -162,27 +184,27 @@ export const LayerLegendPanel: React.FC = () => {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className={`text-xs font-semibold truncate leading-tight ${isSelected ? 'text-teal-650 dark:text-teal-400' : 'text-theme-text-sec'}`}>
+                              <span className={`text-[11px] font-bold truncate leading-tight ${isSelected ? 'text-teal-655 dark:text-teal-400' : 'text-theme-text-sec'}`}>
                                 {layer.title}
                               </span>
                               {isSelected && (
-                                <span className="text-[8px] font-bold px-1.5 py-0.2 bg-teal-500/10 text-teal-650 dark:text-teal-400 border border-teal-500/20 rounded-md">
+                                <span className="text-[8px] font-bold px-1.5 py-0.2 bg-teal-500/10 text-teal-655 dark:text-teal-400 border border-teal-500/20 rounded-md">
                                   ACTIVE
                                 </span>
                               )}
                             </div>
-                            <span className="text-[10px] text-theme-text-muted leading-tight truncate">
+                            <span className="text-[9px] text-theme-text-muted leading-tight truncate">
                               {layer.description}
                             </span>
                           </div>
 
                           {/* Controls Row */}
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             {/* Move Up */}
                             <button
                               disabled={!canMoveUp}
                               onClick={(e) => moveLayerOrder(layer.id, 'up', e)}
-                              className={`p-1 rounded-md border transition-all cursor-pointer ${
+                              className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                 canMoveUp
                                   ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-teal-500'
                                   : 'opacity-30 cursor-not-allowed text-theme-text-muted'
@@ -196,7 +218,7 @@ export const LayerLegendPanel: React.FC = () => {
                             <button
                               disabled={!canMoveDown}
                               onClick={(e) => moveLayerOrder(layer.id, 'down', e)}
-                              className={`p-1 rounded-md border transition-all cursor-pointer ${
+                              className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                 canMoveDown
                                   ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-teal-500'
                                   : 'opacity-30 cursor-not-allowed text-theme-text-muted'
@@ -209,7 +231,7 @@ export const LayerLegendPanel: React.FC = () => {
                             {/* Metadata Info */}
                             <button
                               onClick={(e) => toggleMetadata(layer.id, e)}
-                              className={`p-1 rounded-md border transition-all cursor-pointer ${
+                              className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                 isMetaExpanded
                                   ? 'bg-teal-500/10 border-teal-500/20 text-teal-655 dark:text-teal-400'
                                   : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
@@ -222,7 +244,7 @@ export const LayerLegendPanel: React.FC = () => {
                             {/* Visibility Eye */}
                             <button
                               onClick={(e) => toggleLayerVisibility(layer.id, e)}
-                              className={`p-1.5 rounded-lg border transition-all duration-200 cursor-pointer ${
+                              className={`p-1 rounded-lg border transition-all duration-180 cursor-pointer ${
                                 layer.visible
                                   ? 'bg-teal-500/10 border-teal-500/20 text-teal-650 dark:text-teal-400'
                                   : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'

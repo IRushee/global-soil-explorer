@@ -101,6 +101,7 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
     expect(() => mapRenderer.setBasemapStyle('satellite')).not.toThrow()
     expect(() => mapRenderer.setSelectionMarker(12.34, 56.78)).not.toThrow()
     expect(() => mapRenderer.setCursor('wait')).not.toThrow()
+    expect(() => mapRenderer.fitBounds([[-180, -90], [180, 90]])).not.toThrow()
     
     // Cleanup
     mapRenderer.destroy()
@@ -189,7 +190,7 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
 
   // 10. Nominatim Search Provider queries places successfully
   test('NominatimSearchProvider geocodes input queries and returns formatted results', async () => {
-    const { NominatimSearchProvider } = await import('../components/SearchAndNavigation')
+    const { NominatimSearchProvider } = await import('../services/search')
     const provider = new NominatimSearchProvider()
     
     const mockResponse = [
@@ -220,7 +221,7 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
 
   // 11. Coordinate Parser Edge Cases
   test('parseCoordinates robustly parses various coordinate inputs and auto-corrects swapped orders', async () => {
-    const { parseCoordinates } = await import('../components/SearchAndNavigation')
+    const { parseCoordinates } = await import('../services/search')
 
     // Simple decimals
     expect(parseCoordinates('45.12, -122.34')).toEqual({ latitude: 45.12, longitude: -122.34 })

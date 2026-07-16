@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useGlobalStore } from '../store'
-import { mapRenderer } from '../map/wrapper'
+import { scientificRenderingEngine } from '../map/renderingEngine'
 import { studyAreaRegistry } from '../services/studyArea'
 import { logger } from '../utils/logger'
 import { soilApi } from '../api/client'
@@ -11,12 +11,51 @@ import {
   ObservationSummary,
   ProfileSelector,
   LayerList,
-  ScientificPropertyTable,
   ClassificationCard
 } from '../components/ScientificPanelComponents'
-import { SearchBox, NavigationControls, BookmarksPanel } from '../components/SearchAndNavigation'
+import { SearchBox, BookmarksPanel } from '../components/SearchAndNavigation'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
-import { Layers, Info, Menu, Undo, Redo } from 'lucide-react'
+import {
+  Database,
+  Bookmark as BookmarkIcon,
+  Settings,
+  Sun,
+  Moon,
+  User,
+  Plus,
+  Minus,
+  Home,
+  Sliders,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  Eye,
+  EyeOff,
+  Trash2,
+  HelpCircle,
+  Search,
+  Map as MapIcon,
+  X,
+  Copy,
+  Share2,
+  Download
+} from 'lucide-react'
+
+// Basemap Metadata
+const BASEMAPS = [
+  { id: 'satellite', name: 'Satellite', desc: 'Satellite imagery', icon: '🌍' },
+  { id: 'terrain', name: 'Terrain', desc: 'Physical relief', icon: '⛰️' },
+  { id: 'streets', name: 'Streets', desc: 'Streets map', icon: '🗺️' }
+]
+
+interface SavedView {
+  id: string
+  name: string
+  center: [number, number]
+  zoom: number
+  basemap: string
+  visibleLayers: string[]
+}
 
 class SelectCoordinateCommand implements Command {
   id = 'SelectCoordinate'
@@ -50,14 +89,16 @@ class SelectCoordinateCommand implements Command {
 
 export const AppShell: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement>(null)
+  const basemapContainerRef = useRef<HTMLDivElement>(null)
   
   const {
     isInitialized,
     setInitialized,
     center,
     zoom,
+    setCenter,
+    setZoom,
     sidebarOpen,
-    toggleSidebar,
     setSidebarOpen,
     infoPanelOpen,
     setInfoPanelOpen,
@@ -79,12 +120,96 @@ export const AppShell: React.FC = () => {
     setActiveProfileIndex,
     activeLayerIndex,
     setActiveLayerIndex,
+    overlays,
+    setOverlays,
   } = useGlobalStore()
 
-  // Local state for hover coordinates
+  // Local state for hover coordinates, scale string
   const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null)
+  const [scaleString, setScaleString] = useState('Scale: 1 : --')
 
-  // Restore state from URL on initial mount
+  // Toast notification state
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null)
+
+  const showToast = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
+    setToast({ message, type })
+  }
+
+  useEffect(() => {
+    if (toast) {
+      const timer = setTimeout(() => setToast(null), 3000)
+      return () => clearTimeout(timer)
+    }
+  }, [toast])
+
+  // Theme state
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('gse_theme') || 'light'
+  })
+
+  // Panel widths states (resizing specifications)
+  const [rightPanelWidth, setRightPanelWidth] = useState(() => {
+    const saved = localStorage.getItem('gse_right_panel_width')
+    return saved ? parseInt(saved, 10) : 384
+  })
+
+  // Active dock tab ("Explorer" matches the sidebar tab label)
+  const [activeTab, setActiveTab] = useState<'data' | 'workspace' | 'settings'>(() => {
+    return (localStorage.getItem('gse_active_tab') as any) || 'data'
+  })
+
+  // Basemap gallery popover state (progressive disclosure)
+  const [isBasemapGalleryOpen, setIsBasemapGalleryOpen] = useState(false)
+
+  // Saved Views inside Workspace
+  const [savedViews, setSavedViews] = useState<SavedView[]>(() => {
+    const saved = localStorage.getItem('gse_saved_views')
+    return saved ? JSON.parse(saved) : []
+  })
+
+  // Settings tab preferences
+  const [depthUnits, setDepthUnits] = useState(() => localStorage.getItem('gse_units') || 'metric')
+  const [coordFormat, setCoordFormat] = useState(() => localStorage.getItem('gse_coord_format') || 'decimal')
+
+  // Synchronize Theme class on root element
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.remove('dark', 'high-contrast')
+    if (theme === 'dark') {
+      root.classList.add('dark')
+    } else if (theme === 'high-contrast') {
+      root.classList.add('dark', 'high-contrast')
+    }
+    localStorage.setItem('gse_theme', theme)
+  }, [theme])
+
+  // Synchronize Settings to localStorage
+  useEffect(() => {
+    localStorage.setItem('gse_units', depthUnits)
+  }, [depthUnits])
+
+  useEffect(() => {
+    localStorage.setItem('gse_coord_format', coordFormat)
+  }, [coordFormat])
+
+  const handleRightPanelMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = rightPanelWidth
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const newWidth = Math.max(320, Math.min(520, startWidth - (moveEvent.clientX - startX)))
+      setRightPanelWidth(newWidth)
+      localStorage.setItem('gse_right_panel_width', String(newWidth))
+    }
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
+    document.addEventListener('mousemove', handleMouseMove)
+    document.addEventListener('mouseup', handleMouseUp)
+  }
+
+  // Restore state from URL and localStorage on initial mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const urlLat = parseFloat(params.get('lat') || '')
@@ -92,6 +217,32 @@ export const AppShell: React.FC = () => {
     const urlZoom = parseFloat(params.get('zoom') || '')
 
     const store = useGlobalStore.getState()
+
+    // Layout configuration restoration
+    const savedSidebarOpen = localStorage.getItem('gse_sidebar_open') === 'true' // Default to closed (false)
+    const savedInfoPanelOpen = localStorage.getItem('gse_info_panel_open') !== 'false'
+    setSidebarOpen(savedSidebarOpen)
+    setInfoPanelOpen(savedInfoPanelOpen)
+
+    const savedStudyAreaId = localStorage.getItem('gse_active_study_area_id')
+    if (savedStudyAreaId) {
+      const area = studyAreaRegistry.get(savedStudyAreaId)
+      if (area) {
+        setActiveStudyArea(area)
+        eventBus.dispatch('StudyAreaChanged', area)
+      }
+    }
+
+    const savedDatasetId = localStorage.getItem('gse_active_dataset_id')
+    if (savedDatasetId) {
+      setActiveDatasetId(savedDatasetId)
+      eventBus.dispatch('DatasetChanged', savedDatasetId)
+    }
+
+    const savedBasemap = localStorage.getItem('gse_active_basemap')
+    if (savedBasemap) {
+      setBasemap(savedBasemap)
+    }
 
     if (!isNaN(urlLat) && !isNaN(urlLon)) {
       store.setCenter([urlLon, urlLat])
@@ -104,16 +255,15 @@ export const AppShell: React.FC = () => {
     const selectedLon = parseFloat(params.get('selected_lon') || '')
     if (!isNaN(selectedLat) && !isNaN(selectedLon)) {
       const coord = { latitude: selectedLat, longitude: selectedLon }
-      // Trigger geocoding query programmatically on mount once Map is ready
       const triggerInitialQuery = async () => {
-        // Wait briefly for map/api clients to be ready
         await new Promise(resolve => setTimeout(resolve, 500))
         
         setSelectedCoordinate(coord)
         eventBus.dispatch('CoordinateSelected', coord)
-        mapRenderer.setSelectionMarker(selectedLat, selectedLon)
+        scientificRenderingEngine.setSelectionMarker(selectedLat, selectedLon)
         
         setInfoPanelOpen(true)
+        setSidebarOpen(false)
         setLoading(true)
         setError(null)
         try {
@@ -121,7 +271,7 @@ export const AppShell: React.FC = () => {
           setActiveObservation(obs)
           eventBus.dispatch('ObservationLoaded', obs)
           setActiveProfileIndex(0)
-          setActiveLayerIndex(null)
+          setActiveLayerIndex(obs && obs.profiles?.[0]?.layers?.length ? 0 : null)
         } catch (err: any) {
           logger.error('Failed to restore soil observation from URL:', err)
           setError(err.message || 'Failed to restore soil observation')
@@ -135,15 +285,13 @@ export const AppShell: React.FC = () => {
     }
   }, [])
 
-  // Synchronize URL with active map state
+  // Synchronize URL & layout preferences with state
   useEffect(() => {
     const params = new URLSearchParams()
-    // 1. Camera state
     params.set('lat', center[1].toFixed(5))
     params.set('lon', center[0].toFixed(5))
     params.set('zoom', zoom.toFixed(1))
 
-    // 2. Selected Coordinate (if any)
     if (selectedCoordinate) {
       params.set('selected_lat', selectedCoordinate.latitude.toFixed(5))
       params.set('selected_lon', selectedCoordinate.longitude.toFixed(5))
@@ -153,10 +301,75 @@ export const AppShell: React.FC = () => {
     window.history.replaceState(null, '', newUrl)
   }, [center, zoom, selectedCoordinate])
 
-  // Ref to hold the map click handler to avoid stale closures
-  const clickHandlerRef = useRef<((e: any) => void) | null>(null)
+  useEffect(() => {
+    localStorage.setItem('gse_sidebar_open', String(sidebarOpen))
+  }, [sidebarOpen])
 
-  // Keep clickHandlerRef updated with latest logic
+  useEffect(() => {
+    localStorage.setItem('gse_info_panel_open', String(infoPanelOpen))
+  }, [infoPanelOpen])
+
+  useEffect(() => {
+    localStorage.setItem('gse_active_tab', activeTab)
+  }, [activeTab])
+
+  useEffect(() => {
+    if (activeStudyArea) {
+      localStorage.setItem('gse_active_study_area_id', activeStudyArea.id)
+    }
+  }, [activeStudyArea])
+
+  useEffect(() => {
+    if (activeDatasetId) {
+      localStorage.setItem('gse_active_dataset_id', activeDatasetId)
+    }
+  }, [activeDatasetId])
+
+  useEffect(() => {
+    if (basemap) {
+      localStorage.setItem('gse_active_basemap', basemap)
+    }
+  }, [basemap])
+
+  // Close floating popovers on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (basemapContainerRef.current && !basemapContainerRef.current.contains(e.target as Node)) {
+        setIsBasemapGalleryOpen(false)
+      }
+    }
+    
+    const handleEscapeKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsBasemapGalleryOpen(false)
+        setSidebarOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick)
+    document.addEventListener('keydown', handleEscapeKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('keydown', handleEscapeKey)
+    }
+  }, [])
+
+  // Map scale calculations on zoom and center change (discrete updates on end)
+  useEffect(() => {
+    if (isInitialized) {
+      const currentZoom = scientificRenderingEngine.getZoom()
+      const currentCenter = scientificRenderingEngine.getCenter()
+      if (currentZoom !== null && currentCenter) {
+        const lat = currentCenter[1]
+        const resolution = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, currentZoom)
+        const scaleValue = Math.round(resolution / 0.000264583)
+        setScaleString(`Scale: 1 : ${scaleValue.toLocaleString()}`)
+      }
+    }
+  }, [center, zoom, isInitialized])
+
+  // Ref to hold map click handler
+  const clickHandlerRef = useRef<((e: any) => void) | null>(null)
   useEffect(() => {
     clickHandlerRef.current = async (e: any) => {
       const coord = e.coordinate
@@ -179,8 +392,8 @@ export const AppShell: React.FC = () => {
                 const obs = await soilApi.getSoilObservation(selectedCoord)
                 setActiveObservation(obs)
                 eventBus.dispatch('ObservationLoaded', obs)
-                setActiveProfileIndex(0) // Reset tab index on successful fetch
-                setActiveLayerIndex(null) // Reset active layer selection on new fetch
+                setActiveProfileIndex(0)
+                setActiveLayerIndex(obs && obs.profiles?.[0]?.layers?.length ? 0 : null)
               } catch (err: any) {
                 logger.error('Failed to retrieve soil observation:', err)
                 setError(err.message || 'Failed to retrieve soil observation')
@@ -200,12 +413,12 @@ export const AppShell: React.FC = () => {
     }
   })
 
-  // Forward to refs to avoid recreating event listeners
+  // Map end handler
   const moveEndHandlerRef = useRef<(() => void) | null>(null)
   useEffect(() => {
     moveEndHandlerRef.current = () => {
-      const newCenter = mapRenderer.getCenter()
-      const newZoom = mapRenderer.getZoom()
+      const newCenter = scientificRenderingEngine.getCenter()
+      const newZoom = scientificRenderingEngine.getZoom()
       if (newCenter) {
         useGlobalStore.getState().setCenter(newCenter)
       }
@@ -219,46 +432,59 @@ export const AppShell: React.FC = () => {
   useEffect(() => {
     mouseMoveHandlerRef.current = (e: any) => {
       setHoverCoord(e.coordinate)
+
+      // Continuous map scale update on mousemove (which fires continuously during panning!)
+      const currentZoom = scientificRenderingEngine.getZoom()
+      const currentCenter = scientificRenderingEngine.getCenter()
+      if (currentZoom !== null && currentCenter) {
+        const lat = currentCenter[1]
+        const resolution = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, currentZoom)
+        const scaleValue = Math.round(resolution / 0.000264583)
+        setScaleString(`Scale: 1 : ${scaleValue.toLocaleString()}`)
+      }
     }
   })
 
-  // Initialize Map wrapper on shell mount
+  // Initialize Map wrapper
   useEffect(() => {
     if (mapContainerRef.current) {
       try {
-        mapRenderer.initialize('map-canvas-container', {
+        scientificRenderingEngine.initialize('map-canvas-container', {
           container: 'map-canvas-container',
-          style: basemap, // Load the configured default basemap
+          style: basemap,
           center: center,
           zoom: zoom,
-          maxBounds: activeStudyArea.bounds, // Apply study area constraints
+          maxBounds: activeStudyArea.bounds,
         })
         setInitialized(true)
         logger.info('Map wrapper initialized inside AppShell layout')
 
-        // Register the map click event handler exactly once, forwarding to the ref
-        mapRenderer.on('click', (e) => {
+        scientificRenderingEngine.on('click', (e) => {
           if (clickHandlerRef.current) {
             clickHandlerRef.current(e)
           }
         })
 
-        mapRenderer.on('moveend', () => {
+        scientificRenderingEngine.on('moveend', () => {
           if (moveEndHandlerRef.current) {
             moveEndHandlerRef.current()
           }
         })
 
-        mapRenderer.on('zoomend', () => {
+        scientificRenderingEngine.on('zoomend', () => {
           if (moveEndHandlerRef.current) {
             moveEndHandlerRef.current()
           }
         })
 
-        mapRenderer.on('mousemove', (e) => {
+        scientificRenderingEngine.on('mousemove', (e) => {
           if (mouseMoveHandlerRef.current) {
             mouseMoveHandlerRef.current(e)
           }
+        })
+
+        scientificRenderingEngine.on('mouseout', () => {
+          setHoverCoord(null)
         })
       } catch (err) {
         logger.error('AppShell failed to load Map engine:', err)
@@ -266,7 +492,7 @@ export const AppShell: React.FC = () => {
     }
 
     return () => {
-      mapRenderer.destroy()
+      scientificRenderingEngine.destroy()
       setInitialized(false)
       logger.info('Map wrapper destroyed on AppShell unmount')
     }
@@ -276,40 +502,38 @@ export const AppShell: React.FC = () => {
   useEffect(() => {
     if (isInitialized) {
       if (selectedCoordinate) {
-        mapRenderer.setSelectionMarker(selectedCoordinate.latitude, selectedCoordinate.longitude)
+        scientificRenderingEngine.setSelectionMarker(selectedCoordinate.latitude, selectedCoordinate.longitude)
       } else {
-        mapRenderer.setSelectionMarker(null, null)
+        scientificRenderingEngine.setSelectionMarker(null, null)
       }
     }
   }, [selectedCoordinate, isInitialized])
 
-  // Manage cursor feedback depending on loading state
+  // Manage cursor feedback
   useEffect(() => {
     if (isInitialized) {
-      mapRenderer.setCursor(loading ? 'wait' : 'pointer')
+      scientificRenderingEngine.setCursor(loading ? 'wait' : 'pointer')
     }
   }, [loading, isInitialized])
 
-  // Trigger map resize when sidebar or info panel open/close state changes
+  // Trigger map resize when panels or resizing changes
   useEffect(() => {
     if (isInitialized) {
-      mapRenderer.resize()
-      // Resize again after CSS transition duration (300ms) completes
+      scientificRenderingEngine.resize()
       const timer = setTimeout(() => {
-        mapRenderer.resize()
+        scientificRenderingEngine.resize()
       }, 310)
       return () => clearTimeout(timer)
     }
-  }, [sidebarOpen, infoPanelOpen, isInitialized])
+  }, [sidebarOpen, infoPanelOpen, rightPanelWidth, isInitialized])
 
   // Synchronize thematic overlays to Map renderer
-  const overlays = useGlobalStore((state) => state.overlays)
   useEffect(() => {
     if (isInitialized) {
       overlays.forEach((layer) => {
         try {
-          mapRenderer.addLayer(layer)
-          mapRenderer.updateLayer(layer.id, {
+          scientificRenderingEngine.addLayer(layer)
+          scientificRenderingEngine.updateLayer(layer.id, {
             visible: layer.visible,
             opacity: layer.opacity,
           })
@@ -326,19 +550,17 @@ export const AppShell: React.FC = () => {
     setActiveStudyArea(area)
     eventBus.dispatch('StudyAreaChanged', area)
 
-    // Update basemap to first available basemap of new study area
     const defaultBm = area.availableBasemaps[0] || 'satellite'
     setBasemap(defaultBm)
-    mapRenderer.setBasemapStyle(defaultBm)
+    scientificRenderingEngine.setBasemapStyle(defaultBm)
     eventBus.dispatch('BasemapChanged', defaultBm)
 
-    // Apply constraints of the new study area:
-    mapRenderer.setMaxBounds(area.bounds)
+    scientificRenderingEngine.setMaxBounds(area.bounds)
 
     const lat = (area.bounds[0][1] + area.bounds[1][1]) / 2
     const lon = (area.bounds[0][0] + area.bounds[1][0]) / 2
-    mapRenderer.setCenter(lat, lon)
-    mapRenderer.setZoom(area.defaultZoom)
+    scientificRenderingEngine.setCenter(lat, lon)
+    scientificRenderingEngine.setZoom(area.defaultZoom)
   }
 
   const handleDatasetChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -347,16 +569,94 @@ export const AppShell: React.FC = () => {
     eventBus.dispatch('DatasetChanged', ds)
   }
 
-  const handleBasemapChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const bm = e.target.value
-    setBasemap(bm)
-    mapRenderer.setBasemapStyle(bm)
-    eventBus.dispatch('BasemapChanged', bm)
+  // Activity Dock actions ("Data" replaces "Explorer")
+  const handleTabClick = (tab: 'data' | 'workspace' | 'settings') => {
+    if (sidebarOpen && activeTab === tab) {
+      setSidebarOpen(false)
+    } else {
+      setActiveTab(tab)
+      setSidebarOpen(true)
+    }
+  }
+
+  // Saved Views Logic
+  const handleSaveView = () => {
+    const currentCenter = scientificRenderingEngine.getCenter() || center
+    const currentZoom = scientificRenderingEngine.getZoom() || zoom
+    const currentBasemap = basemap
+    const visibleLayerIds = overlays.filter(l => l.visible).map(l => l.id)
+    
+    const newView: SavedView = {
+      id: `view-${Date.now()}`,
+      name: `View ${savedViews.length + 1} (${currentCenter[1].toFixed(2)}, ${currentCenter[0].toFixed(2)})`,
+      center: currentCenter,
+      zoom: currentZoom,
+      basemap: currentBasemap,
+      visibleLayers: visibleLayerIds
+    }
+    const updated = [...savedViews, newView]
+    setSavedViews(updated)
+    localStorage.setItem('gse_saved_views', JSON.stringify(updated))
+  }
+
+  const handleLoadView = (view: SavedView) => {
+    scientificRenderingEngine.flyTo(view.center[1], view.center[0], view.zoom)
+    setCenter(view.center)
+    setZoom(view.zoom)
+    
+    setBasemap(view.basemap)
+    scientificRenderingEngine.setBasemapStyle(view.basemap)
+    eventBus.dispatch('BasemapChanged', view.basemap)
+
+    const updatedOverlays = overlays.map(l => {
+      const isVisible = view.visibleLayers.includes(l.id)
+      try {
+        scientificRenderingEngine.updateLayer(l.id, { visible: isVisible })
+      } catch (err) {
+        logger.debug('Failed to update layer visibility', err)
+      }
+      return { ...l, visible: isVisible }
+    })
+    setOverlays(updatedOverlays)
+  }
+
+  const handleDeleteView = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    const updated = savedViews.filter(v => v.id !== id)
+    setSavedViews(updated)
+    localStorage.setItem('gse_saved_views', JSON.stringify(updated))
+  }
+
+  // Floating Contextual Action Chips handlers
+  const handleCopyCoordinates = () => {
+    if (selectedCoordinate) {
+      const coordsText = `${selectedCoordinate.latitude.toFixed(5)}, ${selectedCoordinate.longitude.toFixed(5)}`
+      navigator.clipboard.writeText(coordsText)
+      showToast(`Coordinates copied: ${coordsText}`, 'success')
+    }
+  }
+
+  const handleShareObservation = () => {
+    const shareUrl = window.location.href
+    navigator.clipboard.writeText(shareUrl)
+    showToast('Observation link copied to clipboard', 'success')
+  }
+
+  const handleExportObservation = () => {
+    if (activeObservation) {
+      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(activeObservation, null, 2))
+      const downloadAnchor = document.createElement('a')
+      downloadAnchor.setAttribute('href', dataStr)
+      downloadAnchor.setAttribute('download', `soil_observation_${selectedCoordinate?.latitude.toFixed(4)}_${selectedCoordinate?.longitude.toFixed(4)}.json`)
+      document.body.appendChild(downloadAnchor)
+      downloadAnchor.click()
+      downloadAnchor.remove()
+      showToast('Observation exported successfully as JSON', 'success')
+    }
   }
 
   // Render method for the Scientific Profile Panel based on state
   const renderScientificProfile = () => {
-    // 1. Initial State (No coordinate selected)
     if (!selectedCoordinate) {
       return (
         <div className="flex-1 p-5 text-theme-text-sec text-xs flex flex-col gap-4 overflow-y-auto font-sans leading-relaxed select-none">
@@ -373,17 +673,17 @@ export const AppShell: React.FC = () => {
             <span className="text-[10px] font-bold text-theme-text-muted uppercase tracking-wider">How to get started:</span>
             
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
                 1
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-theme-text">Select a Location</span>
-                <span className="text-[11px] text-theme-text-sec">Click any point on the map, or use the search bar in the top-left to look up coordinates or place names.</span>
+                <span className="text-[11px] text-theme-text-sec">Click any point on the map, or use the search box in the top-left to query coordinates.</span>
               </div>
             </div>
 
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
                 2
               </div>
               <div className="flex flex-col gap-0.5">
@@ -393,39 +693,37 @@ export const AppShell: React.FC = () => {
             </div>
 
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[10px] shrink-0 mt-0.5">
                 3
               </div>
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-theme-text">Explore Interactive Glossary</span>
-                <span className="text-[11px] text-theme-text-sec">Click on any soil measurement (like pH, Organic Carbon, or Base Saturation) in the properties table to view its definition.</span>
+                <span className="text-[11px] text-theme-text-sec">Click on any soil measurement (like pH, Base Saturation, or Organic Carbon) in the properties table to view its definition.</span>
               </div>
             </div>
           </div>
 
           <div className="mt-2 p-3 rounded-xl border border-theme-border bg-theme-btn-bg/35 text-[11px] text-theme-text-muted">
             <span className="font-semibold text-theme-text block mb-1">💡 Pro-Tip</span>
-            You can change the active <strong className="text-theme-text">Study Area</strong> (e.g. Global vs. India Regional Grid), the <strong className="text-theme-text">Dataset</strong>, or the map <strong className="text-theme-text">Basemap</strong> using the header controls above.
+            You can configure the active <strong className="text-theme-text">Study Area</strong> or active <strong className="text-theme-text">Dataset</strong> in the left <strong className="text-theme-text">Data</strong> panel.
           </div>
         </div>
       )
     }
 
-    // 2. Loading State (Only block layout if we don't have any activeObservation yet)
     if (loading && !activeObservation) {
       return (
-        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col items-center justify-center gap-4">
+        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col items-center justify-center gap-4 font-sans">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-500"></div>
           <p className="text-theme-text-sec font-medium">Loading soil profile...</p>
         </div>
       )
     }
 
-    // 3. Error State (Only block layout if we don't have any activeObservation yet)
     if (error && !activeObservation) {
       return (
-        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto">
-          <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-xl text-xs text-red-600 dark:text-red-400">
+        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto font-sans">
+          <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-xl text-xs text-red-650 dark:text-red-400">
             <span className="font-semibold block mb-1">Query Failed:</span>
             {error}
           </div>
@@ -433,10 +731,9 @@ export const AppShell: React.FC = () => {
       )
     }
 
-    // 4. 204 No Content (Water/Ocean/Unmapped) (Only block layout if we aren't loading, or if we have no activeObservation)
     if (!activeObservation && !loading) {
       return (
-        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto">
+        <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto font-sans">
           <p className="italic text-xs text-theme-text-muted leading-relaxed">
             Water or Unmapped Land. No soil profile is available for this coordinate.
           </p>
@@ -444,28 +741,24 @@ export const AppShell: React.FC = () => {
       )
     }
 
-    // 5. Success State (Render the profile. If loading new point, show subtle indicator)
     const obs = activeObservation || { profiles: [] }
     const profiles = obs.profiles || []
     const activeProfile = profiles[activeProfileIndex] || profiles[0]
 
     return (
       <div className="flex-1 p-5 text-theme-text-sec text-sm flex flex-col gap-5 overflow-y-auto select-none relative">
-        {/* Subtle top progress bar indicating a background reload/update is in progress */}
         {loading && (
           <div className="absolute top-0 left-0 right-0 h-1 bg-theme-btn-bg overflow-hidden z-20">
             <div className="h-full bg-teal-500 animate-pulse w-full duration-1000" style={{ animationDuration: '1.5s' }} />
           </div>
         )}
 
-        {/* Reload Error alert */}
         {error && activeObservation && (
           <div className="bg-red-950/20 border border-red-900/50 p-3 rounded-xl text-xs text-red-650 dark:text-red-400">
             <span className="font-semibold block">Reload Failed:</span> {error}
           </div>
         )}
 
-        {/* Observation Summary Card (Now merged with metadata card fields) */}
         {activeObservation && (
           <ObservationSummary
             observation={activeObservation}
@@ -474,24 +767,21 @@ export const AppShell: React.FC = () => {
           />
         )}
 
-        {/* Profile Selector for multiple profiles */}
         {profiles.length > 0 && (
           <ProfileSelector
             profiles={profiles}
             activeIndex={activeProfileIndex}
             onChange={(idx) => {
               setActiveProfileIndex(idx)
-              setActiveLayerIndex(null) // Reset active layer selection on profile switch
+              setActiveLayerIndex(profiles[idx]?.layers?.length ? 0 : null)
             }}
           />
         )}
 
         {activeProfile ? (
-          <div className="flex flex-col gap-6">
-            {/* Classification & Context Card */}
+          <div className="flex flex-col gap-4">
             <ClassificationCard profile={activeProfile} />
 
-            {/* Layer List Card (Now embeds properties table inline for the active horizon) */}
             <LayerList
               layers={activeProfile.layers || []}
               activeLayerIndex={activeLayerIndex}
@@ -507,205 +797,584 @@ export const AppShell: React.FC = () => {
     )
   }
 
+  // Sidebar Panels Rendering
+  const renderSidebarContent = () => {
+    switch (activeTab) {
+      case 'data': {
+        return (
+          <div className="flex flex-col gap-4 text-xs text-theme-text-sec font-sans select-none">
+            {/* Study Area Selection Selector */}
+            <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border/40 pb-1">
+                Study Area Selection
+              </span>
+              <div className="flex flex-col gap-1">
+                <label className="text-[9px] text-theme-text-muted font-medium">Select Active Region:</label>
+                <select
+                  value={activeStudyArea.id}
+                  onChange={handleStudyAreaChange}
+                  className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-xs outline-none transition-all cursor-pointer font-sans"
+                >
+                  {studyAreaRegistry.list().map((areaId) => {
+                    const area = studyAreaRegistry.get(areaId)
+                    return (
+                      <option key={areaId} value={areaId} className="bg-theme-bg text-theme-text">
+                        {area.name}
+                      </option>
+                    )
+                  })}
+                </select>
+              </div>
+            </div>
+
+            {/* Dataset Selection Selector - Hidden if only 1 exists */}
+            {activeStudyArea.availableDatasets.length > 1 && (
+              <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card">
+                <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border/40 pb-1">
+                  Dataset Selection
+                </span>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[9px] text-theme-text-muted font-medium">Select Active Schema:</label>
+                  <select
+                    value={activeDatasetId}
+                    onChange={handleDatasetChange}
+                    className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-xs outline-none transition-all cursor-pointer font-sans"
+                  >
+                    {activeStudyArea.availableDatasets.map((ds) => (
+                      <option key={ds} value={ds} className="bg-theme-bg text-theme-text">
+                        {ds.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {/* Thematic Overlays & Legends */}
+            <div className="border border-theme-border bg-theme-card p-3.5 rounded-xl shadow-premium">
+              <LayerLegendPanel />
+            </div>
+
+            {/* Future Data Providers & Plugins */}
+            <div className="border border-theme-border border-dashed bg-theme-card/30 p-3 rounded-xl flex flex-col gap-1 opacity-50 select-none">
+              <span className="font-semibold text-theme-text-muted uppercase tracking-wider text-[9px]">Data Providers & Plugins</span>
+              <span className="text-[9px] italic text-theme-text-muted font-medium">Register custom WMS/WFS or NetCDF adapters in future.</span>
+            </div>
+          </div>
+        )
+      }
+
+      case 'workspace':
+        return (
+          <div className="flex flex-col gap-4.5 font-sans">
+            {/* Bookmarks */}
+            <BookmarksPanel />
+
+            {/* Saved Views Panel */}
+            <div className="border border-theme-border bg-theme-card p-3 rounded-xl flex flex-col gap-2.5 text-xs">
+              <div className="flex justify-between items-center border-b border-theme-border-sec pb-1 select-none">
+                <span className="font-semibold text-theme-text uppercase tracking-wider text-[9px]">Saved Views</span>
+                <button
+                  onClick={handleSaveView}
+                  className="text-[9px] px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
+                >
+                  Capture View
+                </button>
+              </div>
+
+              {savedViews.length > 0 ? (
+                <ul className="flex flex-col gap-1 max-h-36 overflow-y-auto pr-1">
+                  {savedViews.map((v) => (
+                    <li
+                      key={v.id}
+                      onClick={() => handleLoadView(v)}
+                      className="flex items-center justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/40 border border-theme-border hover:border-theme-border/80 cursor-pointer text-[10px]"
+                    >
+                      <span className="font-medium text-theme-text-sec hover:text-theme-text truncate flex-1" title={v.name}>
+                        {v.name}
+                      </span>
+                      <button
+                        onClick={(e) => handleDeleteView(v.id, e)}
+                        className="p-0.5 text-theme-text-muted hover:text-red-500 shrink-0"
+                        title="Delete View"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="text-theme-text-muted italic text-[10px] text-center p-1 select-none">
+                  No views saved. Click capture to save active zoom and basemap configuration.
+                </div>
+              )}
+            </div>
+
+            {/* Future Saved Projects */}
+            <div className="border border-theme-border bg-theme-card/50 p-3 rounded-xl flex flex-col gap-1 opacity-50 select-none">
+              <span className="font-semibold text-theme-text-muted uppercase tracking-wider text-[9px]">Saved Projects</span>
+              <span className="text-[9px] italic text-theme-text-muted font-medium">Cloud synchronization is coming soon.</span>
+            </div>
+          </div>
+        )
+
+      case 'settings':
+        return (
+          <div className="flex flex-col gap-3.5 text-xs text-theme-text-sec font-sans select-none">
+            {/* Units Selection */}
+            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border pb-1">
+                Measurement Units
+              </span>
+              <div className="flex items-center justify-between gap-4 mt-0.5">
+                <span className="text-theme-text-muted text-[10px]">Depth Dimension:</span>
+                <div className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border">
+                  <button
+                    onClick={() => setDepthUnits('metric')}
+                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                      depthUnits === 'metric' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                    }`}
+                  >
+                    Metric (cm)
+                  </button>
+                  <button
+                    onClick={() => setDepthUnits('imperial')}
+                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                      depthUnits === 'imperial' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                    }`}
+                  >
+                    Imperial (in)
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Coordinate Format */}
+            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border pb-1">
+                Coordinates Display
+              </span>
+              <div className="flex items-center justify-between gap-4 mt-0.5">
+                <span className="text-theme-text-muted text-[10px]">Format:</span>
+                <div className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border">
+                  <button
+                    onClick={() => setCoordFormat('decimal')}
+                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                      coordFormat === 'decimal' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                    }`}
+                  >
+                    Dec Degrees
+                  </button>
+                  <button
+                    onClick={() => setCoordFormat('dms')}
+                    className={`px-2 py-0.5 rounded-md text-[9px] font-semibold transition-all cursor-pointer ${
+                      coordFormat === 'dms' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                    }`}
+                  >
+                    DMS Format
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Keyboard Shortcuts Documentation */}
+            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[9px] border-b border-theme-border pb-1 flex items-center gap-1">
+                <HelpCircle className="w-3 h-3 text-teal-500" />
+                <span>Quick Hotkeys</span>
+              </span>
+              <div className="flex flex-col gap-1 mt-0.5 font-mono text-[9px]">
+                <div className="flex justify-between border-b border-theme-border-sec pb-1">
+                  <span>Ctrl + B</span> <span className="bg-theme-btn-bg px-1 rounded text-theme-text scale-90">Toggle Sidebar</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Esc</span> <span className="bg-theme-btn-bg px-1 rounded text-theme-text scale-90">Clear focus</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      default:
+        return null
+    }
+  }
+
+  // Coordinate readout helper based on Settings Tab preference
+  const formatCoordinatesReadout = (coord: Coordinate) => {
+    if (coordFormat === 'decimal') {
+      return `${coord.longitude.toFixed(6)}°E, ${coord.latitude.toFixed(6)}°N`
+    }
+    
+    // DMS calculations
+    const getDMS = (val: number, isLat: boolean) => {
+      const absVal = Math.abs(val)
+      const d = Math.floor(absVal)
+      const m = Math.floor((absVal - d) * 60)
+      const s = ((absVal - d) * 60 - m) * 60
+      const dir = isLat
+        ? (val >= 0 ? 'N' : 'S')
+        : (val >= 0 ? 'E' : 'W')
+      return `${d}°${m}'${s.toFixed(2)}"${dir}`
+    }
+    
+    return `${getDMS(coord.longitude, false)}, ${getDMS(coord.latitude, true)}`
+  }
+
   return (
-    <div className="flex flex-col h-screen w-screen bg-theme-bg text-theme-text overflow-hidden font-sans">
-      {/* Header */}
-      <header className="flex items-center justify-between px-6 py-3 bg-theme-panel backdrop-blur-md border-b border-theme-border z-10 shadow-sm select-none">
-        <div className="flex items-center gap-3">
-          <h1 className="text-lg font-bold bg-gradient-to-r from-teal-500 via-cyan-500 to-sky-500 dark:from-teal-400 dark:via-cyan-400 dark:to-sky-400 bg-clip-text text-transparent tracking-tight">
-            Global Soil Explorer
-          </h1>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-theme-btn-bg text-theme-btn-text border border-theme-btn-border font-mono font-medium">
-            V1.0
-          </span>
-        </div>
+    <div className="relative h-screen w-screen overflow-hidden font-sans bg-theme-bg text-sm">
+      {/* Map canvas fills the entire screen underneath all floating elements */}
+      <div
+        id="map-canvas-container"
+        ref={mapContainerRef}
+        className="absolute inset-0 z-0 w-full h-full"
+      />
 
-        <div className="flex items-center gap-4">
-          {/* Study Area Dropdown */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-theme-text-muted font-medium">Study Area:</span>
-            <select
-              value={activeStudyArea.id}
-              onChange={handleStudyAreaChange}
-              className="w-44 bg-theme-btn-bg border border-theme-btn-border hover:border-teal-500/30 px-3 py-1.5 rounded-lg text-theme-text text-xs outline-none focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/30 transition-all cursor-pointer backdrop-blur-sm"
-            >
-              {studyAreaRegistry.list().map((id) => (
-                <option key={id} value={id} className="bg-theme-bg text-theme-text">
-                  {studyAreaRegistry.get(id).name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Dataset Dropdown */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-theme-text-muted font-medium">Dataset:</span>
-            <select
-              value={activeDatasetId}
-              onChange={handleDatasetChange}
-              className="w-28 bg-theme-btn-bg border border-theme-btn-border hover:border-teal-500/30 px-3 py-1.5 rounded-lg text-theme-text text-xs outline-none focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/30 transition-all cursor-pointer backdrop-blur-sm"
-            >
-              {activeStudyArea.availableDatasets.map((ds) => (
-                <option key={ds} value={ds} className="bg-theme-bg text-theme-text">
-                  {ds.toUpperCase()}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Basemap Dropdown */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-theme-text-muted font-medium">Basemap:</span>
-            <select
-              value={basemap}
-              onChange={handleBasemapChange}
-              className="w-28 bg-theme-btn-bg border border-theme-btn-border hover:border-teal-500/30 px-3 py-1.5 rounded-lg text-theme-text text-xs outline-none focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/30 transition-all cursor-pointer backdrop-blur-sm"
-            >
-              {activeStudyArea.availableBasemaps.map((bm) => (
-                <option key={bm} value={bm} className="bg-theme-bg text-theme-text">
-                  {bm.charAt(0).toUpperCase() + bm.slice(1)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Workspace layout */}
-      <div className="flex flex-1 relative overflow-hidden">
-        {/* Sidebar */}
+      {/* Floating Layout Layer */}
+      <div className="absolute inset-0 z-10 pointer-events-none flex justify-between p-4">
+        {/* Left Side: Workspace Drawer opens adjacent to the Activity Bar at left-16 */}
         <aside
-          className={`flex flex-col border-r border-theme-border bg-theme-panel backdrop-blur-md z-10 transition-all duration-300 ${
-            sidebarOpen ? 'w-80' : 'w-0 overflow-hidden border-none'
+          style={{ width: sidebarOpen ? 272 : 0 }}
+          className={`absolute top-16 border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium transition-all duration-300 shrink-0 max-h-[calc(100vh-11rem)] pointer-events-auto z-15 left-16 flex flex-col ${
+            sidebarOpen ? 'p-3.5 gap-3' : 'overflow-hidden border-none pointer-events-none'
           }`}
         >
-          <div className="p-4 border-b border-theme-border flex items-center relative select-none bg-theme-btn-bg/10 h-14">
-            {/* Centered Title */}
-            <h2 className="absolute inset-0 flex items-center justify-center font-bold text-theme-text tracking-wider text-[11px] uppercase pointer-events-none">
-              Layer Manager
-            </h2>
-            {/* Collapse hamburger button on the right */}
-            <button
-              onClick={toggleSidebar}
-              className="ml-auto p-1.5 rounded-lg hover:bg-theme-btn-bg/85 text-theme-text-muted hover:text-theme-text transition-all cursor-pointer z-10"
-              title="Collapse Sidebar"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="flex-1 p-6 text-theme-text-sec text-sm flex flex-col gap-4 overflow-y-auto">
-            <LayerLegendPanel />
-            <BookmarksPanel />
-          </div>
+          {sidebarOpen && (
+            <div className="flex flex-col h-full w-[240px] select-none justify-between gap-3 min-h-0">
+              <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+                {/* Header Title section - Sizing and weights standardized */}
+                <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
+                  <span className="font-extrabold text-xs text-theme-text uppercase tracking-wider">
+                    {activeTab === 'data' && 'Explorer'}
+                    {activeTab === 'workspace' && 'Workspace'}
+                    {activeTab === 'settings' && 'Settings'}
+                  </span>
+                  <button
+                    onClick={() => setSidebarOpen(false)}
+                    className="p-1 rounded-md hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer transition-colors"
+                    title="Close Drawer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                
+                {/* Workspace tab contents */}
+                <div className="flex-1 overflow-y-auto pr-0.5">
+                  {renderSidebarContent()}
+                </div>
+              </div>
+
+              {/* Branding details placed at the bottom of the Content Area */}
+              <div className="pt-2 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[9px] text-theme-text-muted font-bold tracking-wide uppercase">
+                <span>🌍 Global Soil Explorer</span>
+                <span>v2.0</span>
+              </div>
+            </div>
+          )}
         </aside>
 
-        <main className="flex-1 h-full w-full relative bg-theme-bg-sec">
-          {/* Floating toggle layer sidebar button */}
-          {!sidebarOpen && (
-            <button
-              onClick={toggleSidebar}
-              className="absolute top-4 left-4 z-20 px-3.5 py-2 rounded-xl bg-theme-panel border border-theme-border text-xs font-semibold text-theme-text-sec hover:text-teal-650 dark:hover:text-teal-400 shadow-md hover:border-teal-500/35 transition-all cursor-pointer flex items-center gap-2 h-10"
-              title="Open Layer Manager"
-            >
-              <Layers className="w-4 h-4 text-teal-500" />
-              <span>Layers</span>
-            </button>
-          )}
-
-          <div
-            id="map-canvas-container"
-            ref={mapContainerRef}
-            className="h-full w-full absolute inset-0"
-          />
-
-          {/* Search bar */}
-          <SearchBox />
-
-          {/* Map zoom and home navigation controls */}
-          <NavigationControls />
-
-          {/* Floating toggle scientific panel button */}
-          {!infoPanelOpen && (
-            <button
-              onClick={() => setInfoPanelOpen(true)}
-              className="absolute top-4 right-4 z-20 px-3.5 py-2 rounded-xl bg-theme-panel border border-theme-border text-xs font-semibold text-theme-text-sec hover:text-teal-650 dark:hover:text-teal-400 shadow-md hover:border-teal-500/35 transition-all cursor-pointer flex items-center gap-2 h-10"
-              title="Show Scientific Info"
-            >
-              <Info className="w-4 h-4 text-teal-500" />
-              <span>Profile</span>
-            </button>
-          )}
-        </main>
-
-        {/* Information Panel */}
+        {/* Right Side Group (Scientific Info Panel - Frozen layout, floating glassmorphic wrapper) */}
         <aside
-          className={`flex flex-col border-l border-theme-border bg-theme-panel backdrop-blur-md z-10 transition-all duration-300 ${
-            infoPanelOpen ? 'w-96' : 'w-0 overflow-hidden border-none'
+          style={{ width: infoPanelOpen ? rightPanelWidth : 0 }}
+          className={`absolute top-4 right-4 flex flex-col border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium transition-all duration-300 shrink-0 h-[calc(100vh-2rem)] pointer-events-auto z-15 ${
+            infoPanelOpen ? '' : 'overflow-hidden border-none pointer-events-none'
           }`}
         >
-          <div className="p-4 border-b border-theme-border flex items-center relative select-none bg-theme-btn-bg/10 h-14">
-            {/* Collapse hamburger button on the left */}
-            <button
-              onClick={() => setInfoPanelOpen(false)}
-              className="p-1.5 rounded-lg hover:bg-theme-btn-bg/85 text-theme-text-muted hover:text-theme-text transition-all cursor-pointer z-10"
-              title="Collapse Scientific Profile"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            {/* Centered Title */}
-            <h2 className="absolute inset-0 flex items-center justify-center font-bold text-theme-text tracking-wider text-[11px] uppercase pointer-events-none">
-              Scientific Profile
-            </h2>
-          </div>
-          {renderScientificProfile()}
+          {infoPanelOpen && (
+            <>
+              {/* Dynamic Drag Handle */}
+              <div
+                onMouseDown={handleRightPanelMouseDown}
+                className="w-1.5 h-full cursor-col-resize hover:bg-teal-500/50 active:bg-teal-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
+              />
+
+              {/* Panel Header */}
+              <div className="px-4 py-3 border-b border-theme-border flex items-center bg-theme-btn-bg/15 h-12 justify-between select-none rounded-t-2xl shrink-0 gap-3">
+                <h2 className="font-black text-theme-text tracking-wider text-sm uppercase shrink-0">
+                  Scientific Profile
+                </h2>
+
+                {/* Header Action controls on the right side - Sizing and hover padding increased */}
+                <div className="flex items-center gap-1 ml-auto">
+                  {/* Copy Observation */}
+                  <button
+                    onClick={handleCopyCoordinates}
+                    disabled={!activeObservation}
+                    className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                      activeObservation
+                        ? 'text-teal-655 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
+                        : 'text-theme-text-muted opacity-30 cursor-not-allowed pointer-events-none'
+                    }`}
+                    title="Copy Observation"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+
+                  {/* Share Observation */}
+                  <button
+                    onClick={handleShareObservation}
+                    disabled={!activeObservation}
+                    className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                      activeObservation
+                        ? 'text-teal-655 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
+                        : 'text-theme-text-muted opacity-30 cursor-not-allowed pointer-events-none'
+                    }`}
+                    title="Share Observation"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </button>
+
+                  {/* Download Observation */}
+                  <button
+                    onClick={handleExportObservation}
+                    disabled={!activeObservation}
+                    className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                      activeObservation
+                        ? 'text-teal-655 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
+                        : 'text-theme-text-muted opacity-30 cursor-not-allowed pointer-events-none'
+                    }`}
+                    title="Download Observation"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
+
+                  {/* Vertical separator */}
+                  <div className="w-px h-4 bg-theme-border/30 mx-1 shrink-0" />
+
+                  {/* Panel Collapse button */}
+                  <button
+                    onClick={() => setInfoPanelOpen(false)}
+                    className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center hover:scale-105 active:scale-95"
+                    title="Collapse Scientific Panel"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Unchanged Scientific content */}
+              <div className="flex-1 overflow-y-auto min-w-[320px]">
+                {renderScientificProfile()}
+              </div>
+            </>
+          )}
         </aside>
       </div>
 
-      {/* Status Bar */}
-      <footer className="flex items-center justify-between px-6 py-2.5 bg-theme-bg-sec border-t border-theme-border text-xs text-theme-text-muted select-none z-10 font-mono">
-        <div className="flex items-center gap-4">
-          <span>Map Engine: {isInitialized ? 'ONLINE' : 'BOOTING'}</span>
-          <span>Center: {center[0].toFixed(4)}°E, {center[1].toFixed(4)}°N</span>
-          {hoverCoord && (
-            <span>Cursor: {hoverCoord.longitude.toFixed(4)}°E, {hoverCoord.latitude.toFixed(4)}°N</span>
-          )}
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 mr-4 border-r border-theme-border pr-4">
-            <button
-              onClick={() => {
-                try {
-                  commandManager.undo()
-                } catch (e) {
-                  logger.error('Undo error:', e)
-                }
-              }}
-              className="p-1 rounded-lg bg-theme-btn-bg hover:bg-theme-btn-bg/85 border border-theme-btn-border text-theme-text hover:text-teal-650 dark:hover:text-teal-400 transition-colors cursor-pointer flex items-center justify-center"
-              title="Undo last selection"
-            >
-              <Undo className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => {
-                try {
-                  commandManager.redo()
-                } catch (e) {
-                  logger.error('Redo error:', e)
-                }
-              }}
-              className="p-1 rounded-lg bg-theme-btn-bg hover:bg-theme-btn-bg/85 border border-theme-btn-border text-theme-text hover:text-teal-650 dark:hover:text-teal-400 transition-colors cursor-pointer flex items-center justify-center"
-              title="Redo last selection"
-            >
-              <Redo className="w-3.5 h-3.5" />
-            </button>
+      {/* Floating Center Controls (Drawer Menu Overlay, Navigation Stack, Status Chips) */}
+      <div className="absolute inset-0 pointer-events-none z-20">
+        
+        {/* Unified Search controls (fixed position at top-left) */}
+        <div className="absolute top-4 left-4 z-20 flex items-center gap-2 pointer-events-auto select-none">
+          {/* Search Box: permanently visible, standard magnifying glass (Hamburger menu completely removed) */}
+          <div className="shadow-premium rounded-xl overflow-hidden w-80 shrink-0">
+            <SearchBox
+              isHeader={true}
+              placeholder="Search places or coordinates"
+            />
           </div>
-          <span>Projection: {activeStudyArea.projection}</span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-500 animate-pulse shadow-[0_0_8px_#10b981]" />
-            API Connected
-          </span>
         </div>
-      </footer>
+
+        {/* Compact Floating Activity Bar (primary vertical navigation stack at top-left) */}
+        <div className="absolute top-16 left-4 z-20 flex flex-col gap-2 font-sans items-center p-1 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium pointer-events-auto select-none w-10">
+          {/* Explorer Tab button - Height and width standardized to h-10 w-10 */}
+          <button
+            onClick={() => handleTabClick('data')}
+            className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center h-10 w-10 ${
+              sidebarOpen && activeTab === 'data'
+                ? 'bg-teal-500/15 text-teal-655 dark:text-teal-400 border border-teal-500/35 shadow-sm'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent hover:scale-105 active:scale-95'
+            }`}
+            title="Explorer"
+          >
+            <Database className="w-5 h-5" />
+          </button>
+
+          {/* Workspace Tab button */}
+          <button
+            onClick={() => handleTabClick('workspace')}
+            className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center h-10 w-10 ${
+              sidebarOpen && activeTab === 'workspace'
+                ? 'bg-teal-500/15 text-teal-655 dark:text-teal-400 border border-teal-500/35 shadow-sm'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent hover:scale-105 active:scale-95'
+            }`}
+            title="Workspace"
+          >
+            <BookmarkIcon className="w-5 h-5" />
+          </button>
+
+          {/* Settings Tab button */}
+          <button
+            onClick={() => handleTabClick('settings')}
+            className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center h-10 w-10 ${
+              sidebarOpen && activeTab === 'settings'
+                ? 'bg-teal-500/15 text-teal-655 dark:text-teal-400 border border-teal-500/35 shadow-sm'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent hover:scale-105 active:scale-95'
+            }`}
+            title="Settings"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+
+          {/* Space separator */}
+          <div className="h-px bg-theme-border/30 w-7 my-1.5" />
+
+          {/* Theme Toggle Button integrated at the bottom of the Activity Bar */}
+          <button
+            onClick={() => setTheme(prev => prev === 'light' ? 'dark' : prev === 'dark' ? 'high-contrast' : 'light')}
+            className="p-2.5 rounded-xl text-theme-text-sec hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent transition-all cursor-pointer h-10 w-10 flex items-center justify-center hover:scale-105 active:scale-95"
+            title="Switch Theme"
+          >
+            {theme === 'light' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+          </button>
+        </div>
+
+        {/* Floating Map Controls - Top Right (User Profile, Home, Zoom In, Zoom Out, Basemap Gallery stack) */}
+        {/* Dynamic right offset so it adjusts when the Scientific panel slides out */}
+        <div
+          className={`absolute top-4 ${rightClassForOffset(infoPanelOpen)} z-20 flex flex-col gap-2 font-sans items-end pointer-events-auto transition-all duration-300`}
+          style={infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
+        >
+          {/* User Profile button grouped with map controls for optimal visibility and grid alignment */}
+          <button
+            onClick={() => showToast('Sign in feature is coming soon.', 'info')}
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border/50 hover:border-teal-500/50 text-teal-655 dark:text-teal-400 shadow-premium transition-all cursor-pointer h-10 w-10 flex items-center justify-center hover:scale-105 active:scale-95 shrink-0"
+            title="Guest Profile"
+          >
+            <User className="w-5 h-5 text-teal-500" />
+          </button>
+
+          {/* Home / Reset View */}
+          <button
+            onClick={() => {
+              // Calculate dynamic padding based on current layout to avoid placing study area under panels
+              const leftPadding = sidebarOpen ? 64 + 272 + 20 : 50
+              const rightPadding = infoPanelOpen ? 16 + rightPanelWidth + 20 : 50
+
+              scientificRenderingEngine.fitBounds(activeStudyArea.bounds, {
+                padding: {
+                  top: 80,
+                  bottom: 80,
+                  left: leftPadding,
+                  right: rightPadding
+                },
+                duration: 1500
+              })
+
+              scientificRenderingEngine.setSelectionMarker(null, null)
+              setSelectedCoordinate(null)
+              setActiveObservation(null)
+              setSidebarOpen(false)
+              setInfoPanelOpen(true) // Restore default open state of the scientific panel (welcome screen)
+            }}
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-400 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
+            title="Home Reset"
+          >
+            <Home className="w-5 h-5" />
+          </button>
+
+          {/* Zoom In */}
+          <button
+            onClick={() => {
+              const z = scientificRenderingEngine.getZoom()
+              if (z !== null) scientificRenderingEngine.setZoom(Math.min(z + 1, 18))
+            }}
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-400 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
+            title="Zoom In"
+          >
+            <Plus className="w-5 h-5" />
+          </button>
+          
+          {/* Zoom Out */}
+          <button
+            onClick={() => {
+              const z = scientificRenderingEngine.getZoom()
+              if (z !== null) scientificRenderingEngine.setZoom(Math.max(z - 1, 1))
+            }}
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-400 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
+            title="Zoom Out"
+          >
+            <Minus className="w-5 h-5" />
+          </button>
+
+          {/* Basemap Gallery button */}
+          <div ref={basemapContainerRef} className="relative font-sans shrink-0">
+            <button
+              onClick={() => setIsBasemapGalleryOpen(prev => !prev)}
+              className={`p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-455 transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95 shadow-premium ${
+                isBasemapGalleryOpen ? 'border-teal-500 text-teal-600 dark:text-teal-455' : 'border-theme-border'
+              }`}
+              title="Basemap Gallery"
+            >
+              <MapIcon className="w-5 h-5 text-teal-500" />
+            </button>
+
+            {/* Basemap visual preview thumbnail gallery popover (No text labels, horizontal row of 3 buttons matching design rules) */}
+            {isBasemapGalleryOpen && (
+              <div className="absolute right-12 top-0 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex items-center gap-1.5 animate-fade-in select-none">
+                {BASEMAPS.map((bm) => {
+                  const isSelected = basemap === bm.id
+                  return (
+                    <button
+                      key={bm.id}
+                      onClick={() => {
+                        setBasemap(bm.id)
+                        scientificRenderingEngine.setBasemapStyle(bm.id)
+                        eventBus.dispatch('BasemapChanged', bm.id)
+                        setIsBasemapGalleryOpen(false) // Auto-closes after selection
+                      }}
+                      title={bm.name}
+                      className={`flex items-center justify-center h-10 w-10 rounded-xl border cursor-pointer transition-all hover:scale-105 active:scale-95 ${
+                        isSelected
+                          ? 'bg-teal-500/10 border-teal-500/40 text-teal-655 dark:text-teal-455 font-semibold shadow-sm'
+                          : 'border-theme-border hover:bg-theme-btn-bg/60 text-theme-text-sec'
+                      }`}
+                    >
+                      <span className="text-lg">{bm.icon}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Persistent edge tab toggle to reopen the Scientific Info Panel when collapsed */}
+        {!infoPanelOpen && (
+          <button
+            onClick={() => setInfoPanelOpen(true)}
+            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-xl border border-r-0 border-theme-border/50 hover:border-teal-500/50 text-teal-655 dark:text-teal-400 shadow-md transition-all cursor-pointer flex items-center justify-center h-12 w-9 hover:scale-105 active:scale-95 pointer-events-auto select-none"
+            title="Open Scientific Panel"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+        )}
+
+        {/* Region 6: Unobtrusive single-line dynamic status bar in bottom-left corner */}
+        <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2.5 px-3 py-1 bg-theme-panel/65 backdrop-blur-md border border-theme-border/35 rounded-xl shadow-premium pointer-events-auto select-none text-[9px] font-mono text-theme-text-muted">
+          <span className="truncate max-w-[200px]">
+            {hoverCoord
+              ? `Cursor: ${hoverCoord.longitude.toFixed(6)}°E, ${hoverCoord.latitude.toFixed(6)}°N`
+              : 'Cursor: --, --'}
+          </span>
+          <span className="text-theme-border/40">|</span>
+          <span>{scaleString}</span>
+          <span className="text-theme-border/40">|</span>
+          <span>{activeStudyArea.projection}</span>
+        </div>
+
+      </div>
+
+      {/* Floating Toast Notification Overlay */}
+      {toast && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans">
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${toast.type === 'error' ? 'bg-red-500 animate-pulse' : toast.type === 'info' ? 'bg-sky-500 animate-pulse' : 'bg-teal-500'}`} />
+          <span className="font-semibold text-xs leading-none">{toast.message}</span>
+        </div>
+      )}
     </div>
   )
+}
+
+const rightClassForOffset = (isOpen: boolean) => {
+  return isOpen ? 'right-[calc(384px+24px)]' : 'right-4'
 }
