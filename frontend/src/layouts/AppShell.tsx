@@ -4,6 +4,7 @@ import { scientificRenderingEngine } from '../map/renderingEngine'
 import { studyAreaRegistry } from '../services/studyArea'
 import { logger } from '../utils/logger'
 import { soilApi } from '../api/client'
+import { configService } from '../services/config'
 import { Coordinate, SoilObservation, Command } from '../types'
 import { eventBus } from '../utils/eventBus'
 import { commandManager } from '../utils/commandBus'
@@ -558,12 +559,19 @@ export const AppShell: React.FC = () => {
   // Synchronize thematic overlays to Map renderer
   useEffect(() => {
     if (isInitialized) {
+      const config = configService.get()
       overlays.forEach((layer) => {
         try {
-          scientificRenderingEngine.addLayer(layer)
-          scientificRenderingEngine.updateLayer(layer.id, {
-            visible: layer.visible,
-            opacity: layer.opacity,
+          const resolvedLayer = {
+            ...layer,
+            sourceUrl: layer.sourceUrl && layer.sourceUrl.startsWith('/') && !layer.sourceUrl.startsWith('//')
+              ? `${config.apiBaseUrl}${layer.sourceUrl}`
+              : layer.sourceUrl
+          }
+          scientificRenderingEngine.addLayer(resolvedLayer)
+          scientificRenderingEngine.updateLayer(resolvedLayer.id, {
+            visible: resolvedLayer.visible,
+            opacity: resolvedLayer.opacity,
           })
         } catch (err) {
           logger.warn(`Failed to sync layer ${layer.id}:`, err)
@@ -577,11 +585,18 @@ export const AppShell: React.FC = () => {
     if (activeStudyArea) {
       (window as any).gseActiveStudyAreaBounds = activeStudyArea.bounds
       if (isInitialized) {
+        const config = configService.get()
         overlays.forEach((layer) => {
-          if (layer.sourceUrl && layer.sourceUrl.startsWith('/tiles/')) {
+          const resolvedLayer = {
+            ...layer,
+            sourceUrl: layer.sourceUrl && layer.sourceUrl.startsWith('/') && !layer.sourceUrl.startsWith('//')
+              ? `${config.apiBaseUrl}${layer.sourceUrl}`
+              : layer.sourceUrl
+          }
+          if (resolvedLayer.sourceUrl && resolvedLayer.sourceUrl.includes('/tiles/')) {
             try {
-              scientificRenderingEngine.unregisterLayer(layer.id)
-              scientificRenderingEngine.registerLayer(layer)
+              scientificRenderingEngine.unregisterLayer(resolvedLayer.id)
+              scientificRenderingEngine.registerLayer(resolvedLayer)
             } catch (err) {
               logger.warn(`Failed to re-register layer ${layer.id} on bounds change:`, err)
             }
