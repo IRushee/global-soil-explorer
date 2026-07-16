@@ -82,6 +82,59 @@ const BASEMAP_STYLES: Record<string, any> = BASEMAPS.reduce((acc, basemap) => {
   return acc
 }, {} as Record<string, any>)
 
+function createMockGridGeoJSON(bounds: [[number, number], [number, number]], styleRule: any) {
+  const [[west, south], [east, north]] = bounds
+  const dx = (east - west) / 12
+  const dy = (north - south) / 12
+  const features = []
+
+  // Resolve possible values to match style stops/categories
+  let possibleValues: any[] = [0, 50, 100]
+  if (styleRule) {
+    if (styleRule.type === 'continuous' && styleRule.colorRamp.stops) {
+      possibleValues = styleRule.colorRamp.stops
+    } else if (styleRule.type === 'categorical' && styleRule.colorRamp.values) {
+      possibleValues = styleRule.colorRamp.values
+    }
+  }
+
+  let id = 0
+  for (let i = 0; i < 12; i++) {
+    for (let j = 0; j < 12; j++) {
+      const w = west + i * dx
+      const e = w + dx
+      const s = south + j * dy
+      const n = s + dy
+
+      // Determine a pseudo-random value index that remains stable for coordinates
+      const valIdx = Math.abs(i * 3 + j * 7) % possibleValues.length
+      const val = possibleValues[valIdx]
+
+      features.push({
+        type: 'Feature',
+        id: id++,
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            [w, s],
+            [e, s],
+            [e, n],
+            [w, n],
+            [w, s]
+          ]]
+        },
+        properties: {
+          [styleRule?.property || 'value']: val
+        }
+      })
+    }
+  }
+  return {
+    type: 'FeatureCollection',
+    features
+  }
+}
+
 function getMapLibreStyleExpression(styleRule: any, fallbackColor: string = '#06b6d4'): any {
   if (!styleRule) return fallbackColor
 
@@ -189,9 +242,18 @@ export class MapLibreRenderer implements MapRenderer {
       const sourceId = `src-${layer.id}`
       const minSourceZoom = layer.minZoom !== undefined ? layer.minZoom : 0
       const maxSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 17) : 17
+      const isMockGeoJSON = layer.sourceUrl && layer.sourceUrl.startsWith('/tiles/')
 
       if (!this.mapInstance.getSource(sourceId)) {
-        if (layer.type === 'raster') {
+        if (isMockGeoJSON) {
+          const bounds = (window as any).gseActiveStudyAreaBounds || [[68.1, 8.0], [97.4, 35.5]]
+          const geojson = createMockGridGeoJSON(bounds, layer.styleRule)
+          logger.info(`Creating client-side mock GeoJSON source for layer: ${layer.id}`)
+          this.mapInstance.addSource(sourceId, {
+            type: 'geojson',
+            data: geojson
+          })
+        } else if (layer.type === 'raster') {
           this.mapInstance.addSource(sourceId, {
             type: 'raster',
             tiles: [layer.sourceUrl],
@@ -224,11 +286,10 @@ export class MapLibreRenderer implements MapRenderer {
           })
         } else {
           const fillColor = getMapLibreStyleExpression(layer.styleRule, layer.legend?.colors?.[0] || '#06b6d4')
-          this.mapInstance.addLayer({
+          const layerConfig: any = {
             id: layer.id,
             type: 'fill',
             source: sourceId,
-            'source-layer': 'soil',
             layout: {
               visibility: layer.visible ? 'visible' : 'none'
             },
@@ -236,7 +297,11 @@ export class MapLibreRenderer implements MapRenderer {
               'fill-opacity': layer.opacity,
               'fill-color': fillColor
             }
-          })
+          }
+          if (!isMockGeoJSON) {
+            layerConfig['source-layer'] = 'soil'
+          }
+          this.mapInstance.addLayer(layerConfig)
         }
       }
     } catch (err) {

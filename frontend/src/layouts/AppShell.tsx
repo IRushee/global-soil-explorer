@@ -152,6 +152,12 @@ export const AppShell: React.FC = () => {
     const saved = localStorage.getItem('gse_right_panel_width')
     return saved ? parseInt(saved, 10) : 384
   })
+  const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
+    const saved = localStorage.getItem('gse_left_panel_width')
+    return saved ? parseInt(saved, 10) : 272
+  })
+  const [isResizingLeft, setIsResizingLeft] = useState(false)
+  const [isResizingRight, setIsResizingRight] = useState(false)
 
   // Active dock tab ("Explorer" matches the sidebar tab label)
   const [activeTab, setActiveTab] = useState<'data' | 'workspace' | 'settings'>(() => {
@@ -194,6 +200,7 @@ export const AppShell: React.FC = () => {
 
   const handleRightPanelMouseDown = (e: React.MouseEvent) => {
     e.preventDefault()
+    setIsResizingRight(true)
     const startX = e.clientX
     const startWidth = rightPanelWidth
     const handleMouseMove = (moveEvent: MouseEvent) => {
@@ -202,6 +209,27 @@ export const AppShell: React.FC = () => {
       localStorage.setItem('gse_right_panel_width', String(newWidth))
     }
     const handleMouseUp = () => {
+      setIsResizingRight(false)
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
+    document.addEventListener('mousemove', handleMouseMove)
+    document.addEventListener('mouseup', handleMouseUp)
+  }
+
+  const handleLeftPanelMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault()
+    setIsResizingLeft(true)
+    const startX = e.clientX
+    const startWidth = leftPanelWidth
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      // Allow resizing between 200px and 500px dynamically
+      const newWidth = Math.max(200, Math.min(500, startWidth + (moveEvent.clientX - startX)))
+      setLeftPanelWidth(newWidth)
+      localStorage.setItem('gse_left_panel_width', String(newWidth))
+    }
+    const handleMouseUp = () => {
+      setIsResizingLeft(false)
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
     }
@@ -543,6 +571,25 @@ export const AppShell: React.FC = () => {
       })
     }
   }, [overlays, isInitialized])
+
+  // Synchronize active study area bounds to global window for renderer mapping and re-register layers
+  useEffect(() => {
+    if (activeStudyArea) {
+      (window as any).gseActiveStudyAreaBounds = activeStudyArea.bounds
+      if (isInitialized) {
+        overlays.forEach((layer) => {
+          if (layer.sourceUrl && layer.sourceUrl.startsWith('/tiles/')) {
+            try {
+              scientificRenderingEngine.unregisterLayer(layer.id)
+              scientificRenderingEngine.registerLayer(layer)
+            } catch (err) {
+              logger.warn(`Failed to re-register layer ${layer.id} on bounds change:`, err)
+            }
+          }
+        })
+      }
+    }
+  }, [activeStudyArea, isInitialized, overlays])
 
   const handleStudyAreaChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const areaId = e.target.value
@@ -1033,51 +1080,58 @@ export const AppShell: React.FC = () => {
       <div className="absolute inset-0 z-10 pointer-events-none flex justify-between p-4">
         {/* Left Side: Workspace Drawer opens adjacent to the Activity Bar at left-16 */}
         <aside
-          style={{ width: sidebarOpen ? 272 : 0 }}
-          className={`absolute top-16 border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium transition-all duration-300 shrink-0 max-h-[calc(100vh-11rem)] pointer-events-auto z-15 left-16 flex flex-col ${
+          style={{ width: sidebarOpen ? leftPanelWidth : 0 }}
+          className={`absolute top-16 border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100vh-11rem)] pointer-events-auto z-15 left-16 flex flex-col ${
             sidebarOpen ? 'p-3.5 gap-3' : 'overflow-hidden border-none pointer-events-none'
-          }`}
+          } ${isResizingLeft ? '' : 'transition-all duration-300'}`}
         >
           {sidebarOpen && (
-            <div className="flex flex-col h-full w-[240px] select-none justify-between gap-3 min-h-0">
-              <div className="flex flex-col gap-2.5 flex-1 min-h-0">
-                {/* Header Title section - Sizing and weights standardized */}
-                <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
-                  <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
-                    {activeTab === 'data' && 'Explorer'}
-                    {activeTab === 'workspace' && 'Workspace'}
-                    {activeTab === 'settings' && 'Settings'}
-                  </span>
-                  <button
-                    onClick={() => setSidebarOpen(false)}
-                    className="p-1 rounded-md hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer transition-colors"
-                    title="Close Drawer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+            <>
+              {/* Dynamic Drag Handle on the right edge */}
+              <div
+                onMouseDown={handleLeftPanelMouseDown}
+                className="w-1.5 h-full cursor-col-resize hover:bg-teal-500/50 active:bg-teal-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
+              />
+              <div className="flex flex-col h-full w-full select-none justify-between gap-3 min-h-0">
+                <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+                  {/* Header Title section - Sizing and weights standardized */}
+                  <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
+                    <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
+                      {activeTab === 'data' && 'Explorer'}
+                      {activeTab === 'workspace' && 'Workspace'}
+                      {activeTab === 'settings' && 'Settings'}
+                    </span>
+                    <button
+                      onClick={() => setSidebarOpen(false)}
+                      className="p-1 rounded-md hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer transition-colors"
+                      title="Close Drawer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  
+                  {/* Workspace tab contents */}
+                  <div className="flex-1 overflow-y-auto pr-0.5">
+                    {renderSidebarContent()}
+                  </div>
                 </div>
-                
-                {/* Workspace tab contents */}
-                <div className="flex-1 overflow-y-auto pr-0.5">
-                  {renderSidebarContent()}
-                </div>
-              </div>
 
-              {/* Branding details placed at the bottom of the Content Area */}
-              <div className="pt-2 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[13px] text-theme-text-muted font-bold tracking-wide uppercase">
-                <span>🌍 Global Soil Explorer</span>
-                <span>v2.0</span>
+                {/* Branding details placed at the bottom of the Content Area */}
+                <div className="pt-2 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[13px] text-theme-text-muted font-bold tracking-wide uppercase">
+                  <span>🌍 Global Soil Explorer</span>
+                  <span>v2.0</span>
+                </div>
               </div>
-            </div>
+            </>
           )}
         </aside>
 
         {/* Right Side Group (Scientific Info Panel - Frozen layout, floating glassmorphic wrapper) */}
         <aside
           style={{ width: infoPanelOpen ? rightPanelWidth : 0 }}
-          className={`absolute top-4 right-4 flex flex-col border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium transition-all duration-300 shrink-0 h-[calc(100vh-2rem)] pointer-events-auto z-15 ${
+          className={`absolute top-4 right-4 flex flex-col border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 h-[calc(100vh-2rem)] pointer-events-auto z-15 ${
             infoPanelOpen ? '' : 'overflow-hidden border-none pointer-events-none'
-          }`}
+          } ${isResizingRight ? '' : 'transition-all duration-300'}`}
         >
           {infoPanelOpen && (
             <>
@@ -1247,7 +1301,7 @@ export const AppShell: React.FC = () => {
           <button
             onClick={() => {
               // Calculate dynamic padding based on current layout to avoid placing study area under panels
-              const leftPadding = sidebarOpen ? 64 + 272 + 20 : 50
+              const leftPadding = sidebarOpen ? 64 + leftPanelWidth + 20 : 50
               const rightPadding = infoPanelOpen ? 16 + rightPanelWidth + 20 : 50
 
               scientificRenderingEngine.fitBounds(activeStudyArea.bounds, {
