@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { MapRenderer, MapOptions, OverlayLayer, BasemapDefinition } from '../types'
 import { MapError } from '../utils/errors'
 import { logger } from '../utils/logger'
+import { configService } from '../services/config'
 
 export const BASEMAPS: BasemapDefinition[] = [
   {
@@ -12,11 +13,11 @@ export const BASEMAPS: BasemapDefinition[] = [
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     tileSize: 256,
     minZoom: 0,
-    maxZoom: 19,
+    maxZoom: 16,
     attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
-    maxZoomAdvertised: 19,
-    maxZoomObserved: 17,
-    providerLimitations: 'Esri World Imagery is a compilation of global imagery. While major urban areas support up to zoom 19 (or 23), remote, unpopulated, or oceanic regions typically terminate at zoom 17. Zooming past regional limits results in HTTP 200 OK responses containing a "Map data not yet available" placeholder tile.',
+    maxZoomAdvertised: 16,
+    maxZoomObserved: 16,
+    providerLimitations: 'Esri World Imagery native tiles terminate at zoom 16 in remote/global areas. Setting maxzoom: 16 enables client-side WebGL overzooming up to zoom 22 without fetching "Map data not yet available" placeholder tiles.',
   },
   {
     id: 'streets',
@@ -38,11 +39,11 @@ export const BASEMAPS: BasemapDefinition[] = [
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
     tileSize: 256,
     minZoom: 0,
-    maxZoom: 17,
+    maxZoom: 12,
     attribution: 'Tiles &copy; Esri &mdash; Source: Esri',
-    maxZoomAdvertised: 13,
-    maxZoomObserved: 17,
-    providerLimitations: 'Esri World Shaded Relief has native Level of Detail (LOD) source files up to zoom 13. The Esri servers perform server-side resampling up to zoom 17. Requests at zoom 18+ return a "Map data not yet available" placeholder tile. Setting maxZoom to 17 allows utilizing the resampled tiles while preventing requests for the placeholder at zoom 18.',
+    maxZoomAdvertised: 12,
+    maxZoomObserved: 12,
+    providerLimitations: 'Esri World Shaded Relief native tiles terminate at zoom 12. Setting maxzoom: 12 enables client-side WebGL overzooming up to zoom 22 without fetching "Map data not yet available" placeholder tiles.',
   },
 ]
 
@@ -208,6 +209,9 @@ export class MapLibreRenderer implements MapRenderer {
         center: options.center,
         zoom: options.zoom,
         maxBounds: isGlobal ? undefined : bounds,
+        renderWorldCopies: false,
+        maxTileCacheSize: 500,
+        fadeDuration: 50,
         trackResize: true,
       })
 
@@ -241,11 +245,17 @@ export class MapLibreRenderer implements MapRenderer {
     try {
       const sourceId = `src-${layer.id}`
       const minSourceZoom = layer.minZoom !== undefined ? layer.minZoom : 0
-      const maxSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 17) : 17
-      const isMockGeoJSON = layer.sourceUrl && layer.sourceUrl.startsWith('/tiles/')
+      const maxSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 18) : 18
+      const rawUrl = layer.sourceUrl || ''
+      const config = configService.get()
+      const tileUrl = rawUrl.startsWith('http')
+        ? rawUrl
+        : `${config.apiBaseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`
+
+      const isOfflineMock = configService.isFeatureEnabled('FLAG_OFFLINE_MODE') && !rawUrl.startsWith('http')
 
       if (!this.mapInstance.getSource(sourceId)) {
-        if (isMockGeoJSON) {
+        if (isOfflineMock) {
           const bounds = (window as any).gseActiveStudyAreaBounds || [[68.1, 8.0], [97.4, 35.5]]
           const geojson = createMockGridGeoJSON(bounds, layer.styleRule)
           logger.info(`Creating client-side mock GeoJSON source for layer: ${layer.id}`)
@@ -256,7 +266,7 @@ export class MapLibreRenderer implements MapRenderer {
         } else if (layer.type === 'raster') {
           this.mapInstance.addSource(sourceId, {
             type: 'raster',
-            tiles: [layer.sourceUrl],
+            tiles: [tileUrl],
             tileSize: 256,
             minzoom: minSourceZoom,
             maxzoom: maxSourceZoom,
@@ -264,10 +274,12 @@ export class MapLibreRenderer implements MapRenderer {
         } else {
           this.mapInstance.addSource(sourceId, {
             type: 'vector',
-            tiles: [layer.sourceUrl],
+            tiles: [tileUrl],
+            tileSize: 256,
+            scheme: 'xyz',
             minzoom: minSourceZoom,
             maxzoom: maxSourceZoom,
-          })
+          } as any)
         }
       }
 
@@ -295,13 +307,36 @@ export class MapLibreRenderer implements MapRenderer {
             },
             paint: {
               'fill-opacity': layer.opacity,
-              'fill-color': fillColor
+              'fill-color': fillColor,
+              'fill-outline-color': 'rgba(0,0,0,0)',
+              'fill-antialias': true
             }
           }
-          if (!isMockGeoJSON) {
+          if (!isOfflineMock) {
             layerConfig['source-layer'] = 'soil'
           }
           this.mapInstance.addLayer(layerConfig)
+
+          const lineLayerConfig: any = {
+            id: `${layer.id}-line`,
+            type: 'line',
+            source: sourceId,
+            layout: {
+              visibility: layer.visible ? 'visible' : 'none'
+            },
+            paint: {
+              'line-color': fillColor,
+              'line-width': 0.75,
+              'line-opacity': layer.opacity * 0.75,
+              'line-blur': 0.5
+            }
+          }
+          if (!isOfflineMock) {
+            lineLayerConfig['source-layer'] = 'soil'
+          }
+          if (!this.mapInstance.getLayer(`${layer.id}-line`)) {
+            this.mapInstance.addLayer(lineLayerConfig)
+          }
         }
       }
     } catch (err) {
@@ -545,7 +580,7 @@ export class MapLibreRenderer implements MapRenderer {
     }
   }
 
-  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
+  on(event: 'click' | 'zoom' | 'move' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
     if (!this.mapInstance) {
       logger.warn('Cannot bind map event listener: map not initialized')
       return

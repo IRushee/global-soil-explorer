@@ -5,10 +5,59 @@ import { OverlayLayer } from '../types'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { logger } from '../utils/logger'
 
-export const LayerLegendPanel: React.FC = () => {
-  const { overlays, setOverlays } = useGlobalStore()
+export function LayerLegendPanel() {
+  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon } = useGlobalStore()
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
-  
+
+  const DEPTH_HORIZONS = [
+    { id: 'D1', range: '0–20 cm', label: 'Topsoil' },
+    { id: 'D2', range: '20–40 cm', label: 'Sub-top' },
+    { id: 'D3', range: '40–60 cm', label: 'Upper Sub' },
+    { id: 'D4', range: '60–80 cm', label: 'Mid Sub' },
+    { id: 'D5', range: '80–100 cm', label: 'Lower Sub' },
+    { id: 'D6', range: '100–150 cm', label: 'Deep' },
+    { id: 'D7', range: '150–200 cm', label: 'Substratum' }
+  ]
+
+  const PALETTE_PRESETS: Record<string, string[]> = {
+    'Default': [],
+    'Viridis': ['#440154', '#3b528b', '#21908d', '#5dc863', '#fde725'],
+    'Plasma': ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
+    'Magma': ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
+    'Soil Natural': ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000']
+  }
+
+  const changePalettePreset = (layerId: string, presetName: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    const targetColors = PALETTE_PRESETS[presetName]
+    const updated = overlays.map(layer => {
+      if (layer.id === layerId && layer.styleRule) {
+        let newStyleRule = { ...layer.styleRule }
+        if (targetColors && targetColors.length > 0) {
+          newStyleRule = {
+            ...newStyleRule,
+            colorRamp: {
+              ...newStyleRule.colorRamp,
+              colors: targetColors
+            }
+          }
+        }
+        try {
+          scientificRenderingEngine.setLayerStyle(layerId, newStyleRule)
+        } catch (err) {
+          logger.warn('Failed to update layer palette style in renderer:', err)
+        }
+        return {
+          ...layer,
+          styleRule: newStyleRule,
+          legend: layer.legend ? { ...layer.legend, colors: targetColors.length > 0 ? targetColors : layer.legend.colors } : layer.legend
+        }
+      }
+      return layer
+    })
+    setOverlays(updated)
+  }
+
   // Set default active layer dynamically on mount/load
   useEffect(() => {
     if (!activeLayerId && overlays.length > 0) {
@@ -120,6 +169,38 @@ export const LayerLegendPanel: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-3.5 select-none font-sans">
+      <div className="flex flex-col gap-1.5 pb-2 border-b border-theme-border/40">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider">
+            Soil Horizon Depth
+          </h3>
+          <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400">
+            {DEPTH_HORIZONS.find(h => h.id === activeDepthHorizon)?.range} ({DEPTH_HORIZONS.find(h => h.id === activeDepthHorizon)?.label})
+          </span>
+        </div>
+
+        {/* Depth Horizon Segment Chips */}
+        <div className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/40">
+          {DEPTH_HORIZONS.map((h) => {
+            const isActive = activeDepthHorizon === h.id
+            return (
+              <button
+                key={h.id}
+                onClick={() => setActiveDepthHorizon(h.id)}
+                title={`${h.id}: ${h.range} (${h.label})`}
+                className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-all cursor-pointer text-center ${
+                  isActive
+                    ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
+                    : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
+                }`}
+              >
+                {h.id}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       <h3 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider mb-0.5 border-b border-theme-border/30 pb-1.5">
         Thematic Overlays & Legends
       </h3>
@@ -136,7 +217,7 @@ export const LayerLegendPanel: React.FC = () => {
                 className="flex items-center justify-between cursor-pointer py-1 border-b border-theme-border/30 hover:text-theme-text transition-colors text-theme-text-sec"
               >
                 <div className="flex items-center gap-1.5">
-                  {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-teal-500" /> : <ChevronRight className="w-3.5 h-3.5 text-teal-500" />}
+                  {isExpanded ? <ChevronDown className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" /> : <ChevronRight className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" />}
                   <h3 className="text-[13px] font-black uppercase tracking-wider text-theme-text">
                     {category.name}
                   </h3>
@@ -146,14 +227,14 @@ export const LayerLegendPanel: React.FC = () => {
                 <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-theme-text-muted">
                   <button
                     onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
-                    className="hover:text-teal-500 cursor-pointer transition-colors"
+                    className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
                   >
                     All On
                   </button>
                   <span className="text-theme-border/50">|</span>
                   <button
                     onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
-                    className="hover:text-teal-500 cursor-pointer transition-colors"
+                    className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
                   >
                     All Off
                   </button>
@@ -174,9 +255,9 @@ export const LayerLegendPanel: React.FC = () => {
                       <div
                         key={layer.id}
                         onClick={() => setActiveLayerId(layer.id)}
-                        className={`border rounded-xl p-2.5 hover-float bg-theme-card/30 flex flex-col gap-2 transition-all duration-180 shadow-premium cursor-pointer ${
+                        className={`border rounded-xl p-2.5 hover-float bg-theme-card/30 flex flex-col gap-2 transition-all duration-180 shadow-premium dark:shadow-none cursor-pointer ${
                           isSelected
-                            ? 'border-teal-500/40 ring-1 ring-teal-500/5'
+                            ? 'border-stone-800 ring-1 ring-stone-800 dark:border-teal-500/40 dark:ring-1 dark:ring-teal-500/10'
                             : 'border-theme-border hover:border-theme-border/80'
                         }`}
                       >
@@ -184,11 +265,11 @@ export const LayerLegendPanel: React.FC = () => {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className={`text-[13px] font-bold truncate leading-tight ${isSelected ? 'text-teal-655 dark:text-teal-400' : 'text-theme-text-sec'}`}>
+                              <span className={`text-[13px] font-extrabold truncate leading-tight ${isSelected ? 'text-stone-900 dark:text-teal-200' : 'text-theme-text-sec'}`}>
                                 {layer.title}
                               </span>
                               {isSelected && (
-                                <span className="text-[12px] font-bold px-1.5 py-0.2 bg-teal-500/10 text-teal-655 dark:text-teal-400 border border-teal-500/20 rounded-md">
+                                <span className="text-[12px] font-extrabold px-1.5 py-0.2 bg-stone-900 text-white dark:bg-teal-500/20 dark:text-teal-300 rounded-md shadow-sm">
                                   ACTIVE
                                 </span>
                               )}
@@ -206,12 +287,12 @@ export const LayerLegendPanel: React.FC = () => {
                               onClick={(e) => moveLayerOrder(layer.id, 'up', e)}
                               className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                 canMoveUp
-                                  ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-teal-500'
+                                  ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
                                   : 'opacity-30 cursor-not-allowed text-theme-text-muted'
                               }`}
                               title="Move Layer Up"
                             >
-                              <ArrowUp className="w-3 h-3" />
+                              <ArrowUp className="w-3.5 h-3.5 stroke-[2]" />
                             </button>
 
                             {/* Move Down */}
@@ -220,12 +301,12 @@ export const LayerLegendPanel: React.FC = () => {
                               onClick={(e) => moveLayerOrder(layer.id, 'down', e)}
                               className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                 canMoveDown
-                                  ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-teal-500'
+                                  ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
                                   : 'opacity-30 cursor-not-allowed text-theme-text-muted'
                               }`}
                               title="Move Layer Down"
                             >
-                              <ArrowDown className="w-3 h-3" />
+                              <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
                             </button>
 
                             {/* Metadata Info */}
@@ -233,12 +314,12 @@ export const LayerLegendPanel: React.FC = () => {
                               onClick={(e) => toggleMetadata(layer.id, e)}
                               className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                 isMetaExpanded
-                                  ? 'bg-teal-500/10 border-teal-500/20 text-teal-655 dark:text-teal-400'
+                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
                                   : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
                               }`}
                               title="Show Layer Metadata"
                             >
-                              <Info className="w-3 h-3" />
+                              <Info className="w-3.5 h-3.5 stroke-[2]" />
                             </button>
 
                             {/* Visibility Eye */}
@@ -246,12 +327,12 @@ export const LayerLegendPanel: React.FC = () => {
                               onClick={(e) => toggleLayerVisibility(layer.id, e)}
                               className={`p-1 rounded-lg border transition-all duration-180 cursor-pointer ${
                                 layer.visible
-                                  ? 'bg-teal-500/10 border-teal-500/20 text-teal-650 dark:text-teal-400'
+                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
                                   : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
                               }`}
                               title={layer.visible ? 'Hide Layer' : 'Show Layer'}
                             >
-                              {layer.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                              {layer.visible ? <Eye className="w-3.5 h-3.5 stroke-[2]" /> : <EyeOff className="w-3.5 h-3.5 stroke-[2]" />}
                             </button>
                           </div>
                         </div>
@@ -272,38 +353,76 @@ export const LayerLegendPanel: React.FC = () => {
                         {layer.visible && (
                           <div className="flex flex-col gap-2.5 pt-2 border-t border-theme-border-sec animate-fade-in">
                             {/* Opacity Control */}
-                            <div className="flex items-center justify-between gap-3 text-[12px] text-theme-text-sec">
-                              <div className="flex items-center gap-1 text-[13px] font-medium text-theme-text-muted uppercase tracking-wider">
-                                <Sliders className="w-3 h-3" />
-                                <span>Opacity: {Math.round(layer.opacity * 100)}%</span>
+                            <div className="flex flex-col gap-1.5 text-[12px] text-theme-text-sec">
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-1 text-[13px] font-medium text-theme-text-muted uppercase tracking-wider">
+                                  <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
+                                  <span>Opacity: {Math.round(layer.opacity * 100)}%</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max="100"
+                                  value={Math.round(layer.opacity * 100)}
+                                  onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value))}
+                                  className="w-28 h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-blue-600 dark:accent-teal-400"
+                                />
                               </div>
-                              <input
-                                type="range"
-                                min="0"
-                                max="100"
-                                value={Math.round(layer.opacity * 100)}
-                                onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value))}
-                                className="w-24 h-1 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-teal-500"
-                              />
+
+                              {/* Quick Opacity Presets */}
+                              <div className="flex items-center justify-end gap-1">
+                                {[25, 50, 75, 100].map((preset) => (
+                                  <button
+                                    key={preset}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      changeLayerOpacity(layer.id, preset)
+                                    }}
+                                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold font-mono transition-colors cursor-pointer ${
+                                      Math.round(layer.opacity * 100) === preset
+                                        ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
+                                        : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text'
+                                    }`}
+                                  >
+                                    {preset}%
+                                  </button>
+                                ))}
+                              </div>
                             </div>
 
                             {/* Legend Display */}
                             {layer.legend && (
-                              <div className="flex flex-col gap-1 mt-0.5">
-                                <div className="text-[13px] font-bold text-theme-text-sec flex justify-between">
+                              <div className="flex flex-col gap-1.5 mt-0.5">
+                                <div className="text-[13px] font-bold text-theme-text-sec flex justify-between items-center">
                                   <span>{layer.legend.title}</span>
-                                  {layer.legend.unit && <span className="text-theme-text-muted font-normal">({layer.legend.unit})</span>}
+                                  {layer.legend.unit && <span className="text-theme-text-muted font-mono text-[12px]">({layer.legend.unit})</span>}
                                 </div>
                                 <div
                                   style={{
                                     background: `linear-gradient(to right, ${layer.legend.colors.join(', ')})`
                                   }}
-                                  className="h-1.5 w-full rounded-full border border-black/5 dark:border-white/5"
+                                  className="h-2 w-full rounded-full border border-black/10 dark:border-white/10 shadow-inner"
                                 />
-                                <div className="flex justify-between text-[13px] font-mono text-theme-text-muted">
+                                <div className="flex justify-between text-[12px] font-mono text-theme-text-muted font-bold">
                                   {layer.legend.labels.map((label: string, idx: number) => (
                                     <span key={idx}>{label}</span>
                                   ))}
+                                </div>
+
+                                {/* Dynamic Color Palette Presets */}
+                                <div className="flex items-center justify-between gap-1 pt-1 mt-1 border-t border-theme-border/30">
+                                  <span className="text-[11px] font-bold text-theme-text-muted uppercase">Palette:</span>
+                                  <div className="flex items-center gap-1 flex-wrap justify-end">
+                                    {Object.keys(PALETTE_PRESETS).map((pName) => (
+                                      <button
+                                        key={pName}
+                                        onClick={(e) => changePalettePreset(layer.id, pName, e)}
+                                        className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono transition-colors bg-theme-btn-bg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40 cursor-pointer"
+                                      >
+                                        {pName}
+                                      </button>
+                                    ))}
+                                  </div>
                                 </div>
                               </div>
                             )}

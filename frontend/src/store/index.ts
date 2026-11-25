@@ -49,9 +49,11 @@ export interface ConfigurationSlice {
   activeStudyArea: StudyArea
   activeDatasetId: string
   activeRendererId: string
+  activeDepthHorizon: string
   setActiveStudyArea: (studyArea: StudyArea) => void
   setActiveDatasetId: (datasetId: string) => void
   setActiveRendererId: (rendererId: string) => void
+  setActiveDepthHorizon: (horizon: string) => void
 }
 
 export interface Bookmark extends Coordinate {
@@ -130,9 +132,11 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   activeStudyArea: defaultStudyArea,
   activeDatasetId: config.activeDatasetId,
   activeRendererId: config.activeRendererId,
+  activeDepthHorizon: 'D1',
   setActiveStudyArea: (activeStudyArea) => set({ activeStudyArea }),
   setActiveDatasetId: (activeDatasetId) => set({ activeDatasetId }),
   setActiveRendererId: (activeRendererId) => set({ activeRendererId }),
+  setActiveDepthHorizon: (activeDepthHorizon) => set({ activeDepthHorizon }),
 
   // WorkspaceSlice
   workspaceId: 'workspace_default',

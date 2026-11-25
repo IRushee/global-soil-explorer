@@ -243,4 +243,32 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
     expect(parseCoordinates('not a coordinate')).toBeNull()
     expect(parseCoordinates('45.12')).toBeNull() // only one number
   })
+
+  // 12. Continuous Real-time Zoom and Move Event Listeners
+  test('MapLibreRenderer binds continuous zoom and move event listeners without error', () => {
+    const mapRenderer = new MapLibreRenderer()
+    const zoomSpy = vi.fn()
+    const moveSpy = vi.fn()
+
+    // Test binding before initialization (safe guard)
+    expect(() => mapRenderer.on('zoom', zoomSpy)).not.toThrow()
+    expect(() => mapRenderer.on('move', moveSpy)).not.toThrow()
+
+    mapRenderer.destroy()
+  })
+
+  // 13. Multi-Device Study Area Resolution & Theme State
+  test('Study area service provides valid geographic bounds for global and regional extents', async () => {
+    const { studyAreaRegistry } = await import('../services/studyArea')
+    const areas = studyAreaRegistry.list()
+    expect(areas.length).toBeGreaterThanOrEqual(2)
+
+    const world = studyAreaRegistry.get('world')
+    expect(world.id).toBe('world')
+    expect(world.bounds).toBeDefined()
+
+    const india = studyAreaRegistry.get('india')
+    expect(india.id).toBe('india')
+    expect(india.bounds).toBeDefined()
+  })
 })

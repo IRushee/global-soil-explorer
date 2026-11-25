@@ -88,6 +88,17 @@ def _discover_files_in_directory(dir_path: Path, errors: list[str]) -> dict[str,
                 else:
                     discovered[ext] = str(path.resolve())
 
+        if "bil" not in discovered:
+            for candidate in sorted(dir_path.rglob("*")):
+                if not candidate.is_file():
+                    continue
+                name_lower = candidate.name.lower()
+                if name_lower.endswith((".bilz", ".bil.gz")) or (
+                    name_lower.endswith(".zip") and zipfile.is_zipfile(candidate)
+                ):
+                    discovered["bil"] = str(candidate.resolve())
+                    break
+
         for ext in ("bil", "hdr", "prj", "mdb"):
             if ext not in discovered:
                 errors.append(
@@ -228,12 +239,31 @@ def _validate_directory(dir_path: Path) -> ValidationResult:
 
         expected_size = nrows * ncols * (nbits // 8) * nbands
         bil_path = Path(discovered["bil"])
-        actual_size = bil_path.stat().st_size
-        if actual_size != expected_size:
-            errors.append(
-                f"BIL file size ({actual_size} bytes) does not match "
-                f"header dimensions ({expected_size} bytes)."
-            )
+        bil_suffix = bil_path.suffix.lower()
+        if bil_suffix == ".zip" and zipfile.is_zipfile(bil_path):
+            with zipfile.ZipFile(bil_path, "r") as zf:
+                bil_members = [
+                    m for m in zf.infolist()
+                    if not m.is_dir() and Path(m.filename).suffix.lower() == ".bil"
+                ]
+                if not bil_members:
+                    errors.append(f"No .bil file found inside ZIP '{bil_path}'.")
+                elif bil_members[0].file_size != expected_size:
+                    errors.append(
+                        f"BIL file size ({bil_members[0].file_size} bytes) does not "
+                        f"match header dimensions ({expected_size} bytes)."
+                    )
+        elif bil_suffix in (".bilz", ".gz"):
+            # Compressed raster size is smaller than raw dimensions by design
+            if bil_path.stat().st_size == 0:
+                errors.append(f"Compressed raster file '{bil_path}' is empty.")
+        else:
+            actual_size = bil_path.stat().st_size
+            if actual_size != expected_size:
+                errors.append(
+                    f"BIL file size ({actual_size} bytes) does not match "
+                    f"header dimensions ({expected_size} bytes)."
+                )
 
     is_valid = len(errors) == 0
     return ValidationResult(

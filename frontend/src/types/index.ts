@@ -263,7 +263,7 @@ export interface MapRenderer {
   updateLayer(layerId: string, updates: Partial<OverlayLayer>): void
   removeLayer(layerId: string): void
   setLayerOrder(layersOrder: string[]): void
-  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void
+  on(event: 'click' | 'zoom' | 'move' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void
   destroy(): void
   resize(): void
   queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[]

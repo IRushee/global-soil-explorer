@@ -85,7 +85,7 @@ export class ScientificRenderingEngine {
     }
   }
 
-  on(event: 'click' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
+  on(event: 'click' | 'zoom' | 'move' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
     mapRenderer.on(event, handler)
   }
 

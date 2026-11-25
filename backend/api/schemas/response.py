@@ -124,7 +124,9 @@ class SoilClassificationSchema(BaseModel):
     national_classification: str | None = Field(
         None, description="National soil classification system descriptor."
     )
-    codes: SoilClassificationCodes = Field(..., description="Grouped raw taxonomic codes.")
+    codes: SoilClassificationCodes = Field(
+        ..., description="Grouped raw taxonomic codes."
+    )
 
 
 class HydrologicContextCodes(BaseModel):
@@ -161,9 +163,13 @@ class HydrologicContextSchema(BaseModel):
     )
     impermeable_layer_description: str | None = Field(
         None,
-        description="Resolved scientific description of impermeable layer depth constraint.",
+        description=(
+            "Resolved scientific description of impermeable layer depth constraint."
+        ),
     )
-    codes: HydrologicContextCodes = Field(..., description="Grouped raw hydrologic codes.")
+    codes: HydrologicContextCodes = Field(
+        ..., description="Grouped raw hydrologic codes."
+    )
 
 
 class LandLimitationsCodes(BaseModel):
@@ -197,7 +203,7 @@ class LandLimitationsCodes(BaseModel):
 
 
 class LandLimitationsSchema(BaseModel):
-    """Agronomic and physical growth limitations representing scientific descriptions."""
+    """Agronomic and physical growth limitations with scientific descriptions."""
 
     root_depth_description: str | None = Field(
         None, description="Scientific description of root depth accessibility."
@@ -214,7 +220,9 @@ class LandLimitationsSchema(BaseModel):
     additional_property_description: str | None = Field(
         None, description="Scientific description of additional property modifier."
     )
-    codes: LandLimitationsCodes = Field(..., description="Grouped raw limitation codes.")
+    codes: LandLimitationsCodes = Field(
+        ..., description="Grouped raw limitation codes."
+    )
 
 
 class SoilTextureCodes(BaseModel):
@@ -414,7 +422,10 @@ class SoilLayerSchema(BaseModel):
     properties: list[SoilPropertySchema] = Field(
         ...,
         description="Chemical and physical property values list (backward compatible).",
-        deprecated="Deprecated: Use 'measurements' instead. Planned for removal in API version 2.",
+        deprecated=(
+            "Deprecated: Use 'measurements' instead. "
+            "Planned for removal in API version 2."
+        ),
     )
     texture: SoilTextureSchema | None = Field(
         None, description="Texture codes for this layer depth."

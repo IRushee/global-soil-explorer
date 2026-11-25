@@ -1,5 +1,7 @@
 """API exception handlers to convert service and validation errors to HTTP responses."""
 
+import logging
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -52,7 +54,6 @@ async def global_exception_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
     """Catch-all handler for unhandled exceptions to prevent internal leaks."""
-    import logging
     logging.getLogger("uvicorn.error").error(
         f"Unhandled server error on {request.url}: {exc}", exc_info=True
     )

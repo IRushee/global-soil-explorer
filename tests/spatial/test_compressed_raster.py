@@ -1,0 +1,131 @@
+"""Unit tests for compressed .bilz raster streaming, lookup parity, and tiles."""
+
+import gzip
+import sqlite3
+import struct
+import zipfile
+from pathlib import Path
+
+from backend.domain import Coordinate
+from backend.processing.extract import extract_archive
+from backend.processing.shared.config import PreprocessingConfig
+from backend.processing.tile_generator import TileGenerator
+from backend.processing.validate import validate_hwsd_dataset
+from backend.spatial.compressed_raster import build_bilz_from_raster
+from backend.spatial.raster_lookup import BILRasterSpatialLookupService
+
+
+def _write_sample_hdr(path: Path) -> None:
+    path.write_text(
+        "ncols 4\nnrows 4\nnbits 16\nnodata 65535\n"
+        "ulxmap -135.0\nulymap 67.5\nxdim 90.0\nydim 45.0\n"
+    )
+
+
+def test_bilz_zip_streaming_and_lookup_parity(tmp_path: Path) -> None:
+    """Stream .zip -> .bilz without inflating .bil and verify pixel parity."""
+    hdr_path = tmp_path / "HWSD2.hdr"
+    _write_sample_hdr(hdr_path)
+
+    # Row 0: all nodata (stored as 0 bytes); Row 1: SMU 101 at col 1; Row 2/3: mixed
+    pixels = [
+        65535, 65535, 65535, 65535,
+        65535, 101, 65535, 0,
+        202, 202, 65535, 65535,
+        0, 0, 0, 0,
+    ]
+    raw_bytes = struct.pack("<16H", *pixels)
+    raw_bil = tmp_path / "HWSD2.bil"
+    raw_bil.write_bytes(raw_bytes)
+
+    zip_path = tmp_path / "HWSD2.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("HWSD2.bil", raw_bytes)
+
+    bilz_path = build_bilz_from_raster(zip_path, hdr_path, tmp_path / "HWSD2.bilz")
+    assert bilz_path.exists()
+
+    raw_svc = BILRasterSpatialLookupService(raw_bil, hdr_path)
+    bilz_svc = BILRasterSpatialLookupService(bilz_path, hdr_path)
+    zip_svc = BILRasterSpatialLookupService(
+        zip_path, hdr_path, cache_dir=tmp_path / "cache"
+    )
+    try:
+        test_coords = [
+            Coordinate(67.5, -135.0),
+            Coordinate(22.5, -45.0),
+            Coordinate(-22.5, -135.0),
+            Coordinate(-67.5, 135.0),
+        ]
+        for c in test_coords:
+            expected = raw_svc.resolve(c)
+            assert bilz_svc.resolve(c) == expected
+            assert zip_svc.resolve(c) == expected
+    finally:
+        raw_svc.close()
+        bilz_svc.close()
+        zip_svc.close()
+
+
+def test_bilz_gz_streaming_and_extract_stage(tmp_path: Path) -> None:
+    """Verify .bil.gz streaming and extract_archive do not inflate raw .bil."""
+    raw_dir = tmp_path / "raw"
+    out_dir = tmp_path / "out"
+    raw_dir.mkdir()
+    _write_sample_hdr(raw_dir / "hwsd.hdr")
+    (raw_dir / "hwsd.prj").write_text("WGS84")
+    (raw_dir / "hwsd.mdb").write_text("mdb")
+
+    pixels = [65535] * 16
+    pixels[5] = 303
+    raw_bytes = struct.pack("<16H", *pixels)
+    gz_path = raw_dir / "hwsd.bil.gz"
+    with gzip.open(gz_path, "wb") as gf:
+        gf.write(raw_bytes)
+
+    extract_archive(PreprocessingConfig(raw_data_dir=raw_dir, output_dir=out_dir))
+
+    # No uncompressed .bil was written to raw_dir or out_dir
+    assert list(raw_dir.rglob("*.bil")) == []
+    assert list(out_dir.rglob("*.bil")) == []
+    bilz_file = out_dir / "hwsd.bilz"
+    assert bilz_file.exists()
+
+    val_res = validate_hwsd_dataset(raw_dir)
+    assert val_res.is_valid
+
+    svc = BILRasterSpatialLookupService(bilz_file, raw_dir / "hwsd.hdr")
+    try:
+        assert svc.resolve(Coordinate(22.5, -45.0)) == 303
+        assert svc.resolve(Coordinate(67.5, -135.0)) is None
+    finally:
+        svc.close()
+
+
+def test_tile_generator_from_bilz(tmp_path: Path) -> None:
+    """Verify TileGenerator renders valid MVT bytes directly from .bilz."""
+    hdr_path = tmp_path / "HWSD2.hdr"
+    _write_sample_hdr(hdr_path)
+    raw_bil = tmp_path / "HWSD2.bil"
+    raw_bil.write_bytes(struct.pack("<16H", *([100] * 16)))
+    bilz_path = build_bilz_from_raster(raw_bil, hdr_path, tmp_path / "HWSD2.bilz")
+
+    db_path = tmp_path / "hwsd.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        'CREATE TABLE "HWSD2_LAYERS" ("ID" TEXT PRIMARY KEY, "HWSD2_SMU_ID" INTEGER, '
+        '"SEQUENCE" INTEGER, "LAYER" TEXT, "PH_WATER" REAL)'
+    )
+    conn.execute('INSERT INTO "HWSD2_LAYERS" VALUES ("100_1_D1", 100, 1, "D1", 6.2)')
+    conn.commit()
+    conn.close()
+
+    gen = TileGenerator(bilz_path, db_path)
+    try:
+        cache = gen.load_layer_cache("hwsd_ph", "D1")
+        assert cache == {100: 6.2}
+        mvt = gen.generate_tile(0, 0, 0, {"hwsd_ph": cache})
+        assert isinstance(mvt, bytes)
+        assert len(mvt) > 0
+    finally:
+        gen.close()

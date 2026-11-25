@@ -190,13 +190,13 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
         {onMenuClick ? (
           <button
             onClick={onMenuClick}
-            className="p-2 ml-1 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/50 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+            className="p-2 ml-1 rounded-lg text-stone-900 hover:text-stone-950 hover:bg-stone-200/60 transition-colors cursor-pointer flex items-center justify-center shrink-0"
             title="App Menu"
           >
-            <Menu className="w-4 h-4 text-teal-650 dark:text-teal-400" />
+            <Menu className="w-4.5 h-4.5 text-stone-900 dark:text-teal-300 stroke-[2] dark:stroke-[1.75]" />
           </button>
         ) : (
-          <Search className="w-4 h-4 ml-3 text-theme-text-muted pointer-events-none shrink-0" />
+          <Search className="w-4.5 h-4.5 ml-3 text-stone-900 dark:text-slate-400 stroke-[2] dark:stroke-[1.75] pointer-events-none shrink-0" />
         )}
         <input
           ref={inputRef}
@@ -210,7 +210,7 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full bg-transparent border-none outline-none px-3 py-2.5 text-[13px] text-theme-text placeholder-theme-text-muted"
+          className="w-full bg-transparent border-none outline-none px-3 py-2.5 text-[13px] text-theme-text placeholder-theme-text-muted font-sans font-medium"
         />
         {query && (
           <button
@@ -218,9 +218,9 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
               setQuery('')
               setSuggestions([])
             }}
-            className="p-1 mr-2 text-theme-text-muted hover:text-theme-text cursor-pointer"
+            className="p-1 mr-2 text-stone-900 hover:text-stone-950 cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4 stroke-[2]" />
           </button>
         )}
       </div>
@@ -238,13 +238,13 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
                     onClick={() => handleSelect(item)}
                     onMouseEnter={() => setActiveIndex(idx)}
                     className={`flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] transition-colors cursor-pointer border-b border-theme-border-sec last:border-none ${
-                      isActive ? 'bg-teal-500/10 text-teal-650 dark:text-teal-400 font-semibold border-l-2 border-teal-500' : 'text-theme-text-sec hover:bg-theme-btn-bg/50 hover:text-theme-text'
+                      isActive ? 'bg-stone-900 text-white font-bold border-l-4 border-stone-700 dark:bg-teal-500/25 dark:text-teal-200' : 'text-theme-text-sec hover:bg-theme-btn-bg/50 hover:text-theme-text'
                     }`}
                   >
-                    {item.category === 'coordinate' && <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
-                    {item.category === 'bookmark' && <BookmarkIcon className="w-3.5 h-3.5 text-teal-500 shrink-0" />}
-                    {item.category === 'history' && <History className="w-3.5 h-3.5 text-theme-text-muted shrink-0" />}
-                    {item.category === 'location' && <MapPin className="w-3.5 h-3.5 text-sky-500 shrink-0" />}
+                    {item.category === 'coordinate' && <MapPin className="w-4 h-4 text-amber-700 dark:text-amber-400 stroke-[2] dark:stroke-[1.75] shrink-0" />}
+                    {item.category === 'bookmark' && <BookmarkIcon className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75] shrink-0" />}
+                    {item.category === 'history' && <History className="w-4 h-4 text-stone-700 dark:text-slate-300 stroke-[2] dark:stroke-[1.75] shrink-0" />}
+                    {item.category === 'location' && <MapPin className="w-4 h-4 text-stone-900 dark:text-sky-400 stroke-[2] dark:stroke-[1.75] shrink-0" />}
                     <span className="truncate">{item.label}</span>
                   </li>
                 )

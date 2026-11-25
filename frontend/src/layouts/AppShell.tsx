@@ -539,7 +539,19 @@ export const AppShell: React.FC = () => {
           }
         })
 
+        scientificRenderingEngine.on('move', () => {
+          if (moveEndHandlerRef.current) {
+            moveEndHandlerRef.current()
+          }
+        })
+
         scientificRenderingEngine.on('moveend', () => {
+          if (moveEndHandlerRef.current) {
+            moveEndHandlerRef.current()
+          }
+        })
+
+        scientificRenderingEngine.on('zoom', () => {
           if (moveEndHandlerRef.current) {
             moveEndHandlerRef.current()
           }
@@ -782,7 +794,7 @@ export const AppShell: React.FC = () => {
             <span className="text-[12px] font-bold text-theme-text-muted uppercase tracking-wider">How to get started:</span>
             
             <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-555/15 text-teal-655 dark:text-teal-400 border border-teal-500/30 font-bold font-mono text-[12px] shrink-0 mt-0.5">
+              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-600/30 dark:border-teal-500/30 font-bold font-mono text-[12px] shrink-0 mt-0.5">
                 1
               </div>
               <div className="flex flex-col gap-0.5">
@@ -830,11 +842,15 @@ export const AppShell: React.FC = () => {
     }
 
     if (error && !activeObservation) {
+      const displayMsg = error.includes('Network Error') || error.includes('Failed to fetch') || error.includes('ERR_CONNECTION_REFUSED') || error.includes('AxiosError')
+        ? 'Unable to connect to the soil dataset service. Please check your network connection or ensure the server is running.'
+        : error
+
       return (
         <div className="flex-1 p-6 text-theme-text-sec text-[15px] flex flex-col gap-4 overflow-y-auto font-sans">
           <div className="bg-red-950/20 border border-red-900/50 p-4 rounded-xl text-[13px] text-red-650 dark:text-red-400">
-            <span className="font-semibold block mb-1">Query Failed:</span>
-            {error}
+            <span className="font-semibold block mb-1 font-sans">Data Query Status:</span>
+            <p className="leading-relaxed">{displayMsg}</p>
           </div>
         </div>
       )
@@ -856,15 +872,14 @@ export const AppShell: React.FC = () => {
 
     return (
       <div className="flex-1 p-5 text-theme-text-sec text-[15px] flex flex-col gap-5 overflow-y-auto select-none relative">
-        {loading && (
-          <div className="absolute top-0 left-0 right-0 h-1 bg-theme-btn-bg overflow-hidden z-20">
-            <div className="h-full bg-teal-500 animate-pulse w-full duration-1000" style={{ animationDuration: '1.5s' }} />
-          </div>
-        )}
-
         {error && activeObservation && (
           <div className="bg-red-950/20 border border-red-900/50 p-3 rounded-xl text-[13px] text-red-650 dark:text-red-400">
-            <span className="font-semibold block">Reload Failed:</span> {error}
+            <span className="font-semibold block font-sans">Data Refresh Alert:</span>
+            <p className="leading-relaxed mt-0.5">
+              {error.includes('Network Error') || error.includes('Failed to fetch') || error.includes('ERR_CONNECTION_REFUSED') || error.includes('AxiosError')
+                ? 'Unable to refresh soil observation due to a network connectivity issue.'
+                : error}
+            </p>
           </div>
         )}
 
@@ -972,7 +987,6 @@ export const AppShell: React.FC = () => {
           </div>
         )
       }
-
       case 'workspace':
         return (
           <div className="flex flex-col gap-4.5 font-sans">
@@ -985,7 +999,7 @@ export const AppShell: React.FC = () => {
                 <span className="font-semibold text-theme-text uppercase tracking-wider text-[13px]">Saved Views</span>
                 <button
                   onClick={handleSaveView}
-                  className="text-[13px] px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
+                  className="text-[13px] px-2 py-1 rounded bg-stone-900 text-white font-bold dark:bg-teal-500/20 dark:text-teal-300 transition-colors cursor-pointer"
                 >
                   Capture View
                 </button>
@@ -1004,10 +1018,10 @@ export const AppShell: React.FC = () => {
                       </span>
                       <button
                         onClick={(e) => handleDeleteView(v.id, e)}
-                        className="p-0.5 text-theme-text-muted hover:text-red-500 shrink-0"
+                        className="p-0.5 text-stone-700 hover:text-red-600 dark:text-slate-300 shrink-0 cursor-pointer"
                         title="Delete View"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5 stroke-[2]" />
                       </button>
                     </li>
                   ))}
@@ -1041,7 +1055,7 @@ export const AppShell: React.FC = () => {
                   <button
                     onClick={() => setDepthUnits('metric')}
                     className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
-                      depthUnits === 'metric' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                      depthUnits === 'metric' ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
                     Metric (cm)
@@ -1049,7 +1063,7 @@ export const AppShell: React.FC = () => {
                   <button
                     onClick={() => setDepthUnits('imperial')}
                     className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
-                      depthUnits === 'imperial' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                      depthUnits === 'imperial' ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
                     Imperial (in)
@@ -1069,7 +1083,7 @@ export const AppShell: React.FC = () => {
                   <button
                     onClick={() => setCoordFormat('decimal')}
                     className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
-                      coordFormat === 'decimal' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                      coordFormat === 'decimal' ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
                     Dec Degrees
@@ -1077,7 +1091,7 @@ export const AppShell: React.FC = () => {
                   <button
                     onClick={() => setCoordFormat('dms')}
                     className={`px-2 py-0.5 rounded-md text-[13px] font-semibold transition-all cursor-pointer ${
-                      coordFormat === 'dms' ? 'bg-teal-500 text-white shadow-sm' : 'text-theme-text-muted hover:text-theme-text'
+                      coordFormat === 'dms' ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500' : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
                     DMS Format
@@ -1089,15 +1103,21 @@ export const AppShell: React.FC = () => {
             {/* Keyboard Shortcuts Documentation */}
             <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
               <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1 flex items-center gap-1">
-                <HelpCircle className="w-3 h-3 text-teal-500" />
+                <HelpCircle className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" />
                 <span>Quick Hotkeys</span>
               </span>
-              <div className="flex flex-col gap-1 mt-0.5 font-mono text-[13px]">
-                <div className="flex justify-between border-b border-theme-border-sec pb-1">
-                  <span>Ctrl + B</span> <span className="bg-theme-btn-bg px-1 rounded text-theme-text scale-90">Toggle Sidebar</span>
+              <div className="flex flex-col gap-1.5 mt-1 text-[12px]">
+                <div className="flex justify-between items-center">
+                  <span className="text-theme-text-muted">Toggle Sidebar Panels:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">Esc</kbd>
                 </div>
-                <div className="flex justify-between">
-                  <span>Esc</span> <span className="bg-theme-btn-bg px-1 rounded text-theme-text scale-90">Clear focus</span>
+                <div className="flex justify-between items-center">
+                  <span className="text-theme-text-muted">Zoom Control:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">+ / -</kbd>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-theme-text-muted">Pan Map View:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">Arrow Keys</kbd>
                 </div>
               </div>
             </div>
@@ -1108,42 +1128,27 @@ export const AppShell: React.FC = () => {
     }
   }
 
-  // Coordinate readout helper based on Settings Tab preference
-  const formatCoordinatesReadout = (coord: Coordinate) => {
-    if (coordFormat === 'decimal') {
-      return `${coord.longitude.toFixed(6)}°E, ${coord.latitude.toFixed(6)}°N`
-    }
-    
-    // DMS calculations
-    const getDMS = (val: number, isLat: boolean) => {
-      const absVal = Math.abs(val)
-      const d = Math.floor(absVal)
-      const m = Math.floor((absVal - d) * 60)
-      const s = ((absVal - d) * 60 - m) * 60
-      const dir = isLat
-        ? (val >= 0 ? 'N' : 'S')
-        : (val >= 0 ? 'E' : 'W')
-      return `${d}°${m}'${s.toFixed(2)}"${dir}`
-    }
-    
-    return `${getDMS(coord.longitude, false)}, ${getDMS(coord.latitude, true)}`
-  }
-
   return (
-    <div className="relative h-screen w-screen overflow-hidden font-sans bg-theme-bg text-[15px]">
-      {/* Map canvas fills the entire screen underneath all floating elements */}
-      <div
-        id="map-canvas-container"
+    <div className="relative w-screen h-screen overflow-hidden bg-theme-bg select-none font-sans text-theme-text">
+      {/* 1. Scientific Rendering Engine Map Layer Container */}
+      <div 
+        id="map-canvas-container" 
         ref={mapContainerRef}
-        className="absolute inset-0 z-0 w-full h-full"
+        className="absolute inset-0 w-full h-full z-0 bg-theme-bg"
       />
 
-      {/* Floating Layout Layer */}
-      <div className="absolute inset-0 z-10 pointer-events-none flex justify-between p-4">
-        {/* Left Side: Workspace Drawer opens adjacent to the Activity Bar at left-16 */}
+      {/* 2. Floating App Header (Minimal overlay for title and primary status chips) */}
+      <header className="absolute top-4 left-4 right-4 z-10 flex items-center justify-between pointer-events-none">
+        {/* Empty placeholder to keep center/right alignments intact */}
+        <div className="w-1" />
+      </header>
+
+      {/* Left Side Group (Sidebar Drawer + Permanent Vertical Activity Bar) */}
+      <div className="absolute inset-0 pointer-events-none z-15">
+        {/* Left Side Panel Drawer */}
         <aside
-          style={{ width: sidebarOpen ? leftPanelWidth : 0 }}
-          className={`absolute top-16 border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100vh-11rem)] pointer-events-auto z-15 left-16 flex flex-col ${
+          style={{ width: sidebarOpen ? `min(${leftPanelWidth}px, calc(100vw - 5rem))` : 0 }}
+          className={`absolute top-16 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100vh-11rem)] pointer-events-auto z-15 left-16 flex flex-col ${
             sidebarOpen ? 'p-3.5 gap-3' : 'overflow-hidden border-none pointer-events-none'
           } ${isResizingLeft ? '' : 'transition-all duration-300'}`}
         >
@@ -1152,7 +1157,7 @@ export const AppShell: React.FC = () => {
               {/* Dynamic Drag Handle on the right edge */}
               <div
                 onMouseDown={handleLeftPanelMouseDown}
-                className="w-1.5 h-full cursor-col-resize hover:bg-teal-500/50 active:bg-teal-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
+                className="w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
               />
               <div className="flex flex-col h-full w-full select-none justify-between gap-3 min-h-0">
                 <div className="flex flex-col gap-2.5 flex-1 min-h-0">
@@ -1165,10 +1170,10 @@ export const AppShell: React.FC = () => {
                     </span>
                     <button
                       onClick={() => setSidebarOpen(false)}
-                      className="p-1 rounded-md hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer transition-colors"
+                      className="p-1 rounded-md hover:bg-theme-btn-bg text-stone-900 dark:text-slate-200 cursor-pointer transition-colors"
                       title="Close Drawer"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-4 h-4 stroke-[2]" />
                     </button>
                   </div>
                   
@@ -1190,8 +1195,8 @@ export const AppShell: React.FC = () => {
 
         {/* Right Side Group (Scientific Info Panel - Frozen layout, floating glassmorphic wrapper) */}
         <aside
-          style={{ width: infoPanelOpen ? rightPanelWidth : 0 }}
-          className={`absolute top-4 right-4 flex flex-col border border-theme-border/50 bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 h-[calc(100vh-2rem)] pointer-events-auto z-15 ${
+          style={{ width: infoPanelOpen ? `min(${rightPanelWidth}px, calc(100vw - 5rem))` : 0 }}
+          className={`absolute top-4 right-4 flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 h-[calc(100vh-2rem)] pointer-events-auto z-15 ${
             infoPanelOpen ? '' : 'overflow-hidden border-none pointer-events-none'
           } ${isResizingRight ? '' : 'transition-all duration-300'}`}
         >
@@ -1200,7 +1205,7 @@ export const AppShell: React.FC = () => {
               {/* Dynamic Drag Handle */}
               <div
                 onMouseDown={handleRightPanelMouseDown}
-                className="w-1.5 h-full cursor-col-resize hover:bg-teal-500/50 active:bg-teal-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
+                className="w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
               />
 
               {/* Panel Header */}
@@ -1217,12 +1222,12 @@ export const AppShell: React.FC = () => {
                     disabled={!activeObservation}
                     className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       activeObservation
-                        ? 'text-teal-655 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
+                        ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed pointer-events-none'
                     }`}
                     title="Copy Observation"
                   >
-                    <Copy className="w-4 h-4" />
+                    <Copy className="w-4 h-4 stroke-[2]" />
                   </button>
 
                   {/* Share Observation */}
@@ -1231,12 +1236,12 @@ export const AppShell: React.FC = () => {
                     disabled={!activeObservation}
                     className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       activeObservation
-                        ? 'text-teal-655 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
+                        ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed pointer-events-none'
                     }`}
                     title="Share Observation"
                   >
-                    <Share2 className="w-4 h-4" />
+                    <Share2 className="w-4 h-4 stroke-[2]" />
                   </button>
 
                   {/* Download Observation */}
@@ -1245,12 +1250,12 @@ export const AppShell: React.FC = () => {
                     disabled={!activeObservation}
                     className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       activeObservation
-                        ? 'text-teal-655 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
+                        ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer hover:scale-105 active:scale-95'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed pointer-events-none'
                     }`}
                     title="Download Observation"
                   >
-                    <Download className="w-4 h-4" />
+                    <Download className="w-4 h-4 stroke-[2]" />
                   </button>
 
                   {/* Vertical separator */}
@@ -1259,10 +1264,10 @@ export const AppShell: React.FC = () => {
                   {/* Panel Collapse button */}
                   <button
                     onClick={() => setInfoPanelOpen(false)}
-                    className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center hover:scale-105 active:scale-95"
+                    className="p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center hover:scale-105 active:scale-95"
                     title="Collapse Scientific Panel"
                   >
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4 stroke-[2]" />
                   </button>
                 </div>
               </div>
@@ -1290,19 +1295,19 @@ export const AppShell: React.FC = () => {
           </div>
         </div>
 
-        {/* Compact Floating Activity Bar (primary vertical navigation stack at top-left) */}
+        {/* Floating Activity Bar - Top Left */}
         <div className="absolute top-16 left-4 z-20 flex flex-col gap-2 font-sans items-center p-1 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium pointer-events-auto select-none w-10">
           {/* Explorer Tab button - Height and width standardized to h-10 w-10 */}
           <button
             onClick={() => handleTabClick('data')}
             className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center h-10 w-10 ${
               sidebarOpen && activeTab === 'data'
-                ? 'bg-teal-500/15 text-teal-655 dark:text-teal-400 border border-teal-500/35 shadow-sm'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent hover:scale-105 active:scale-95'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20 border border-blue-600 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent hover:scale-105 active:scale-95'
             }`}
             title="Explorer"
           >
-            <Database className="w-5 h-5" />
+            <Database className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           {/* Workspace Tab button */}
@@ -1310,12 +1315,12 @@ export const AppShell: React.FC = () => {
             onClick={() => handleTabClick('workspace')}
             className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center h-10 w-10 ${
               sidebarOpen && activeTab === 'workspace'
-                ? 'bg-teal-500/15 text-teal-655 dark:text-teal-400 border border-teal-500/35 shadow-sm'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent hover:scale-105 active:scale-95'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20 border border-blue-600 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent hover:scale-105 active:scale-95'
             }`}
             title="Workspace"
           >
-            <BookmarkIcon className="w-5 h-5" />
+            <BookmarkIcon className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           {/* Settings Tab button */}
@@ -1323,24 +1328,24 @@ export const AppShell: React.FC = () => {
             onClick={() => handleTabClick('settings')}
             className={`p-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center h-10 w-10 ${
               sidebarOpen && activeTab === 'settings'
-                ? 'bg-teal-500/15 text-teal-655 dark:text-teal-400 border border-teal-500/35 shadow-sm'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent hover:scale-105 active:scale-95'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20 border border-blue-600 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent hover:scale-105 active:scale-95'
             }`}
             title="Settings"
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           {/* Space separator */}
-          <div className="h-px bg-theme-border/30 w-7 my-1.5" />
+          <div className="h-px bg-theme-border/50 w-7 my-1.5" />
 
           {/* Theme Toggle Button integrated at the bottom of the Activity Bar */}
           <button
             onClick={() => setTheme(prev => prev === 'light' ? 'dark' : prev === 'dark' ? 'high-contrast' : 'light')}
-            className="p-2.5 rounded-xl text-theme-text-sec hover:text-theme-text hover:bg-theme-btn-bg/40 border border-transparent transition-all cursor-pointer h-10 w-10 flex items-center justify-center hover:scale-105 active:scale-95"
+            className="p-2.5 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent transition-all cursor-pointer h-10 w-10 flex items-center justify-center hover:scale-105 active:scale-95"
             title="Switch Theme"
           >
-            {theme === 'light' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            {theme === 'light' ? <Sun className="w-5 h-5 stroke-[2]" /> : <Moon className="w-5 h-5 stroke-[2]" />}
           </button>
         </div>
 
@@ -1353,39 +1358,36 @@ export const AppShell: React.FC = () => {
           {/* User Profile button grouped with map controls for optimal visibility and grid alignment */}
           <button
             onClick={() => showToast('Sign in feature is coming soon.', 'info')}
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border/50 hover:border-teal-500/50 text-teal-655 dark:text-teal-400 shadow-premium transition-all cursor-pointer h-10 w-10 flex items-center justify-center hover:scale-105 active:scale-95 shrink-0"
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-950 dark:text-teal-300 shadow-premium transition-all cursor-pointer h-10 w-10 flex items-center justify-center hover:scale-105 active:scale-95 shrink-0"
             title="Guest Profile"
           >
-            <User className="w-5 h-5 text-teal-500" />
+            <User className="w-5 h-5 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           {/* Home / Reset View */}
           <button
             onClick={() => {
-              // Calculate dynamic padding based on current layout to avoid placing study area under panels
-              const leftPadding = sidebarOpen ? 64 + leftPanelWidth + 20 : 50
-              const rightPadding = infoPanelOpen ? 16 + rightPanelWidth + 20 : 50
-
-              scientificRenderingEngine.fitBounds(activeStudyArea.bounds, {
-                padding: {
-                  top: 80,
-                  bottom: 80,
-                  left: leftPadding,
-                  right: rightPadding
-                },
-                duration: 1500
-              })
+              if (activeStudyArea.id === 'world') {
+                scientificRenderingEngine.flyTo(20, 0, 2.2)
+              } else {
+                const leftPadding = sidebarOpen ? 64 + leftPanelWidth + 20 : 50
+                const rightPadding = infoPanelOpen ? 16 + rightPanelWidth + 20 : 50
+                scientificRenderingEngine.fitBounds(activeStudyArea.bounds, {
+                  padding: { top: 80, bottom: 80, left: leftPadding, right: rightPadding },
+                  duration: 1200
+                })
+              }
 
               scientificRenderingEngine.setSelectionMarker(null, null)
               setSelectedCoordinate(null)
               setActiveObservation(null)
               setSidebarOpen(false)
-              setInfoPanelOpen(true) // Restore default open state of the scientific panel (welcome screen)
+              setInfoPanelOpen(true)
             }}
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-400 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
             title="Home Reset"
           >
-            <Home className="w-5 h-5" />
+            <Home className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           {/* Zoom In */}
@@ -1394,10 +1396,10 @@ export const AppShell: React.FC = () => {
               const z = scientificRenderingEngine.getZoom()
               if (z !== null) scientificRenderingEngine.setZoom(Math.min(z + 1, 18))
             }}
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-400 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
             title="Zoom In"
           >
-            <Plus className="w-5 h-5" />
+            <Plus className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
           
           {/* Zoom Out */}
@@ -1406,22 +1408,22 @@ export const AppShell: React.FC = () => {
               const z = scientificRenderingEngine.getZoom()
               if (z !== null) scientificRenderingEngine.setZoom(Math.max(z - 1, 1))
             }}
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-400 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95"
             title="Zoom Out"
           >
-            <Minus className="w-5 h-5" />
+            <Minus className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           {/* Basemap Gallery button */}
           <div ref={basemapContainerRef} className="relative font-sans shrink-0">
             <button
               onClick={() => setIsBasemapGalleryOpen(prev => !prev)}
-              className={`p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border hover:border-teal-500/50 text-theme-text hover:text-teal-655 dark:hover:text-teal-455 transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95 shadow-premium ${
-                isBasemapGalleryOpen ? 'border-teal-500 text-teal-600 dark:text-teal-455' : 'border-theme-border'
+              className={`p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:hover:text-teal-300 transition-all cursor-pointer flex items-center justify-center h-10 w-10 hover:scale-105 active:scale-95 shadow-premium ${
+                isBasemapGalleryOpen ? 'border-stone-900 bg-stone-200 text-stone-950 dark:border-teal-500 dark:bg-transparent dark:text-teal-300' : 'border-theme-border'
               }`}
               title="Basemap Gallery"
             >
-              <MapIcon className="w-5 h-5 text-teal-500" />
+              <MapIcon className="w-5 h-5 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75]" />
             </button>
 
             {/* Basemap visual preview thumbnail gallery popover (No text labels, horizontal row of 3 buttons matching design rules) */}
@@ -1441,7 +1443,7 @@ export const AppShell: React.FC = () => {
                       title={bm.name}
                       className={`flex items-center justify-center h-10 w-10 rounded-xl border cursor-pointer transition-all hover:scale-105 active:scale-95 ${
                         isSelected
-                          ? 'bg-teal-500/10 border-teal-500/40 text-teal-655 dark:text-teal-455 font-semibold shadow-sm'
+                          ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
                           : 'border-theme-border hover:bg-theme-btn-bg/60 text-theme-text-sec'
                       }`}
                     >
@@ -1458,10 +1460,10 @@ export const AppShell: React.FC = () => {
         {!infoPanelOpen && (
           <button
             onClick={() => setInfoPanelOpen(true)}
-            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-xl border border-r-0 border-theme-border/50 hover:border-teal-500/50 text-teal-655 dark:text-teal-400 shadow-md transition-all cursor-pointer flex items-center justify-center h-12 w-9 hover:scale-105 active:scale-95 pointer-events-auto select-none"
+            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-xl border border-r-0 border-theme-border/50 hover:border-stone-800 text-stone-950 dark:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-12 w-9 hover:scale-105 active:scale-95 pointer-events-auto select-none"
             title="Open Scientific Panel"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
           </button>
         )}
 

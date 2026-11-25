@@ -84,7 +84,12 @@ class ApplicationService:
 
         # 5. Return fully constructed/reconstructed SoilObservation
         try:
-            return SoilObservation(coordinate=coordinate, profiles=obs.profiles)
+            return SoilObservation(
+                coordinate=coordinate,
+                profiles=obs.profiles,
+                environmental_context=obs.environmental_context,
+                metadata=obs.metadata,
+            )
         except Exception as e:
             logger.exception("Domain reconstruction failed.")
             raise ApplicationServiceError(

@@ -41,9 +41,9 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
         </h2>
         <span className="p-0.5 rounded text-theme-text-muted group-hover:text-theme-text transition-colors flex items-center justify-center shrink-0">
           {collapsed ? (
-            <ChevronRight className="w-3.5 h-3.5 transition-transform" />
+            <ChevronRight className="w-4 h-4 stroke-[2] text-stone-900 dark:text-slate-200 transition-transform" />
           ) : (
-            <ChevronDown className="w-3.5 h-3.5 transition-transform" />
+            <ChevronDown className="w-4 h-4 stroke-[2] text-stone-900 dark:text-slate-200 transition-transform" />
           )}
         </span>
       </div>
@@ -123,30 +123,39 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = ({
           </div>
         </div>
 
-        {/* Coverage & Spatial Identifiers Row */}
-        <div className="grid grid-cols-2 gap-4 pt-2 border-t border-theme-border">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-theme-text-muted text-[13px] uppercase font-bold tracking-wider block mb-0.5">Coverage</span>
-            <p className="text-[13px] text-theme-text-sec leading-normal font-semibold">
-              {coverage} {coverageCode ? `(Code: ${coverageCode})` : ''}
-            </p>
+        {/* Dynamic Scientific Metadata Tags */}
+        <div className="flex flex-col gap-1.5 pt-1">
+          <div className="flex items-center justify-between text-[12px]">
+            <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Coverage Region</span>
+            <span className="font-extrabold text-slate-900 dark:text-theme-text">{coverage}</span>
           </div>
+          {library && (
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Taxonomic Library</span>
+              <span className="font-extrabold text-slate-900 dark:text-theme-text">{library}</span>
+            </div>
+          )}
+          {coverageCode && (
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Spatial Coverage Code</span>
+              <span className="font-mono font-black text-slate-900 dark:text-theme-text">{coverageCode}</span>
+            </div>
+          )}
 
-          <div className="flex flex-col gap-1 border-l border-theme-border pl-4">
-            <span className="text-theme-text-muted text-[13px] font-bold tracking-wider uppercase block mb-0.5">Spatial Identifiers</span>
-            {metadata?.reference_identifiers && metadata.reference_identifiers.length > 0 ? (
+          {/* Reference Identifiers */}
+          {metadata?.reference_identifiers && metadata.reference_identifiers.length > 0 && (
+            <div className="flex flex-col gap-1 mt-1">
+              <span className="text-[12px] font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Reference Keys</span>
               <div className="flex flex-wrap gap-1">
                 {metadata.reference_identifiers.map(([key, val], idx) => (
-                  <div key={idx} className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-border rounded-lg text-[12px] font-mono flex gap-1 items-center select-all">
-                    <span className="text-theme-text-muted text-[12px] uppercase font-sans font-extrabold">{key}:</span>
-                    <span className="text-teal-655 dark:text-teal-400 font-bold">{val}</span>
+                  <div key={idx} className="px-1.5 py-0.5 bg-slate-100 dark:bg-theme-btn-bg border border-slate-200 dark:border-theme-border rounded-lg text-[12px] font-mono flex gap-1 items-center select-all">
+                    <span className="text-slate-800 dark:text-theme-text-muted text-[12px] uppercase font-sans font-extrabold">{key}:</span>
+                    <span className="text-slate-900 dark:text-teal-300 font-bold">{val}</span>
                   </div>
                 ))}
               </div>
-            ) : (
-              <span className="text-[12px] text-theme-text-muted italic font-medium">None</span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </CollapsibleSection>
@@ -169,28 +178,50 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
 
   return (
     <CollapsibleSection title="Mapping Unit Components" sessionKey="gse_collapse_muc">
-      <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-theme-btn-bg/35 border border-theme-border">
-        {profiles.map((profile, idx) => {
-          const shareVal = profile.composition_share !== null && profile.composition_share !== undefined
-            ? (profile.composition_share <= 1 ? Math.round(profile.composition_share * 100) : Math.round(profile.composition_share))
-            : null
-          const shareStr = shareVal !== null ? ` (${shareVal}%)` : ''
-          const name = profile.classification.class_name
-          const isActive = idx === activeIndex
-          return (
-            <button
-              key={idx}
-              onClick={() => onChange(idx)}
-              className={`text-[13px] px-3 py-1.5 rounded-lg transition-all duration-200 font-semibold cursor-pointer ${
-                isActive
-                  ? 'bg-teal-500/10 text-teal-655 dark:text-teal-400 font-bold border border-teal-500/35'
-                  : 'bg-theme-card border border-theme-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/60'
-              }`}
-            >
-              {name}{shareStr}
-            </button>
-          )
-        })}
+      <div className="flex flex-col gap-2 p-1.5 rounded-xl bg-theme-btn-bg/35 border border-theme-border">
+        <div className="flex flex-col gap-1.5">
+          {profiles.map((profile, idx) => {
+            const shareVal = profile.composition_share !== null && profile.composition_share !== undefined
+              ? (profile.composition_share <= 1 ? Math.round(profile.composition_share * 100) : Math.round(profile.composition_share))
+              : null
+            const shareStr = shareVal !== null ? `${shareVal}%` : ''
+            const name = profile.classification.class_name
+            const isActive = idx === activeIndex
+
+            return (
+              <button
+                key={idx}
+                onClick={() => onChange(idx)}
+                className={`relative flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-200 cursor-pointer overflow-hidden group hover:scale-[1.01] active:scale-[0.99] ${
+                  isActive
+                    ? 'bg-slate-900 text-white font-extrabold border border-slate-900 shadow-md dark:bg-teal-500/25 dark:text-teal-200 dark:border-teal-400'
+                    : 'bg-theme-card border border-theme-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/70'
+                }`}
+              >
+                {/* Background Composition Share Bar */}
+                {shareVal !== null && (
+                  <div
+                    style={{ width: `${shareVal}%` }}
+                    className={`absolute left-0 top-0 bottom-0 pointer-events-none transition-all duration-300 opacity-15 ${
+                      isActive ? 'bg-teal-400' : 'bg-slate-400'
+                    }`}
+                  />
+                )}
+                <div className="flex items-center gap-2 z-10">
+                  <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-teal-400 animate-pulse' : 'bg-slate-400/50'}`} />
+                  <span className="text-[13px] font-bold tracking-tight">{name}</span>
+                </div>
+                {shareStr && (
+                  <span className={`text-[12px] font-mono font-black z-10 px-2 py-0.5 rounded-md ${
+                    isActive ? 'bg-slate-800 text-white dark:bg-teal-400/20 dark:text-teal-200' : 'bg-theme-btn-bg text-theme-text-muted'
+                  }`}>
+                    {shareStr}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
       </div>
     </CollapsibleSection>
   )
@@ -423,17 +454,17 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
             <div
               key={row.key}
               onClick={() => setSelectedProp(isSelected ? null : row.key)}
-              className={`flex justify-between cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-0.5 rounded transition-all ${
+              className={`flex justify-between cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-all ${
                 isSelected
-                  ? 'bg-teal-500/10 text-teal-655 dark:text-teal-400 font-bold border-l-2 border-teal-500 pl-2'
+                  ? 'bg-slate-900 text-white font-extrabold border-l-4 border-teal-400 shadow-sm dark:bg-teal-500/25 dark:text-teal-200 dark:border-l-4 dark:border-teal-400'
                   : 'text-theme-text-sec'
               }`}
               title={`Click to explain ${row.label}`}
             >
-              <span className={isSelected ? 'text-teal-655 dark:text-teal-400 font-bold' : 'text-theme-text-muted font-semibold'}>
+              <span className={isSelected ? 'text-white font-extrabold dark:text-teal-200' : 'text-theme-text-muted font-semibold'}>
                 {row.label}
               </span>
-              <span className="font-mono font-bold text-theme-text">
+              <span className={`font-mono font-bold ${isSelected ? 'text-white dark:text-teal-200' : 'text-theme-text'}`}>
                 {row.formatter ? row.formatter(row.value, row.unit) : formatVal(row.value, row.unit)}
               </span>
             </div>
@@ -445,7 +476,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
       {selectedProp && PROPERTY_DEFINITIONS[selectedProp] ? (
         <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-[13px] leading-relaxed transition-all duration-200 shadow-premium">
           <div className="flex justify-between items-center mb-1 border-b border-theme-border pb-0.5">
-            <span className="font-extrabold text-teal-655 dark:text-teal-400 text-[12px] uppercase tracking-wider">
+            <span className="font-extrabold text-slate-900 dark:text-teal-300 text-[12px] uppercase tracking-wider">
               {PROPERTY_DEFINITIONS[selectedProp].label}
             </span>
             <button
@@ -459,7 +490,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
             {PROPERTY_DEFINITIONS[selectedProp].definition}
           </p>
           <div className="text-theme-text-muted text-[12px] leading-relaxed font-semibold">
-            <span className="text-teal-650 dark:text-teal-500/70 font-extrabold tracking-wider text-[13px] uppercase mr-1 inline-block">
+            <span className="text-slate-900 dark:text-teal-300 font-extrabold tracking-wider text-[13px] uppercase mr-1 inline-block">
               Significance:
             </span>
             {PROPERTY_DEFINITIONS[selectedProp].significance}
@@ -497,42 +528,47 @@ export const LayerList: React.FC<LayerListProps> = ({
   const selectedLayer = activeLayerIndex !== null ? layers[activeLayerIndex] : null
 
   return (
-    <CollapsibleSection title="Soil Profile & Layers" sessionKey="gse_collapse_layers">
-      <div className="flex flex-col gap-4 mt-2">
-        {/* Select Depth Layer header */}
+    <CollapsibleSection title="Soil Profile & Depth Horizons" sessionKey="gse_collapse_layers">
+      <div className="flex flex-col gap-3 mt-1.5">
+        {/* Depth Horizon Single-Row Selector */}
         <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] font-bold text-theme-text-muted uppercase tracking-wider block">
-            Select Horizon Depth
-          </span>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="flex justify-between items-center">
+            <span className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider block">
+              Select Horizon Depth
+            </span>
+            <span className="text-[11px] font-mono text-slate-900 dark:text-teal-300 font-extrabold uppercase tracking-wider">
+              {layers.length} Horizons
+            </span>
+          </div>
+          <div className="flex flex-wrap justify-center items-center gap-1.5 w-full">
             {layers.map((layer: SoilLayer, idx: number) => {
               const isActive = idx === activeLayerIndex
               return (
                 <button
                   key={idx}
                   onClick={() => onLayerSelect(isActive ? null : idx)}
-                  className={`py-1.5 px-1 rounded-lg text-center border text-[13px] font-semibold transition-all duration-200 cursor-pointer select-none ${
+                  className={`py-1.5 px-2.5 rounded-lg border text-center transition-all duration-200 cursor-pointer select-none font-mono text-[12px] whitespace-nowrap hover:scale-[1.02] active:scale-[0.98] ${
                     isActive
-                      ? 'bg-teal-500/10 border-teal-500 text-teal-650 dark:text-teal-400 font-bold shadow-sm'
-                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/80'
+                      ? 'bg-slate-900 text-white border-slate-900 font-extrabold shadow-md ring-1 ring-slate-900 dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200 dark:ring-teal-400/50'
+                      : 'bg-theme-btn-bg border-theme-border text-theme-text hover:text-slate-900 dark:hover:text-teal-300 hover:bg-theme-btn-bg/80 font-semibold'
                   }`}
+                  title={`Horizon ${layer.top_depth_cm} to ${layer.bottom_depth_cm} cm`}
                 >
-                  <div className="text-[13px] text-theme-text-muted font-mono font-bold leading-none mb-0.5">#{idx + 1}</div>
-                  <div className="font-bold leading-none text-[12px]">{layer.top_depth_cm}-{layer.bottom_depth_cm}</div>
+                  {layer.top_depth_cm}-{layer.bottom_depth_cm} <span className="text-[10px] font-sans font-normal opacity-85">cm</span>
                 </button>
               )
             })}
           </div>
         </div>
 
-        {/* Table display */}
+        {/* Property Table */}
         {selectedLayer ? (
           <div className="transition-all duration-200 ease-in-out">
             <ScientificPropertyTable layer={selectedLayer} />
           </div>
         ) : (
-          <div className="text-center py-6 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
-            👆 Select a depth layer button above to view scientific measurements.
+          <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
+            👆 Select a depth button above to explore scientific measurements.
           </div>
         )}
       </div>
@@ -564,7 +600,7 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = ({ profile 
             {classification.codes.class_symbol && (
               <div className="flex flex-col items-end gap-0.5">
                 <span className="text-[12px] text-theme-text-muted font-bold uppercase tracking-wider">Symbol</span>
-                <span className="px-2 py-0.5 bg-teal-500/10 text-teal-650 dark:text-teal-400 font-mono font-bold text-[12px] rounded-lg border border-teal-500/25">{classification.codes.class_symbol}</span>
+                <span className="px-2 py-0.5 bg-slate-100 dark:bg-teal-500/10 text-slate-900 dark:text-teal-300 font-mono font-bold text-[12px] rounded-lg border border-slate-300 dark:border-teal-500/25">{classification.codes.class_symbol}</span>
               </div>
             )}
           </div>

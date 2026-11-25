@@ -93,15 +93,15 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             title: 'pH Scale', 
             unit: 'pH', 
             colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#a855f7'], 
-            labels: ['4.0', '7.0', '9.0'],
-            values: [4.0, 7.0, 9.0]
+            labels: ['4.0', '5.5', '7.0', '8.0', '9.0'],
+            values: [4.0, 5.5, 7.0, 8.0, 9.0]
           },
           styleRule: {
             type: 'continuous',
             property: 'ph',
             colorRamp: {
               colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#a855f7'],
-              stops: [4.0, 7.0, 9.0]
+              stops: [4.0, 5.5, 7.0, 8.0, 9.0]
             }
           },
           scientificMetadata: {

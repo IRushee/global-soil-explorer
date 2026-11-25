@@ -1,7 +1,9 @@
 """SQLite concrete implementation of the SoilObservationRepository."""
 
+import re
 import sqlite3
-from collections import defaultdict
+import threading
+from collections import OrderedDict, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,15 @@ from backend.domain import (
     SoilTexture,
     Unit,
 )
+
+IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def _validate_sql_identifier(name: str) -> str:
+    """Ensure dynamic SQL identifier contains only alphanumeric and underscore chars."""
+    if not IDENTIFIER_PATTERN.match(name):
+        raise ValueError(f"Invalid SQL identifier name: {name}")
+    return name
 
 
 def _clean_numeric(val: Any) -> float | None:
@@ -66,33 +77,51 @@ def _clean_str(val: Any) -> str | None:
 class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
     """Retrieves fully constructed domain objects from the SQLite database."""
 
-    def __init__(self, db_path: Path | str) -> None:
+    def __init__(self, db_path: Path | str, cache_size: int = 8192) -> None:
         """Initialize the repository and pre-load lookup dictionaries.
 
         Args:
             db_path: Path to the SQLite database file.
+            cache_size: Maximum number of SMU templates cached in memory.
         """
         self._db_path = Path(db_path)
         if not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {self._db_path}")
 
-        # Pre-load classification and limitation lookups
-        self._wrb4_lookup = self._load_lookup("D_WRB4")
-        self._wrb2_lookup = self._load_lookup("D_WRB2")
-        self._fao90_lookup = self._load_lookup("D_FAO90")
-        self._koppen_lookup = self._load_lookup("D_KOPPEN")
-        self._drainage_lookup = self._load_lookup("D_DRAINAGE")
-        self._root_depth_lookup = self._load_lookup("D_ROOT_DEPTH")
-        self._roots_lookup = self._load_lookup("D_ROOTS")
-        self._phase_lookup = self._load_lookup("D_PHASE")
-        self._add_prop_lookup = self._load_lookup("D_ADD_PROP")
-        self._usda_texture_lookup = self._load_lookup("D_TEXTURE_USDA")
-        self._soter_texture_lookup = self._load_lookup("D_TEXTURE_SOTER")
-        self._swr_lookup = self._load_lookup("D_SWR")
-        self._il_lookup = self._load_lookup("D_IL")
-        self._coverage_lookup = self._load_lookup("D_COVERAGE")
-        self._wrb_phases_lookup = self._load_lookup("D_WRB_PHASES")
-        self._library_lookup = self._load_library_lookup()
+        self._local = threading.local()
+        self._connections: list[sqlite3.Connection] = []
+        self._conn_lock = threading.Lock()
+        self._cache_lock = threading.Lock()
+        self._cache_size = max(1, cache_size)
+        self._obs_cache: OrderedDict[int, SoilObservation] = OrderedDict()
+
+        # Pre-load classification and limitation lookups over a single connection
+        init_conn = self._open_readonly_connection()
+        try:
+            self._wrb4_lookup = self._load_lookup("D_WRB4", conn=init_conn)
+            self._wrb2_lookup = self._load_lookup("D_WRB2", conn=init_conn)
+            self._fao90_lookup = self._load_lookup("D_FAO90", conn=init_conn)
+            self._koppen_lookup = self._load_lookup("D_KOPPEN", conn=init_conn)
+            self._drainage_lookup = self._load_lookup("D_DRAINAGE", conn=init_conn)
+            self._root_depth_lookup = self._load_lookup("D_ROOT_DEPTH", conn=init_conn)
+            self._roots_lookup = self._load_lookup("D_ROOTS", conn=init_conn)
+            self._phase_lookup = self._load_lookup("D_PHASE", conn=init_conn)
+            self._add_prop_lookup = self._load_lookup("D_ADD_PROP", conn=init_conn)
+            self._usda_texture_lookup = self._load_lookup(
+                "D_TEXTURE_USDA", conn=init_conn
+            )
+            self._soter_texture_lookup = self._load_lookup(
+                "D_TEXTURE_SOTER", conn=init_conn
+            )
+            self._swr_lookup = self._load_lookup("D_SWR", conn=init_conn)
+            self._il_lookup = self._load_lookup("D_IL", conn=init_conn)
+            self._coverage_lookup = self._load_lookup("D_COVERAGE", conn=init_conn)
+            self._wrb_phases_lookup = self._load_lookup(
+                "D_WRB_PHASES", conn=init_conn
+            )
+            self._library_lookup = self._load_library_lookup(conn=init_conn)
+        finally:
+            init_conn.close()
 
         self._prop_mappings = [
             (PropertyType.PH_WATER, "PH_WATER", Unit.PH),
@@ -110,16 +139,52 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             (PropertyType.AVAILABLE_WATER_CAPACITY, "AWC", Unit.MILLIMETER),
         ]
 
-    def _load_lookup(self, table_name: str) -> dict[str, str]:
+    def _open_readonly_connection(self) -> sqlite3.Connection:
+        """Open a tuned read-only SQLite connection."""
+        uri = f"{self._db_path.resolve().as_uri()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        conn.execute("PRAGMA temp_store = MEMORY;")
+        conn.execute("PRAGMA cache_size = -16384;")
+        conn.execute("PRAGMA mmap_size = 268435456;")
+        return conn
+
+    def _get_connection(self) -> sqlite3.Connection:
+        """Return a per-thread cached read-only SQLite connection."""
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._open_readonly_connection()
+            self._local.conn = conn
+            with self._conn_lock:
+                self._connections.append(conn)
+        return conn
+
+    def close(self) -> None:
+        """Close all thread-local SQLite connections and clear the cache."""
+        with self._conn_lock:
+            for conn in self._connections:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            self._connections.clear()
+        self._local = threading.local()
+        with self._cache_lock:
+            self._obs_cache.clear()
+
+    def _load_lookup(
+        self, table_name: str, conn: sqlite3.Connection | None = None
+    ) -> dict[str, str]:
         """Load an SQLite lookup table into a symbol/code-to-value map."""
-        mapping = {}
-        conn = sqlite3.connect(str(self._db_path))
-        cursor = conn.cursor()
+        mapping: dict[str, str] = {}
+        clean_table_name = _validate_sql_identifier(table_name)
+        owns_conn = conn is None
+        active_conn = conn if conn is not None else self._open_readonly_connection()
+        cursor = active_conn.cursor()
         try:
-            cursor.execute(f'PRAGMA table_info("{table_name}")')
+            cursor.execute(f'PRAGMA table_info("{clean_table_name}")')
             cols = [c[1].lower() for c in cursor.fetchall()]
 
-            cursor.execute(f'SELECT * FROM "{table_name}"')
+            cursor.execute(f'SELECT * FROM "{clean_table_name}"')
             rows = cursor.fetchall()
             for r in rows:
                 row_dict = dict(zip(cols, r))
@@ -130,14 +195,18 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         except Exception:
             pass
         finally:
-            conn.close()
+            if owns_conn:
+                active_conn.close()
         return mapping
 
-    def _load_library_lookup(self) -> dict[int, str]:
+    def _load_library_lookup(
+        self, conn: sqlite3.Connection | None = None
+    ) -> dict[int, str]:
         """Load AezLibrary values from WRB_Library reference table."""
-        mapping = {}
-        conn = sqlite3.connect(str(self._db_path))
-        cursor = conn.cursor()
+        mapping: dict[int, str] = {}
+        owns_conn = conn is None
+        active_conn = conn if conn is not None else self._open_readonly_connection()
+        cursor = active_conn.cursor()
         try:
             cursor.execute("SELECT ID_AezLibrary, AezLibrary FROM WRB_Library")
             for r in cursor.fetchall():
@@ -146,7 +215,8 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         except Exception:
             pass
         finally:
-            conn.close()
+            if owns_conn:
+                active_conn.close()
         return mapping
 
     def _build_classification(self, row_dict: dict[str, Any]) -> SoilClassification:
@@ -211,19 +281,9 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             national_classification=national_classification,
         )
 
-    def get_by_key(  # noqa: PLR0912, PLR0915
-        self, key: int, coordinate: Coordinate | None = None
-    ) -> SoilObservation:
-        """Retrieve a fully constructed SoilObservation using a spatial key.
-
-        Args:
-            key: The dataset-specific spatial key (HWSD2_SMU_ID).
-            coordinate: The validated Coordinate to associate (defaults to (0,0)).
-
-        Returns:
-            A fully constructed and validated SoilObservation object.
-        """
-        conn = sqlite3.connect(str(self._db_path))
+    def _query_observation_template(self, key: int) -> SoilObservation:  # noqa: PLR0912, PLR0915
+        """Fetch and construct an immutable SoilObservation template for an SMU key."""
+        conn = self._get_connection()
         cursor = conn.cursor()
 
         # Query SMU level climate and coverage
@@ -246,7 +306,6 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             )
             layers_exist = cursor.fetchone()
             if not layers_exist:
-                conn.close()
                 raise KeyError(f"Observation key {key} not found.")
             koppen_code = None
             coverage_code = _clean_int(layers_exist[0])
@@ -260,13 +319,12 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         )
         col_names = [col[0].lower() for col in cursor.description]
         rows = cursor.fetchall()
-        conn.close()
 
         if not rows:
             raise KeyError(f"Observation key {key} not found.")
 
         # Group rows by SEQUENCE to build individual profiles
-        seq_rows = defaultdict(list)
+        seq_rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
         for r in rows:
             row_dict = dict(zip(col_names, r))
             seq = row_dict.get("sequence")
@@ -409,8 +467,6 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
                 unique_profiles.append(p)
                 seen_ids.add(id(p))
 
-        obs_coordinate = coordinate if coordinate is not None else Coordinate(0.0, 0.0)
-
         # Build EnvironmentalContext
         env_ctx = (
             EnvironmentalContext(koppen_climate=koppen_code) if koppen_code else None
@@ -436,8 +492,43 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         )
 
         return SoilObservation(
-            coordinate=obs_coordinate,
+            coordinate=Coordinate(0.0, 0.0),
             profiles=tuple(unique_profiles),
             environmental_context=env_ctx,
             metadata=metadata,
+        )
+
+    def get_by_key(
+        self, key: int, coordinate: Coordinate | None = None
+    ) -> SoilObservation:
+        """Retrieve a fully constructed SoilObservation using a spatial key.
+
+        Args:
+            key: The dataset-specific spatial key (HWSD2_SMU_ID).
+            coordinate: The validated Coordinate to associate (defaults to (0,0)).
+
+        Returns:
+            A fully constructed and validated SoilObservation object.
+        """
+        with self._cache_lock:
+            cached = self._obs_cache.get(key)
+            if cached is not None:
+                self._obs_cache.move_to_end(key)
+
+        if cached is None:
+            cached = self._query_observation_template(key)
+            with self._cache_lock:
+                self._obs_cache[key] = cached
+                self._obs_cache.move_to_end(key)
+                while len(self._obs_cache) > self._cache_size:
+                    self._obs_cache.popitem(last=False)
+
+        if coordinate is None or coordinate == cached.coordinate:
+            return cached
+
+        return SoilObservation(
+            coordinate=coordinate,
+            profiles=cached.profiles,
+            environmental_context=cached.environmental_context,
+            metadata=cached.metadata,
         )

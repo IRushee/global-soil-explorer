@@ -154,6 +154,16 @@ def _write_database(
         cursor.executemany(insert_sql, data_to_insert)
 
     conn.commit()
+    if "HWSD2_LAYERS" in row_counts:
+        conn.execute(
+            'CREATE INDEX IF NOT EXISTS "idx_hwsd2_layers_smu_seq_top" '
+            'ON "HWSD2_LAYERS" ("HWSD2_SMU_ID", "SEQUENCE", "TOPDEP")'
+        )
+        conn.execute(
+            'CREATE INDEX IF NOT EXISTS "idx_hwsd2_layers_seq_layer" '
+            'ON "HWSD2_LAYERS" ("SEQUENCE", "LAYER")'
+        )
+        conn.commit()
     conn.close()
     return null_conversions, row_counts
 
