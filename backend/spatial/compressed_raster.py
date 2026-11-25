@@ -9,6 +9,7 @@ coordinate lookups and tile row slices fast using only the Python stdlib.
 from __future__ import annotations
 
 import gzip
+import os
 import struct
 import threading
 import zipfile
@@ -20,6 +21,7 @@ from typing import BinaryIO
 MAGIC = b"BILZ0001"
 HEADER_STRUCT = struct.Struct("<8sIIHHdddd")
 INDEX_STRUCT = struct.Struct("<QI")
+UINT16_STRUCT = struct.Struct("<H")
 BYTES_PER_PIXEL = 2
 MIN_HDR_PARTS = 2
 REQUIRED_NBITS = 16
@@ -134,8 +136,12 @@ def build_bilz_from_raster(
                     cursor_offset += comp_len
 
             out_f.seek(index_table_offset)
-            for offset, comp_len in index_entries:
-                out_f.write(INDEX_STRUCT.pack(offset, comp_len))
+            index_buf = bytearray(nrows * INDEX_STRUCT.size)
+            for i, (offset, comp_len) in enumerate(index_entries):
+                INDEX_STRUCT.pack_into(
+                    index_buf, i * INDEX_STRUCT.size, offset, comp_len
+                )
+            out_f.write(index_buf)
     finally:
         stream.close()
         if zf is not None:
@@ -154,6 +160,12 @@ class BILZReader:
         self._lock = threading.Lock()
         self._row_cache_size = max(1, row_cache_size)
         self._row_cache: OrderedDict[int, bytes | None] = OrderedDict()
+        self._fd: int | None = None
+        if hasattr(os, "pread"):
+            try:
+                self._fd = self._file.fileno()
+            except (AttributeError, OSError):
+                self._fd = None
 
         header_data = self._file.read(HEADER_STRUCT.size)
         if len(header_data) < HEADER_STRUCT.size:
@@ -181,10 +193,9 @@ class BILZReader:
             self._file.close()
             raise ValueError(f"Truncated .bilz row index table in {self.path}")
 
-        self._row_index: list[tuple[int, int]] = [
-            INDEX_STRUCT.unpack_from(index_bytes, i * INDEX_STRUCT.size)
-            for i in range(self.nrows)
-        ]
+        self._row_index: list[tuple[int, int]] = list(
+            INDEX_STRUCT.iter_unpack(index_bytes)
+        )
 
     @property
     def closed(self) -> bool:
@@ -201,12 +212,16 @@ class BILZReader:
             return None
 
         with self._lock:
-            if row in self._row_cache:
+            cached = self._row_cache.get(row)
+            if cached is not None:
                 self._row_cache.move_to_end(row)
-                return self._row_cache[row]
+                return cached
+            if self._fd is None:
+                self._file.seek(offset)
+                compressed = self._file.read(comp_len)
 
-            self._file.seek(offset)
-            compressed = self._file.read(comp_len)
+        if self._fd is not None:
+            compressed = os.pread(self._fd, comp_len, offset)
 
         row_bytes = zlib.decompress(compressed)
 
@@ -225,8 +240,8 @@ class BILZReader:
         row_bytes = self.get_row(row)
         if row_bytes is None:
             return None
-        val = int(struct.unpack_from("<H", row_bytes, col * BYTES_PER_PIXEL)[0])
-        if val in (self.nodata, 0):
+        val = int(UINT16_STRUCT.unpack_from(row_bytes, col * BYTES_PER_PIXEL)[0])
+        if val in (0, self.nodata):
             return None
         return val
 

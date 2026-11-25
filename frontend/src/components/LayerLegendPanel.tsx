@@ -1,36 +1,56 @@
-import React, { useState, useEffect } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Eye, EyeOff, Sliders, Info, ChevronDown, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
-import { OverlayLayer } from '../types'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { logger } from '../utils/logger'
 
-export function LayerLegendPanel() {
-  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon } = useGlobalStore()
+const DEPTH_HORIZONS = [
+  { id: 'D1', range: '0–20 cm', label: 'Topsoil' },
+  { id: 'D2', range: '20–40 cm', label: 'Sub-top' },
+  { id: 'D3', range: '40–60 cm', label: 'Upper Sub' },
+  { id: 'D4', range: '60–80 cm', label: 'Mid Sub' },
+  { id: 'D5', range: '80–100 cm', label: 'Lower Sub' },
+  { id: 'D6', range: '100–150 cm', label: 'Deep' },
+  { id: 'D7', range: '150–200 cm', label: 'Substratum' }
+]
+
+const PALETTE_PRESETS: Record<string, string[]> = {
+  'Default': [],
+  'Viridis': ['#440154', '#3b528b', '#21908d', '#5dc863', '#fde725'],
+  'Plasma': ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
+  'Magma': ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
+  'Soil Natural': ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000']
+}
+
+const CATEGORIES_META: Record<string, string> = {
+  physical: 'Physical Soil Layers',
+  chemical: 'Chemical Soil Layers',
+  taxonomy: 'Hydrology & Taxonomy'
+}
+
+export const LayerLegendPanel: React.FC = React.memo(() => {
+  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon } = useGlobalStore(
+    useShallow((s) => ({
+      overlays: s.overlays,
+      setOverlays: s.setOverlays,
+      activeDepthHorizon: s.activeDepthHorizon,
+      setActiveDepthHorizon: s.setActiveDepthHorizon,
+    }))
+  )
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
+    physical: true,
+    chemical: true,
+    taxonomy: true
+  })
+  const [expandedMetadata, setExpandedMetadata] = useState<Record<string, boolean>>({})
 
-  const DEPTH_HORIZONS = [
-    { id: 'D1', range: '0–20 cm', label: 'Topsoil' },
-    { id: 'D2', range: '20–40 cm', label: 'Sub-top' },
-    { id: 'D3', range: '40–60 cm', label: 'Upper Sub' },
-    { id: 'D4', range: '60–80 cm', label: 'Mid Sub' },
-    { id: 'D5', range: '80–100 cm', label: 'Lower Sub' },
-    { id: 'D6', range: '100–150 cm', label: 'Deep' },
-    { id: 'D7', range: '150–200 cm', label: 'Substratum' }
-  ]
-
-  const PALETTE_PRESETS: Record<string, string[]> = {
-    'Default': [],
-    'Viridis': ['#440154', '#3b528b', '#21908d', '#5dc863', '#fde725'],
-    'Plasma': ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
-    'Magma': ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
-    'Soil Natural': ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000']
-  }
-
-  const changePalettePreset = (layerId: string, presetName: string, e: React.MouseEvent) => {
+  const changePalettePreset = useCallback((layerId: string, presetName: string, e: React.MouseEvent) => {
     e.stopPropagation()
     const targetColors = PALETTE_PRESETS[presetName]
-    const updated = overlays.map(layer => {
+    const currentOverlays = useGlobalStore.getState().overlays
+    const updated = currentOverlays.map((layer) => {
       if (layer.id === layerId && layer.styleRule) {
         let newStyleRule = { ...layer.styleRule }
         if (targetColors && targetColors.length > 0) {
@@ -56,7 +76,7 @@ export function LayerLegendPanel() {
       return layer
     })
     setOverlays(updated)
-  }
+  }, [setOverlays])
 
   // Set default active layer dynamically on mount/load
   useEffect(() => {
@@ -65,40 +85,41 @@ export function LayerLegendPanel() {
     }
   }, [overlays, activeLayerId])
 
-  // Derive categories dynamically from overlays metadata
-  const categoriesMap: Record<string, string> = {
-    physical: 'Physical Soil Layers',
-    chemical: 'Chemical Soil Layers',
-    taxonomy: 'Hydrology & Taxonomy'
-  }
+  const categories = useMemo(() => {
+    return Object.entries(CATEGORIES_META)
+      .map(([id, name]) => {
+        const layers = overlays.filter((l) => l.category === id)
+        return { id, name, layerIds: layers.map((l) => l.id), layers }
+      })
+      .filter((cat) => cat.layerIds.length > 0)
+  }, [overlays])
 
-  const categories = Object.entries(categoriesMap).map(([id, name]) => {
-    const layerIds = overlays.filter(l => l.category === id).map(l => l.id)
-    return { id, name, layerIds }
-  }).filter(cat => cat.layerIds.length > 0)
+  const layerIndexById = useMemo(() => {
+    const map = new Map<string, number>()
+    overlays.forEach((l, idx) => map.set(l.id, idx))
+    return map
+  }, [overlays])
 
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    physical: true,
-    chemical: true,
-    taxonomy: true
-  })
-  const [expandedMetadata, setExpandedMetadata] = useState<Record<string, boolean>>({})
+  const activeHorizonInfo = useMemo(
+    () => DEPTH_HORIZONS.find((h) => h.id === activeDepthHorizon),
+    [activeDepthHorizon]
+  )
 
-  const toggleGroup = (groupId: string) => {
-    setExpandedGroups(prev => ({ ...prev, [groupId]: !prev[groupId] }))
-  }
+  const toggleGroup = useCallback((groupId: string) => {
+    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }))
+  }, [])
 
-  const toggleMetadata = (layerId: string, e: React.MouseEvent) => {
+  const toggleMetadata = useCallback((layerId: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    setExpandedMetadata(prev => ({ ...prev, [layerId]: !prev[layerId] }))
-  }
+    setExpandedMetadata((prev) => ({ ...prev, [layerId]: !prev[layerId] }))
+  }, [])
 
-  const toggleLayerVisibility = (layerId: string, e: React.MouseEvent) => {
+  const toggleLayerVisibility = useCallback((layerId: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    const updated = overlays.map(layer => {
+    const currentOverlays = useGlobalStore.getState().overlays
+    const updated = currentOverlays.map((layer) => {
       if (layer.id === layerId) {
         const nextVisible = !layer.visible
-        // Sync directly to the scientific rendering engine
         try {
           scientificRenderingEngine.setLayerVisibility(layerId, nextVisible)
         } catch (err) {
@@ -109,13 +130,13 @@ export function LayerLegendPanel() {
       return layer
     })
     setOverlays(updated)
-  }
+  }, [setOverlays])
 
-  const changeLayerOpacity = (layerId: string, opacity: number) => {
-    const updated = overlays.map(layer => {
+  const changeLayerOpacity = useCallback((layerId: string, opacity: number) => {
+    const currentOverlays = useGlobalStore.getState().overlays
+    const updated = currentOverlays.map((layer) => {
       if (layer.id === layerId) {
         const targetOpacity = opacity / 100
-        // Sync directly to scientific rendering engine
         try {
           scientificRenderingEngine.setLayerOpacity(layerId, targetOpacity)
         } catch (err) {
@@ -126,35 +147,37 @@ export function LayerLegendPanel() {
       return layer
     })
     setOverlays(updated)
-  }
+  }, [setOverlays])
 
-  const moveLayerOrder = (layerId: string, direction: 'up' | 'down', e: React.MouseEvent) => {
+  const moveLayerOrder = useCallback((layerId: string, direction: 'up' | 'down', e: React.MouseEvent) => {
     e.stopPropagation()
-    const index = overlays.findIndex(l => l.id === layerId)
+    const currentOverlays = useGlobalStore.getState().overlays
+    const index = currentOverlays.findIndex((l) => l.id === layerId)
     if (index === -1) return
 
     const nextIndex = direction === 'up' ? index - 1 : index + 1
-    if (nextIndex < 0 || nextIndex >= overlays.length) return
+    if (nextIndex < 0 || nextIndex >= currentOverlays.length) return
 
-    const updated = [...overlays]
+    const updated = [...currentOverlays]
     const temp = updated[index]
     updated[index] = updated[nextIndex]
     updated[nextIndex] = temp
-    
-    // Sync ordering directly to scientific rendering engine
+
     try {
-      scientificRenderingEngine.setLayerOrder(updated.map(l => l.id))
+      scientificRenderingEngine.setLayerOrder(updated.map((l) => l.id))
     } catch (err) {
       logger.warn('Failed to update layer order in renderer:', err)
     }
 
     setOverlays(updated)
-  }
+  }, [setOverlays])
 
-  const batchToggleGroup = (layerIds: string[], targetVisible: boolean, e: React.MouseEvent) => {
+  const batchToggleGroup = useCallback((layerIds: string[], targetVisible: boolean, e: React.MouseEvent) => {
     e.stopPropagation()
-    const updated = overlays.map(layer => {
-      if (layerIds.includes(layer.id)) {
+    const currentOverlays = useGlobalStore.getState().overlays
+    const idSet = new Set(layerIds)
+    const updated = currentOverlays.map((layer) => {
+      if (idSet.has(layer.id)) {
         try {
           scientificRenderingEngine.setLayerVisibility(layer.id, targetVisible)
         } catch (err) {
@@ -165,7 +188,7 @@ export function LayerLegendPanel() {
       return layer
     })
     setOverlays(updated)
-  }
+  }, [setOverlays])
 
   return (
     <div className="flex flex-col gap-3.5 select-none font-sans">
@@ -175,7 +198,7 @@ export function LayerLegendPanel() {
             Soil Horizon Depth
           </h3>
           <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400">
-            {DEPTH_HORIZONS.find(h => h.id === activeDepthHorizon)?.range} ({DEPTH_HORIZONS.find(h => h.id === activeDepthHorizon)?.label})
+            {activeHorizonInfo?.range} ({activeHorizonInfo?.label})
           </span>
         </div>
 
@@ -205,8 +228,7 @@ export function LayerLegendPanel() {
         Thematic Overlays & Legends
       </h3>
       <div className="flex flex-col gap-3">
-        {categories.map(category => {
-          const catLayers = overlays.filter(l => category.layerIds.includes(l.id))
+        {categories.map((category) => {
           const isExpanded = expandedGroups[category.id]
 
           return (
@@ -244,10 +266,10 @@ export function LayerLegendPanel() {
               {/* Group Layers */}
               {isExpanded && (
                 <div className="flex flex-col gap-2 pl-1">
-                  {catLayers.map((layer) => {
+                  {category.layers.map((layer) => {
                     const isSelected = activeLayerId === layer.id
                     const isMetaExpanded = !!expandedMetadata[layer.id]
-                    const rawIdx = overlays.findIndex(l => l.id === layer.id)
+                    const rawIdx = layerIndexById.get(layer.id) ?? -1
                     const canMoveUp = rawIdx > 0
                     const canMoveDown = rawIdx < overlays.length - 1
 
@@ -281,7 +303,6 @@ export function LayerLegendPanel() {
 
                           {/* Controls Row */}
                           <div className="flex items-center gap-1">
-                            {/* Move Up */}
                             <button
                               disabled={!canMoveUp}
                               onClick={(e) => moveLayerOrder(layer.id, 'up', e)}
@@ -295,7 +316,6 @@ export function LayerLegendPanel() {
                               <ArrowUp className="w-3.5 h-3.5 stroke-[2]" />
                             </button>
 
-                            {/* Move Down */}
                             <button
                               disabled={!canMoveDown}
                               onClick={(e) => moveLayerOrder(layer.id, 'down', e)}
@@ -309,7 +329,6 @@ export function LayerLegendPanel() {
                               <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
                             </button>
 
-                            {/* Metadata Info */}
                             <button
                               onClick={(e) => toggleMetadata(layer.id, e)}
                               className={`p-1 rounded-lg border transition-all cursor-pointer ${
@@ -322,7 +341,6 @@ export function LayerLegendPanel() {
                               <Info className="w-3.5 h-3.5 stroke-[2]" />
                             </button>
 
-                            {/* Visibility Eye */}
                             <button
                               onClick={(e) => toggleLayerVisibility(layer.id, e)}
                               className={`p-1 rounded-lg border transition-all duration-180 cursor-pointer ${
@@ -349,7 +367,7 @@ export function LayerLegendPanel() {
                           </div>
                         )}
 
-                        {/* Opacity and Legends (Expanded if visible or active) */}
+                        {/* Opacity and Legends */}
                         {layer.visible && (
                           <div className="flex flex-col gap-2.5 pt-2 border-t border-theme-border-sec animate-fade-in">
                             {/* Opacity Control */}
@@ -364,7 +382,7 @@ export function LayerLegendPanel() {
                                   min="0"
                                   max="100"
                                   value={Math.round(layer.opacity * 100)}
-                                  onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value))}
+                                  onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value, 10))}
                                   className="w-28 h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-blue-600 dark:accent-teal-400"
                                 />
                               </div>
@@ -439,4 +457,5 @@ export function LayerLegendPanel() {
       </div>
     </div>
   )
-}
+})
+LayerLegendPanel.displayName = 'LayerLegendPanel'

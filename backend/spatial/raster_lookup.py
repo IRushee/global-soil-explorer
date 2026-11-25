@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import struct
 import threading
 from pathlib import Path
@@ -19,6 +20,7 @@ MAX_LATITUDE = 90.0
 MIN_LONGITUDE = -180.0
 MAX_LONGITUDE = 180.0
 BYTES_PER_PIXEL = 2
+UINT16_STRUCT = struct.Struct("<H")
 
 
 class BILRasterSpatialLookupService(SpatialLookupService[int | None]):
@@ -46,6 +48,7 @@ class BILRasterSpatialLookupService(SpatialLookupService[int | None]):
 
         self._lock = threading.Lock()
         self._bilz_reader: BILZReader | None = None
+        self._fd: int | None = None
 
         suffix = self._bil_path.suffix.lower()
         if suffix == ".bilz":
@@ -78,6 +81,11 @@ class BILRasterSpatialLookupService(SpatialLookupService[int | None]):
 
         # Open file handle for thread-safe concurrent reads
         self._file = open(self._bil_path, "rb")
+        if hasattr(os, "pread"):
+            try:
+                self._fd = self._file.fileno()
+            except (AttributeError, OSError):
+                self._fd = None
 
     def _init_bilz(self, bilz_path: Path) -> None:
         """Initialize reader backed by a compact .bilz file."""
@@ -133,17 +141,20 @@ class BILRasterSpatialLookupService(SpatialLookupService[int | None]):
         # 4. Binary offset query (2 bytes per pixel for unsigned 16-bit)
         byte_offset = (row * self._ncols + col) * BYTES_PER_PIXEL
 
-        with self._lock:
-            self._file.seek(byte_offset)
-            data = self._file.read(BYTES_PER_PIXEL)
+        if self._fd is not None:
+            data = os.pread(self._fd, BYTES_PER_PIXEL, byte_offset)
+        else:
+            with self._lock:
+                self._file.seek(byte_offset)
+                data = self._file.read(BYTES_PER_PIXEL)
 
         if len(data) < BYTES_PER_PIXEL:
             return None
 
-        val = int(struct.unpack("<H", data)[0])
+        val = int(UINT16_STRUCT.unpack(data)[0])
 
         # 5. Ocean/NoData filtering
-        if val in (self._nodata, 0):
+        if val in (0, self._nodata):
             return None
 
         return val

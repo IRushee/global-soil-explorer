@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { logger } from '../utils/logger'
 
 export type Theme = 'dark' | 'light' | 'system'
@@ -11,7 +11,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setTheme] = useState<Theme>(() => {
+  const [theme, setThemeState] = useState<Theme>(() => {
     return (localStorage.getItem('gse-ui-theme') as Theme) || 'system'
   })
 
@@ -32,13 +32,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     logger.info(`Theme applied: ${theme}`)
   }, [theme])
 
-  const value = {
-    theme,
-    setTheme: (newTheme: Theme) => {
-      localStorage.setItem('gse-ui-theme', newTheme)
-      setTheme(newTheme)
-    },
-  }
+  const setTheme = useCallback((newTheme: Theme) => {
+    localStorage.setItem('gse-ui-theme', newTheme)
+    setThemeState(newTheme)
+  }, [])
+
+  const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme])
 
   return (
     <ThemeContext.Provider value={value}>

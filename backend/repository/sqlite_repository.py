@@ -30,6 +30,49 @@ from backend.domain import (
 
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
 
+_LAYER_COLUMNS: tuple[str, ...] = (
+    "SEQUENCE",
+    "SHARE",
+    "WRB4",
+    "WRB2",
+    "FAO90",
+    "WRB_PHASES",
+    "NSC",
+    "DRAINAGE",
+    "SWR",
+    "IL",
+    "ROOT_DEPTH",
+    "ROOTS",
+    "PHASE1",
+    "PHASE2",
+    "ADD_PROP",
+    "TOPDEP",
+    "BOTDEP",
+    "TEXTURE_USDA",
+    "TEXTURE_SOTER",
+    "SAND",
+    "SILT",
+    "CLAY",
+    "COARSE",
+    "BULK",
+    "REF_BULK",
+    "PH_WATER",
+    "ORG_CARBON",
+    "TOTAL_N",
+    "CN_RATIO",
+    "CEC_SOIL",
+    "CEC_CLAY",
+    "CEC_EFF",
+    "TEB",
+    "BSAT",
+    "ALUM_SAT",
+    "ESP",
+    "TCARBON_EQ",
+    "GYPSUM",
+    "ELEC_COND",
+    "AWC",
+)
+
 
 def _validate_sql_identifier(name: str) -> str:
     """Ensure dynamic SQL identifier contains only alphanumeric and underscore chars."""
@@ -40,26 +83,37 @@ def _validate_sql_identifier(name: str) -> str:
 
 def _clean_numeric(val: Any) -> float | None:
     """Standardize missing/sentinel database values to None for floats."""
-    if val is None or val in ("", -9, -9.0, "-9", "-9.0"):
+    if val is None:
+        return None
+    t = type(val)
+    if t is float:
+        return None if val < 0.0 else val
+    if t is int:
+        return None if val < 0 else float(val)
+    if val in ("", "-9", "-9.0"):
         return None
     try:
         f_val = float(val)
-        if f_val < 0.0:
-            return None
-        return f_val
+        return None if f_val < 0.0 else f_val
     except (ValueError, TypeError):
         return None
 
 
 def _clean_int(val: Any) -> int | None:
     """Standardize missing/sentinel database values to None for integers."""
-    if val is None or val in ("", -9, "-9"):
+    if val is None:
+        return None
+    t = type(val)
+    if t is int:
+        return None if val < 0 else val
+    if t is float:
+        i_val = int(val)
+        return None if i_val < 0 else i_val
+    if val in ("", "-9"):
         return None
     try:
         i_val = int(val)
-        if i_val < 0:
-            return None
-        return i_val
+        return None if i_val < 0 else i_val
     except (ValueError, TypeError):
         return None
 
@@ -68,7 +122,7 @@ def _clean_str(val: Any) -> str | None:
     """Clean string values and handle hyphen sentinels."""
     if val is None:
         return None
-    s_val = str(val).strip()
+    s_val = val.strip() if type(val) is str else str(val).strip()
     if s_val in ("", "-9", "-"):
         return None
     return s_val
@@ -120,6 +174,7 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
                 "D_WRB_PHASES", conn=init_conn
             )
             self._library_lookup = self._load_library_lookup(conn=init_conn)
+            self._layers_select_sql = self._build_layers_select_sql(init_conn)
         finally:
             init_conn.close()
 
@@ -138,6 +193,20 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             ),
             (PropertyType.AVAILABLE_WATER_CAPACITY, "AWC", Unit.MILLIMETER),
         ]
+
+    @staticmethod
+    def _build_layers_select_sql(conn: sqlite3.Connection) -> str:
+        """Build a fixed-order SELECT projection over available HWSD2_LAYERS columns."""
+        cursor = conn.cursor()
+        cursor.execute('PRAGMA table_info("HWSD2_LAYERS")')
+        available = {str(col[1]).upper() for col in cursor.fetchall()}
+        select_exprs = [
+            f'"{col}"' if col in available else "NULL" for col in _LAYER_COLUMNS
+        ]
+        return (
+            f'SELECT {", ".join(select_exprs)} FROM "HWSD2_LAYERS" '
+            'WHERE "HWSD2_SMU_ID" = ? ORDER BY "SEQUENCE" ASC, "TOPDEP" ASC'
+        )
 
     def _open_readonly_connection(self) -> sqlite3.Connection:
         """Open a tuned read-only SQLite connection."""
@@ -221,11 +290,28 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
 
     def _build_classification(self, row_dict: dict[str, Any]) -> SoilClassification:
         """Resolve database classification codes to SoilClassification."""
-        wrb4_code = _clean_str(row_dict.get("wrb4"))
-        wrb2_code = _clean_str(row_dict.get("wrb2"))
-        fao90_code = _clean_str(row_dict.get("fao90"))
-        wrb_phase_code = _clean_str(row_dict.get("wrb_phases"))
-        national_classification = _clean_str(row_dict.get("nsc"))
+        return self._build_classification_from_values(
+            row_dict.get("wrb4"),
+            row_dict.get("wrb2"),
+            row_dict.get("fao90"),
+            row_dict.get("wrb_phases"),
+            row_dict.get("nsc"),
+        )
+
+    def _build_classification_from_values(
+        self,
+        wrb4_raw: Any,
+        wrb2_raw: Any,
+        fao90_raw: Any,
+        wrb_phase_raw: Any,
+        nsc_raw: Any,
+    ) -> SoilClassification:
+        """Resolve raw classification column values to SoilClassification."""
+        wrb4_code = _clean_str(wrb4_raw)
+        wrb2_code = _clean_str(wrb2_raw)
+        fao90_code = _clean_str(fao90_raw)
+        wrb_phase_code = _clean_str(wrb_phase_raw)
+        national_classification = _clean_str(nsc_raw)
 
         std = None
         code = None
@@ -252,7 +338,6 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         if not name:
             name = f"Unresolved classification {code}"
 
-        # Resolve optional names
         wrb4_name = self._wrb4_lookup.get(wrb4_code.upper()) if wrb4_code else None
         wrb2_name = self._wrb2_lookup.get(wrb2_code.upper()) if wrb2_code else None
         fao90_name = self._fao90_lookup.get(fao90_code.upper()) if fao90_code else None
@@ -281,7 +366,120 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             national_classification=national_classification,
         )
 
-    def _query_observation_template(self, key: int) -> SoilObservation:  # noqa: PLR0912, PLR0915
+    @staticmethod
+    def _build_layer_properties(  # noqa: PLR0913
+        ph: float | None,
+        sand: float | None,
+        silt: float | None,
+        clay: float | None,
+        coarse: float | None,
+        bulk: float | None,
+        oc: float | None,
+        cec: float | None,
+        awc: float | None,
+    ) -> tuple[SoilProperty, ...]:
+        """Build backward-compatible SoilProperty tuple from cleaned measurements."""
+        props: list[SoilProperty] = []
+        if ph is not None:
+            props.append(SoilProperty(PropertyType.PH_WATER, ph, Unit.PH))
+        if sand is not None:
+            props.append(SoilProperty(PropertyType.SAND, sand, Unit.PERCENT))
+        if silt is not None:
+            props.append(SoilProperty(PropertyType.SILT, silt, Unit.PERCENT))
+        if clay is not None:
+            props.append(SoilProperty(PropertyType.CLAY, clay, Unit.PERCENT))
+        if coarse is not None:
+            props.append(
+                SoilProperty(PropertyType.COARSE_FRAGMENTS, coarse, Unit.PERCENT)
+            )
+        if bulk is not None:
+            props.append(
+                SoilProperty(
+                    PropertyType.BULK_DENSITY, bulk, Unit.GRAM_PER_CUBIC_CENTIMETER
+                )
+            )
+        if oc is not None:
+            props.append(SoilProperty(PropertyType.ORGANIC_CARBON, oc, Unit.PERCENT))
+        if cec is not None:
+            props.append(
+                SoilProperty(
+                    PropertyType.CATION_EXCHANGE_CAPACITY,
+                    cec,
+                    Unit.CENTIMOL_CHARGE_PER_KG,
+                )
+            )
+        if awc is not None:
+            props.append(
+                SoilProperty(
+                    PropertyType.AVAILABLE_WATER_CAPACITY, awc, Unit.MILLIMETER
+                )
+            )
+        return tuple(props)
+
+    def _build_layer_from_row(self, r: tuple[Any, ...]) -> SoilLayer | None:
+        """Construct a SoilLayer from a fixed-order HWSD2_LAYERS tuple."""
+        top_dep = r[15]
+        bot_dep = r[16]
+        if top_dep is None or bot_dep is None:
+            return None
+
+        texture = SoilTexture(
+            usda_texture=_clean_int(r[17]),
+            soter_texture=_clean_str(r[18]),
+        )
+
+        sand = _clean_numeric(r[19])
+        silt = _clean_numeric(r[20])
+        clay = _clean_numeric(r[21])
+        coarse = _clean_numeric(r[22])
+        bulk = _clean_numeric(r[23])
+        phys = PhysicalProperties(
+            sand=sand,
+            silt=silt,
+            clay=clay,
+            coarse_fragments=coarse,
+            bulk_density=bulk,
+            ref_bulk_density=_clean_numeric(r[24]),
+        )
+
+        ph = _clean_numeric(r[25])
+        oc = _clean_numeric(r[26])
+        cec = _clean_numeric(r[29])
+        chem = ChemicalProperties(
+            ph=ph,
+            organic_carbon=oc,
+            total_nitrogen=_clean_numeric(r[27]),
+            cn_ratio=_clean_numeric(r[28]),
+            cec_soil=cec,
+            cec_clay=_clean_numeric(r[30]),
+            effective_cec=_clean_numeric(r[31]),
+            teb=_clean_numeric(r[32]),
+            base_saturation=_clean_numeric(r[33]),
+            aluminum_saturation=_clean_numeric(r[34]),
+            esp=_clean_numeric(r[35]),
+            calcium_carbonate=_clean_numeric(r[36]),
+            gypsum=_clean_numeric(r[37]),
+            electrical_conductivity=_clean_numeric(r[38]),
+        )
+
+        awc = _clean_numeric(r[39])
+        measure = LayerMeasurements(
+            physical=phys,
+            chemical=chem,
+            hydraulic=HydraulicProperties(available_water_capacity=awc),
+        )
+
+        return SoilLayer(
+            top_depth_cm=float(top_dep),
+            bottom_depth_cm=float(bot_dep),
+            properties=self._build_layer_properties(
+                ph, sand, silt, clay, coarse, bulk, oc, cec, awc
+            ),
+            texture=texture,
+            measurements=measure,
+        )
+
+    def _query_observation_template(self, key: int) -> SoilObservation:
         """Fetch and construct an immutable SoilObservation template for an SMU key."""
         conn = self._get_connection()
         cursor = conn.cursor()
@@ -298,7 +496,6 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             coverage_code = _clean_int(smu_row[1])
             wrb2_library_code = _clean_int(smu_row[2])
         else:
-            # Fallback to layers table metadata if SMU details are missing
             cursor.execute(
                 'SELECT "COVERAGE" FROM "HWSD2_LAYERS" '
                 'WHERE "HWSD2_SMU_ID" = ? LIMIT 1',
@@ -311,168 +508,77 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             coverage_code = _clean_int(layers_exist[0])
             wrb2_library_code = None
 
-        # Query Layers
-        cursor.execute(
-            'SELECT * FROM "HWSD2_LAYERS" WHERE "HWSD2_SMU_ID" = ? '
-            'ORDER BY "SEQUENCE" ASC, "TOPDEP" ASC',
-            (key,),
-        )
-        col_names = [col[0].lower() for col in cursor.description]
+        cursor.execute(self._layers_select_sql, (key,))
         rows = cursor.fetchall()
-
         if not rows:
             raise KeyError(f"Observation key {key} not found.")
 
-        # Group rows by SEQUENCE to build individual profiles
-        seq_rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        # Rows are pre-sorted by SEQUENCE ASC, TOPDEP ASC
+        seq_rows: dict[int, list[tuple[Any, ...]]] = defaultdict(list)
         for r in rows:
-            row_dict = dict(zip(col_names, r))
-            seq = row_dict.get("sequence")
+            seq = r[0]
             if seq is not None:
-                seq_rows[seq].append(row_dict)
+                seq_rows[seq].append(r)
 
-        profiles = []
-        for seq in sorted(seq_rows.keys()):
+        profiles: list[SoilProfile] = []
+        for seq in sorted(seq_rows):
             layers_data = seq_rows[seq]
             first_row = layers_data[0]
 
-            share_val = first_row.get("share")
+            share_val = first_row[1]
             share = float(share_val) if share_val is not None else 100.0
-            classification = self._build_classification(first_row)
+            classification = self._build_classification_from_values(
+                first_row[2],
+                first_row[3],
+                first_row[4],
+                first_row[5],
+                first_row[6],
+            )
 
-            # Build HydrologicContext
-            drainage = _clean_str(first_row.get("drainage"))
-            swr = _clean_int(first_row.get("swr"))
-            il = _clean_int(first_row.get("il"))
             hydro = HydrologicContext(
-                drainage=drainage, water_regime=swr, impermeable_layer=il
+                drainage=_clean_str(first_row[7]),
+                water_regime=_clean_int(first_row[8]),
+                impermeable_layer=_clean_int(first_row[9]),
             )
 
-            # Build LandLimitations
-            root_d = _clean_int(first_row.get("root_depth"))
-            roots = _clean_int(first_row.get("roots"))
-            phase1 = _clean_int(first_row.get("phase1"))
-            phase2 = _clean_int(first_row.get("phase2"))
-            add_prop = _clean_int(first_row.get("add_prop"))
             limits = LandLimitations(
-                root_depth=root_d,
-                root_obstacles=roots,
-                phase1=phase1,
-                phase2=phase2,
-                additional_property=add_prop,
+                root_depth=_clean_int(first_row[10]),
+                root_obstacles=_clean_int(first_row[11]),
+                phase1=_clean_int(first_row[12]),
+                phase2=_clean_int(first_row[13]),
+                additional_property=_clean_int(first_row[14]),
             )
 
-            layers = []
+            layers: list[SoilLayer] = []
             for r in layers_data:
-                top_dep = r.get("topdep")
-                bot_dep = r.get("botdep")
-                if top_dep is None or bot_dep is None:
-                    continue
-
-                # Build properties list for backward compatibility
-                properties = []
-                for prop_type, col_name, unit in self._prop_mappings:
-                    val = _clean_numeric(r.get(col_name.lower()))
-                    if val is not None:
-                        properties.append(SoilProperty(prop_type, float(val), unit))
-
-                # Build SoilTexture
-                usda_tex = _clean_int(r.get("texture_usda"))
-                soter_tex = _clean_str(r.get("texture_soter"))
-                texture = SoilTexture(usda_texture=usda_tex, soter_texture=soter_tex)
-
-                # Build PhysicalProperties
-                sand = _clean_numeric(r.get("sand"))
-                silt = _clean_numeric(r.get("silt"))
-                clay = _clean_numeric(r.get("clay"))
-                coarse = _clean_numeric(r.get("coarse"))
-                bulk = _clean_numeric(r.get("bulk"))
-                ref_bulk = _clean_numeric(r.get("ref_bulk"))
-                phys = PhysicalProperties(
-                    sand=sand,
-                    silt=silt,
-                    clay=clay,
-                    coarse_fragments=coarse,
-                    bulk_density=bulk,
-                    ref_bulk_density=ref_bulk,
-                )
-
-                # Build ChemicalProperties
-                ph = _clean_numeric(r.get("ph_water"))
-                oc = _clean_numeric(r.get("org_carbon"))
-                n = _clean_numeric(r.get("total_n"))
-                cn = _clean_numeric(r.get("cn_ratio"))
-                cec = _clean_numeric(r.get("cec_soil"))
-                cec_clay = _clean_numeric(r.get("cec_clay"))
-                ecec = _clean_numeric(r.get("cec_eff"))
-                teb = _clean_numeric(r.get("teb"))
-                bsat = _clean_numeric(r.get("bsat"))
-                asat = _clean_numeric(r.get("alum_sat"))
-                esp = _clean_numeric(r.get("esp"))
-                caco3 = _clean_numeric(r.get("tcarbon_eq"))
-                gypsum = _clean_numeric(r.get("gypsum"))
-                ec = _clean_numeric(r.get("elec_cond"))
-                chem = ChemicalProperties(
-                    ph=ph,
-                    organic_carbon=oc,
-                    total_nitrogen=n,
-                    cn_ratio=cn,
-                    cec_soil=cec,
-                    cec_clay=cec_clay,
-                    effective_cec=ecec,
-                    teb=teb,
-                    base_saturation=bsat,
-                    aluminum_saturation=asat,
-                    esp=esp,
-                    calcium_carbonate=caco3,
-                    gypsum=gypsum,
-                    electrical_conductivity=ec,
-                )
-
-                # Build HydraulicProperties
-                awc = _clean_numeric(r.get("awc"))
-                hyd = HydraulicProperties(available_water_capacity=awc)
-
-                # Consolidate LayerMeasurements
-                measure = LayerMeasurements(physical=phys, chemical=chem, hydraulic=hyd)
-
-                layers.append(
-                    SoilLayer(
-                        top_depth_cm=float(top_dep),
-                        bottom_depth_cm=float(bot_dep),
-                        properties=tuple(properties),
-                        texture=texture,
-                        measurements=measure,
-                    )
-                )
+                layer = self._build_layer_from_row(r)
+                if layer is not None:
+                    layers.append(layer)
 
             if not layers:
                 continue
 
-            sorted_layers = sorted(layers, key=lambda layer: layer.top_depth_cm)
-            profile_obj = SoilProfile(
-                layers=tuple(sorted_layers),
-                classification=classification,
-                composition_share=share,
-                hydrologic_context=hydro,
-                land_limitations=limits,
-                sequence_index=seq,
+            if len(layers) > 1 and any(
+                layers[i].top_depth_cm > layers[i + 1].top_depth_cm
+                for i in range(len(layers) - 1)
+            ):
+                layers.sort(key=lambda layer: layer.top_depth_cm)
+
+            profiles.append(
+                SoilProfile(
+                    layers=tuple(layers),
+                    classification=classification,
+                    composition_share=share,
+                    hydrologic_context=hydro,
+                    land_limitations=limits,
+                    sequence_index=seq,
+                )
             )
-            profiles.append(profile_obj)
 
-        unique_profiles = []
-        seen_ids = set()
-        for p in profiles:
-            if id(p) not in seen_ids:
-                unique_profiles.append(p)
-                seen_ids.add(id(p))
-
-        # Build EnvironmentalContext
         env_ctx = (
             EnvironmentalContext(koppen_climate=koppen_code) if koppen_code else None
         )
 
-        # Build DatasetMetadata
         lib_name = (
             self._library_lookup.get(wrb2_library_code)
             if wrb2_library_code is not None
@@ -493,7 +599,7 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
 
         return SoilObservation(
             coordinate=Coordinate(0.0, 0.0),
-            profiles=tuple(unique_profiles),
+            profiles=tuple(profiles),
             environmental_context=env_ctx,
             metadata=metadata,
         )

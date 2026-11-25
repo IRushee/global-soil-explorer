@@ -271,4 +271,25 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
     expect(india.id).toBe('india')
     expect(india.bounds).toBeDefined()
   })
+
+  // 14. soilApi caching and AbortSignal handling
+  test('soilApi caches successful observations and respects AbortSignal cancellations', async () => {
+    const { apiClient, soilApi, isRequestAborted } = await import('../api/client')
+    const mockObs = { coordinate: { latitude: 10, longitude: 20 }, profiles: [] }
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ status: 200, data: mockObs } as any)
+
+    const first = await soilApi.getSoilObservation({ latitude: 10, longitude: 20 })
+    const second = await soilApi.getSoilObservation({ latitude: 10, longitude: 20 })
+    expect(first).toEqual(mockObs)
+    expect(second).toEqual(mockObs)
+    expect(getSpy).toHaveBeenCalledTimes(1)
+
+    const controller = new AbortController()
+    controller.abort()
+    getSpy.mockRejectedValueOnce(Object.assign(new Error('canceled'), { name: 'CanceledError', code: 'ERR_CANCELED' }))
+    await expect(soilApi.getSoilObservation({ latitude: 11, longitude: 21 }, controller.signal)).rejects.toBeTruthy()
+    expect(isRequestAborted({ code: 'ERR_CANCELED' })).toBe(true)
+
+    getSpy.mockRestore()
+  })
 })

@@ -593,6 +593,7 @@ export class MapLibreRenderer implements MapRenderer {
             latitude: e.lngLat.lat,
             longitude: e.lngLat.lng,
           },
+          point: e.point,
           originalEvent: e,
         })
       })
@@ -603,6 +604,7 @@ export class MapLibreRenderer implements MapRenderer {
             latitude: e.lngLat.lat,
             longitude: e.lngLat.lng,
           },
+          point: e.point,
           originalEvent: e,
         })
       })

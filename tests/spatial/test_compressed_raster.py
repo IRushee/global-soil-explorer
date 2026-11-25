@@ -124,8 +124,51 @@ def test_tile_generator_from_bilz(tmp_path: Path) -> None:
     try:
         cache = gen.load_layer_cache("hwsd_ph", "D1")
         assert cache == {100: 6.2}
+        batch_caches = gen.load_layer_caches(["hwsd_ph"], "D1")
+        assert batch_caches == {"hwsd_ph": {100: 6.2}}
         mvt = gen.generate_tile(0, 0, 0, {"hwsd_ph": cache})
         assert isinstance(mvt, bytes)
         assert len(mvt) > 0
+    finally:
+        gen.close()
+
+
+def test_tile_generator_vertical_rect_merge_and_decode(tmp_path: Path) -> None:
+    """Verify vertical run merging and C-oriented MVT decoding produce valid geometry."""
+    import mapbox_vector_tile  # type: ignore[import-untyped]
+
+    hdr_path = tmp_path / "HWSD2.hdr"
+    _write_sample_hdr(hdr_path)
+    raw_bil = tmp_path / "HWSD2.bil"
+    # Two horizontal/vertical blocks: SMU 100 in left half, SMU 200 in right half
+    pixels = [100, 100, 200, 200] * 4
+    raw_bil.write_bytes(struct.pack("<16H", *pixels))
+    bilz_path = build_bilz_from_raster(raw_bil, hdr_path, tmp_path / "HWSD2.bilz")
+
+    db_path = tmp_path / "hwsd.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        'CREATE TABLE "HWSD2_LAYERS" ("ID" TEXT PRIMARY KEY, "HWSD2_SMU_ID" INTEGER, '
+        '"SEQUENCE" INTEGER, "LAYER" TEXT, "PH_WATER" REAL, "TEXTURE_USDA" INTEGER)'
+    )
+    conn.execute(
+        'INSERT INTO "HWSD2_LAYERS" VALUES '
+        '("100_1_D1", 100, 1, "D1", 6.2, 12), '
+        '("200_1_D1", 200, 1, "D1", 7.4, 3)'
+    )
+    conn.commit()
+    conn.close()
+
+    gen = TileGenerator(bilz_path, db_path)
+    try:
+        caches = gen.load_layer_caches(["hwsd_ph", "hwsd_texture"], "D1")
+        assert caches["hwsd_ph"] == {100: 6.2, 200: 7.4}
+        assert caches["hwsd_texture"] == {100: 1, 200: 3}
+        mvt = gen.generate_tile(0, 0, 0, caches)
+        decoded = mapbox_vector_tile.decode(mvt)
+        features = {f["id"]: f for f in decoded["soil"]["features"]}
+        assert set(features) == {100, 200}
+        assert features[100]["properties"]["ph"] == 6.2
+        assert features[200]["properties"]["texture_class"] == 3
     finally:
         gen.close()

@@ -1,5 +1,5 @@
-import React from 'react'
-import { SoilObservation, Coordinate, SoilProfile, SoilLayer } from '../types'
+import React, { useMemo, useState } from 'react'
+import { SoilObservation, Coordinate, SoilProfile, SoilLayer, SoilProperty } from '../types'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 
 // Reusable Collapsible Section Wrapper
@@ -9,20 +9,22 @@ interface CollapsibleSectionProps {
   children: React.ReactNode
 }
 
-export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
+export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(({
   title,
   sessionKey,
   children
 }) => {
-  const [collapsed, setCollapsed] = React.useState(() => {
+  const [collapsed, setCollapsed] = useState(() => {
     return sessionStorage.getItem(sessionKey) === 'true'
   })
 
   const toggleCollapse = (e: React.MouseEvent) => {
     e.stopPropagation()
-    const newVal = !collapsed
-    setCollapsed(newVal)
-    sessionStorage.setItem(sessionKey, String(newVal))
+    setCollapsed((prev) => {
+      const next = !prev
+      sessionStorage.setItem(sessionKey, String(next))
+      return next
+    })
   }
 
   return (
@@ -54,7 +56,8 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
       </div>
     </div>
   )
-}
+})
+CollapsibleSection.displayName = 'CollapsibleSection'
 
 // 1. ObservationSummary
 interface ObservationSummaryProps {
@@ -63,7 +66,17 @@ interface ObservationSummaryProps {
   datasetId: string
 }
 
-export const ObservationSummary: React.FC<ObservationSummaryProps> = ({
+const formatLatitude = (lat: number) => {
+  const suffix = lat >= 0 ? 'N' : 'S'
+  return `${Math.abs(lat).toFixed(6)}° ${suffix}`
+}
+
+const formatLongitude = (lon: number) => {
+  const suffix = lon >= 0 ? 'E' : 'W'
+  return `${Math.abs(lon).toFixed(6)}° ${suffix}`
+}
+
+export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(({
   observation,
   selectedCoordinate,
   datasetId,
@@ -75,16 +88,6 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = ({
   const source = metadata?.source || 'HWSD'
   const library = metadata?.library
   const coverageCode = metadata?.codes?.coverage
-
-  const formatLatitude = (lat: number) => {
-    const suffix = lat >= 0 ? 'N' : 'S'
-    return `${Math.abs(lat).toFixed(6)}° ${suffix}`
-  }
-
-  const formatLongitude = (lon: number) => {
-    const suffix = lon >= 0 ? 'E' : 'W'
-    return `${Math.abs(lon).toFixed(6)}° ${suffix}`
-  }
 
   return (
     <CollapsibleSection title="Observation & Dataset Info" sessionKey="gse_collapse_obs">
@@ -160,7 +163,8 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = ({
       </div>
     </CollapsibleSection>
   )
-}
+})
+ObservationSummary.displayName = 'ObservationSummary'
 
 // 2. ProfileSelector
 interface ProfileSelectorProps {
@@ -169,7 +173,7 @@ interface ProfileSelectorProps {
   onChange: (index: number) => void
 }
 
-export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
+export const ProfileSelector: React.FC<ProfileSelectorProps> = React.memo(({
   profiles,
   activeIndex,
   onChange,
@@ -225,7 +229,8 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = ({
       </div>
     </CollapsibleSection>
   )
-}
+})
+ProfileSelector.displayName = 'ProfileSelector'
 
 // 3. ScientificPropertyTable
 interface ScientificPropertyTableProps {
@@ -323,80 +328,89 @@ export const PROPERTY_DEFINITIONS: Record<
   },
 }
 
-export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = ({ layer }) => {
-  const [selectedProp, setSelectedProp] = React.useState<string | null>(null)
+const formatVal = (v: number | null, unit: string) => {
+  if (v === null) return 'N/A'
+  return `${v.toFixed(2)}${unit ? ' ' + unit : ''}`
+}
 
-  const getPropertyValue = (layer: any, path: string[], fallbackName: string): { value: number | null; unit: string } => {
-    let current = layer
-    for (const key of path) {
-      if (current && typeof current === 'object') {
-        current = current[key]
-      } else {
-        current = undefined
-        break
+const formatPh = (v: number | null) => (v !== null ? v.toFixed(2) : 'N/A')
+
+export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = React.memo(({ layer }) => {
+  const [selectedProp, setSelectedProp] = useState<string | null>(null)
+
+  const { sand, silt, clay, rows } = useMemo(() => {
+    const propMap = new Map<string, SoilProperty>()
+    if (layer.properties) {
+      for (const p of layer.properties) {
+        propMap.set(p.property_type.toLowerCase(), p)
       }
     }
-    if (current !== undefined && current !== null) {
-      const unit = layer.properties?.find((p: any) => p.property_type.toLowerCase() === fallbackName.toLowerCase())?.unit || ''
-      return { value: current as number, unit }
+
+    const getProp = (
+      section: Record<string, any> | null | undefined,
+      field: string,
+      fallbackName: string
+    ): { value: number | null; unit: string } => {
+      const directVal = section?.[field]
+      const prop = propMap.get(fallbackName)
+      if (directVal !== undefined && directVal !== null) {
+        return { value: directVal as number, unit: prop?.unit || '' }
+      }
+      if (prop) {
+        return { value: prop.value, unit: prop.unit }
+      }
+      return { value: null, unit: '' }
     }
-    const prop = layer.properties?.find((p: any) => p.property_type.toLowerCase() === fallbackName.toLowerCase())
-    if (prop) {
-      return { value: prop.value, unit: prop.unit }
-    }
-    return { value: null, unit: '' }
-  }
 
-  // Physical Properties
-  const sand = getPropertyValue(layer, ['measurements', 'physical', 'sand'], 'sand')
-  const silt = getPropertyValue(layer, ['measurements', 'physical', 'silt'], 'silt')
-  const clay = getPropertyValue(layer, ['measurements', 'physical', 'clay'], 'clay')
-  const coarse = getPropertyValue(layer, ['measurements', 'physical', 'coarse_fragments'], 'coarse_fragments')
-  const bd = getPropertyValue(layer, ['measurements', 'physical', 'bulk_density'], 'bulk_density')
-  const rbd = getPropertyValue(layer, ['measurements', 'physical', 'ref_bulk_density'], 'ref_bulk_density')
+    const phys = layer.measurements?.physical
+    const chem = layer.measurements?.chemical
+    const hydr = layer.measurements?.hydraulic
 
-  // Chemical Properties
-  const ph = getPropertyValue(layer, ['measurements', 'chemical', 'ph'], 'ph')
-  const oc = getPropertyValue(layer, ['measurements', 'chemical', 'organic_carbon'], 'organic_carbon')
-  const tn = getPropertyValue(layer, ['measurements', 'chemical', 'total_nitrogen'], 'total_nitrogen')
-  const cn = getPropertyValue(layer, ['measurements', 'chemical', 'cn_ratio'], 'cn_ratio')
-  const cecSoil = getPropertyValue(layer, ['measurements', 'chemical', 'cec_soil'], 'cec_soil')
-  const cecClay = getPropertyValue(layer, ['measurements', 'chemical', 'cec_clay'], 'cec_clay')
-  const bs = getPropertyValue(layer, ['measurements', 'chemical', 'base_saturation'], 'base_saturation')
-  const ec = getPropertyValue(layer, ['measurements', 'chemical', 'electrical_conductivity'], 'electrical_conductivity')
-  const caco3 = getPropertyValue(layer, ['measurements', 'chemical', 'calcium_carbonate'], 'calcium_carbonate')
-  const gypsum = getPropertyValue(layer, ['measurements', 'chemical', 'gypsum'], 'gypsum')
+    const sandVal = getProp(phys, 'sand', 'sand')
+    const siltVal = getProp(phys, 'silt', 'silt')
+    const clayVal = getProp(phys, 'clay', 'clay')
+    const coarse = getProp(phys, 'coarse_fragments', 'coarse_fragments')
+    const bd = getProp(phys, 'bulk_density', 'bulk_density')
+    const rbd = getProp(phys, 'ref_bulk_density', 'ref_bulk_density')
 
-  // Hydraulic Properties
-  const awc = getPropertyValue(layer, ['measurements', 'hydraulic', 'available_water_capacity'], 'available_water_capacity')
+    const ph = getProp(chem, 'ph', 'ph')
+    const oc = getProp(chem, 'organic_carbon', 'organic_carbon')
+    const tn = getProp(chem, 'total_nitrogen', 'total_nitrogen')
+    const cn = getProp(chem, 'cn_ratio', 'cn_ratio')
+    const cecSoil = getProp(chem, 'cec_soil', 'cec_soil')
+    const cecClay = getProp(chem, 'cec_clay', 'cec_clay')
+    const bs = getProp(chem, 'base_saturation', 'base_saturation')
+    const ec = getProp(chem, 'electrical_conductivity', 'electrical_conductivity')
+    const caco3 = getProp(chem, 'calcium_carbonate', 'calcium_carbonate')
+    const gypsum = getProp(chem, 'gypsum', 'gypsum')
 
-  const formatVal = (v: number | null, unit: string) => {
-    if (v === null) return 'N/A'
-    return `${v.toFixed(2)}${unit ? ' ' + unit : ''}`
-  }
+    const awc = getProp(hydr, 'available_water_capacity', 'available_water_capacity')
 
-  const rows: {
-    key: string
-    label: string
-    value: number | null
-    unit: string
-    formatter?: (v: number | null, u: string) => string
-  }[] = [
-    { key: 'bd', label: 'Bulk Density', value: bd.value, unit: bd.unit || 'g/cm³' },
-    { key: 'rbd', label: 'Reference Bulk Density', value: rbd.value, unit: rbd.unit || 'g/cm³' },
-    { key: 'coarse', label: 'Coarse Fragments', value: coarse.value, unit: coarse.unit || '%' },
-    { key: 'awc', label: 'Available Water Capacity', value: awc.value, unit: awc.unit || '%' },
-    { key: 'ph', label: 'pH (H₂O)', value: ph.value, unit: '', formatter: (v: number | null, _u: string) => v !== null ? v.toFixed(2) : 'N/A' },
-    { key: 'oc', label: 'Organic Carbon', value: oc.value, unit: oc.unit || '%' },
-    { key: 'tn', label: 'Total Nitrogen', value: tn.value, unit: tn.unit || '%' },
-    { key: 'cn', label: 'C/N Ratio', value: cn.value, unit: cn.unit },
-    { key: 'cecSoil', label: 'CEC Soil', value: cecSoil.value, unit: cecSoil.unit || 'cmol/kg' },
-    { key: 'cecClay', label: 'CEC Clay', value: cecClay.value, unit: cecClay.unit || 'cmol/kg' },
-    { key: 'bs', label: 'Base Saturation', value: bs.value, unit: bs.unit || '%' },
-    { key: 'ec', label: 'Electrical Conductivity (EC)', value: ec.value, unit: ec.unit || 'dS/m' },
-    { key: 'caco3', label: 'Calcium Carbonate', value: caco3.value, unit: caco3.unit || '%' },
-    { key: 'gypsum', label: 'Gypsum', value: gypsum.value, unit: gypsum.unit || '%' },
-  ]
+    const tableRows: {
+      key: string
+      label: string
+      value: number | null
+      unit: string
+      formatter?: (v: number | null, u: string) => string
+    }[] = [
+      { key: 'bd', label: 'Bulk Density', value: bd.value, unit: bd.unit || 'g/cm³' },
+      { key: 'rbd', label: 'Reference Bulk Density', value: rbd.value, unit: rbd.unit || 'g/cm³' },
+      { key: 'coarse', label: 'Coarse Fragments', value: coarse.value, unit: coarse.unit || '%' },
+      { key: 'awc', label: 'Available Water Capacity', value: awc.value, unit: awc.unit || '%' },
+      { key: 'ph', label: 'pH (H₂O)', value: ph.value, unit: '', formatter: formatPh },
+      { key: 'oc', label: 'Organic Carbon', value: oc.value, unit: oc.unit || '%' },
+      { key: 'tn', label: 'Total Nitrogen', value: tn.value, unit: tn.unit || '%' },
+      { key: 'cn', label: 'C/N Ratio', value: cn.value, unit: cn.unit },
+      { key: 'cecSoil', label: 'CEC Soil', value: cecSoil.value, unit: cecSoil.unit || 'cmol/kg' },
+      { key: 'cecClay', label: 'CEC Clay', value: cecClay.value, unit: cecClay.unit || 'cmol/kg' },
+      { key: 'bs', label: 'Base Saturation', value: bs.value, unit: bs.unit || '%' },
+      { key: 'ec', label: 'Electrical Conductivity (EC)', value: ec.value, unit: ec.unit || 'dS/m' },
+      { key: 'caco3', label: 'Calcium Carbonate', value: caco3.value, unit: caco3.unit || '%' },
+      { key: 'gypsum', label: 'Gypsum', value: gypsum.value, unit: gypsum.unit || '%' },
+    ]
+
+    return { sand: sandVal, silt: siltVal, clay: clayVal, rows: tableRows }
+  }, [layer])
 
   return (
     <div className="flex flex-col gap-3 select-none mt-1">
@@ -472,7 +486,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
         })}
       </div>
 
-      {/* Interactive Glossary Detail Card - Shaded background removed, matching normal layout styling */}
+      {/* Interactive Glossary Detail Card */}
       {selectedProp && PROPERTY_DEFINITIONS[selectedProp] ? (
         <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-[13px] leading-relaxed transition-all duration-200 shadow-premium">
           <div className="flex justify-between items-center mb-1 border-b border-theme-border pb-0.5">
@@ -503,7 +517,8 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = (
       )}
     </div>
   )
-}
+})
+ScientificPropertyTable.displayName = 'ScientificPropertyTable'
 
 // 4. LayerList
 interface LayerListProps {
@@ -512,7 +527,7 @@ interface LayerListProps {
   onLayerSelect: (index: number | null) => void
 }
 
-export const LayerList: React.FC<LayerListProps> = ({
+export const LayerList: React.FC<LayerListProps> = React.memo(({
   layers,
   activeLayerIndex,
   onLayerSelect,
@@ -574,14 +589,15 @@ export const LayerList: React.FC<LayerListProps> = ({
       </div>
     </CollapsibleSection>
   )
-}
+})
+LayerList.displayName = 'LayerList'
 
 // 5. ClassificationCard
 interface ClassificationCardProps {
   profile: SoilProfile
 }
 
-export const ClassificationCard: React.FC<ClassificationCardProps> = ({ profile }) => {
+export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(({ profile }) => {
   const classification = profile.classification
   const hydro = profile.hydrologic_context
   const limitations = profile.land_limitations
@@ -708,4 +724,5 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = ({ profile 
       </div>
     </CollapsibleSection>
   )
-}
+})
+ClassificationCard.displayName = 'ClassificationCard'

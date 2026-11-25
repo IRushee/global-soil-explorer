@@ -1,15 +1,29 @@
 import { Coordinate, SearchProvider, SearchResultItem } from '../types'
 import { logger } from '../utils/logger'
 
+const MAX_SEARCH_CACHE = 50
+const searchCache = new Map<string, SearchResultItem[]>()
+
 // OpenStreetMap Nominatim Search Provider Implementation
 export class NominatimSearchProvider implements SearchProvider {
   id = 'nominatim'
   name = 'OpenStreetMap Nominatim'
 
-  async search(query: string, bounds?: [[number, number], [number, number]]): Promise<SearchResultItem[]> {
-    if (!query || query.trim().length < 2) return []
+  async search(
+    query: string,
+    bounds?: [[number, number], [number, number]],
+    signal?: AbortSignal
+  ): Promise<SearchResultItem[]> {
+    const trimmed = query?.trim() || ''
+    if (trimmed.length < 2) return []
+
+    const boundsKey = bounds ? bounds.flat().join(',') : 'global'
+    const cacheKey = `${trimmed.toLowerCase()}|${boundsKey}`
+    const cached = searchCache.get(cacheKey)
+    if (cached) return cached
+
     try {
-      let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=6&addressdetails=1`
+      let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&limit=6&addressdetails=1`
       if (bounds) {
         // bounds: [[west, south], [east, north]]
         const [[west, south], [east, north]] = bounds
@@ -17,6 +31,7 @@ export class NominatimSearchProvider implements SearchProvider {
       }
 
       const response = await fetch(url, {
+        signal,
         headers: {
           'Accept': 'application/json',
           'User-Agent': 'Global-Soil-Explorer-WebGIS'
@@ -28,7 +43,7 @@ export class NominatimSearchProvider implements SearchProvider {
       const data = await response.json()
       if (!Array.isArray(data)) return []
 
-      return data.map((item: any, idx: number) => {
+      const results: SearchResultItem[] = data.map((item: any, idx: number) => {
         const address = item.address || {}
         // Resolve a short, clean label
         const city = address.city || address.town || address.village || address.suburb || ''
@@ -48,7 +63,20 @@ export class NominatimSearchProvider implements SearchProvider {
           score: 1.0 - idx * 0.1,
         }
       })
-    } catch (e) {
+
+      if (searchCache.size >= MAX_SEARCH_CACHE) {
+        const oldestKey = searchCache.keys().next().value
+        if (oldestKey !== undefined) {
+          searchCache.delete(oldestKey)
+        }
+      }
+      searchCache.set(cacheKey, results)
+
+      return results
+    } catch (e: any) {
+      if (e?.name === 'AbortError') {
+        return []
+      }
       logger.error('Nominatim search failed:', e)
       return []
     }

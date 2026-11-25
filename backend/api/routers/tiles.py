@@ -4,6 +4,7 @@ import hashlib
 import logging
 import threading
 from collections import OrderedDict
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
@@ -17,7 +18,42 @@ VALID_HORIZONS = {"D1", "D2", "D3", "D4", "D5", "D6", "D7"}
 _MAX_TILE_CACHE_SIZE = 4096
 
 _TILE_CACHE_LOCK = threading.Lock()
+_LAYER_CACHE_LOCK = threading.Lock()
 _TILE_MEMORY_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+
+
+def _get_or_load_layer_cache(
+    tile_generator: Any,
+    tile_caches: dict[str, dict[int, Any]],
+    store_key: str,
+    layer_id: str,
+    norm_horizon: str,
+) -> dict[int, Any]:
+    """Return cached SMU property mapping, loading from SQLite under lock on miss."""
+    cached = tile_caches.get(store_key)
+    if cached is not None:
+        return cached
+    with _LAYER_CACHE_LOCK:
+        cached = tile_caches.get(store_key)
+        if cached is not None:
+            return cached
+        try:
+            loaded: dict[int, Any] = tile_generator.load_layer_cache(
+                layer_id, norm_horizon
+            )
+            tile_caches[store_key] = loaded
+            return loaded
+        except Exception as e:
+            logger.error(
+                "Failed to load soil property mapping '%s': %s",
+                store_key,
+                e,
+                exc_info=True,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="Internal server error loading tile dataset mapping.",
+            )
 
 
 @router.get("/tiles/{layer_id}/{z}/{x}/{y}.mvt")
@@ -69,26 +105,13 @@ def get_tile(  # noqa: PLR0913
         tile_mvt, etag = cached_entry
     else:
         store_key = f"{layer_id}_{norm_horizon}"
-        if store_key not in tile_caches:
-            try:
-                tile_caches[store_key] = tile_generator.load_layer_cache(
-                    layer_id, norm_horizon
-                )
-            except Exception as e:
-                logger.error(
-                    "Failed to load soil property mapping '%s': %s",
-                    store_key,
-                    e,
-                    exc_info=True,
-                )
-                raise HTTPException(
-                    status_code=500,
-                    detail="Internal server error loading tile dataset mapping.",
-                )
+        layer_cache = _get_or_load_layer_cache(
+            tile_generator, tile_caches, store_key, layer_id, norm_horizon
+        )
 
         try:
             tile_mvt = tile_generator.generate_tile(
-                z, x, y, {layer_id: tile_caches[store_key]}
+                z, x, y, {layer_id: layer_cache}
             )
             etag = f'"v2_{hashlib.md5(tile_mvt).hexdigest()}"'
             with _TILE_CACHE_LOCK:

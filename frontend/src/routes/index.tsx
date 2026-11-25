@@ -1,7 +1,10 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { createBrowserRouter, RouterProvider as ReactRouterProvider } from 'react-router-dom'
 import { AppShell } from '../layouts/AppShell'
-import { NotFound } from '../layouts/NotFound'
+
+const NotFound = lazy(() =>
+  import('../layouts/NotFound').then((m) => ({ default: m.NotFound }))
+)
 
 const router = createBrowserRouter([
   {
@@ -10,7 +13,11 @@ const router = createBrowserRouter([
   },
   {
     path: '*',
-    element: <NotFound />,
+    element: (
+      <Suspense fallback={<div className="h-screen w-screen bg-theme-bg" />}>
+        <NotFound />
+      </Suspense>
+    ),
   },
 ])
 

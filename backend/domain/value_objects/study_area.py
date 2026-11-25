@@ -126,7 +126,10 @@ class PolygonStudyArea(StudyArea):
 
     def contains(self, coordinate: Coordinate) -> bool:
         """Check point-in-polygon containment using ray casting."""
-        lat, lon = coordinate.latitude, coordinate.longitude
+        return self._contains_point(coordinate.latitude, coordinate.longitude)
+
+    def _contains_point(self, lat: float, lon: float) -> bool:
+        """Check point-in-polygon containment for raw (lat, lon) coordinates."""
         if not (
             self._min_lat <= lat <= self._max_lat
             and self._min_lon <= lon <= self._max_lon
@@ -156,8 +159,7 @@ class PolygonStudyArea(StudyArea):
         while lat <= self._max_lat:
             lon = self._min_lon + cell_size_deg / 2.0
             while lon <= self._max_lon:
-                coord = Coordinate(lat, lon)
-                if self.contains(coord):
+                if self._contains_point(lat, lon):
                     yield (round(lat, 6), round(lon, 6))
                 lon += cell_size_deg
             lat += cell_size_deg

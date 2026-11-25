@@ -73,52 +73,110 @@ class ZonalStatisticsService:
         values: list[float] = []
         soil_class_counts: dict[str, float] = {}
         target_bounds = HORIZON_DEPTH_BOUNDS.get(depth_layer.upper())
+        prop_raw = property_name.lower()
+        prop_clean = PROPERTY_ALIASES.get(prop_raw, prop_raw)
 
         spatial_lookup = getattr(self.application_service, "_spatial_lookup", None)
         repository = getattr(self.application_service, "_repository", None)
         smu_cache: dict[int, Any] = {}
+        smu_summary_cache: dict[
+            int, tuple[list[tuple[str, float]], list[float]]
+        ] = {}
+        use_fast_smu_cache = spatial_lookup is not None and repository is not None
 
         # Sample grid mask within StudyArea
         for lat, lon in study_area.get_grid_mask(cell_size_deg=cell_size_deg):
             try:
-                obs = self._resolve_observation(
-                    Coordinate(lat, lon), spatial_lookup, repository, smu_cache
+                coord = Coordinate(lat, lon)
+                summary = self._resolve_point_summary(
+                    coord,
+                    spatial_lookup,
+                    repository,
+                    smu_cache,
+                    smu_summary_cache if use_fast_smu_cache else None,
+                    target_bounds,
+                    prop_raw,
+                    prop_clean,
                 )
-                if not obs or not obs.profiles:
+                if summary is None:
                     continue
-
-                for profile in obs.profiles:
-                    share = (
-                        profile.composition_share
-                        if profile.composition_share is not None
-                        else 1.0
-                    )
-                    class_name = profile.classification.class_name
+                class_shares, smu_vals = summary
+                for class_name, share in class_shares:
                     soil_class_counts[class_name] = (
                         soil_class_counts.get(class_name, 0.0) + share
                     )
-
-                    for layer in profile.layers:
-                        if target_bounds is not None and (
-                            layer.top_depth_cm != target_bounds[0]
-                            or layer.bottom_depth_cm != target_bounds[1]
-                        ):
-                            continue
-                        val = self._extract_property_value(layer, property_name)
-                        if val is not None and math.isfinite(val):
-                            values.append(val)
+                if smu_vals:
+                    values.extend(smu_vals)
             except Exception:
                 continue
 
+        return self._format_zonal_result(
+            study_area.id,
+            property_name,
+            depth_layer,
+            values,
+            soil_class_counts,
+        )
+
+    def _resolve_point_summary(  # noqa: PLR0913
+        self,
+        coord: Coordinate,
+        spatial_lookup: Any,
+        repository: Any,
+        smu_cache: dict[int, Any],
+        smu_summary_cache: dict[
+            int, tuple[list[tuple[str, float]], list[float]]
+        ] | None,
+        target_bounds: tuple[float, float] | None,
+        prop_raw: str,
+        prop_clean: str,
+    ) -> tuple[list[tuple[str, float]], list[float]] | None:
+        """Resolve a grid point to its cached (class_shares, values) summary."""
+        if smu_summary_cache is not None:
+            smu_id = spatial_lookup.resolve(coord)
+            if smu_id is None:
+                return None
+            summary = smu_summary_cache.get(smu_id)
+            if summary is None:
+                obs = smu_cache.get(smu_id)
+                if obs is None and smu_id not in smu_cache:
+                    try:
+                        obs = repository.get_by_key(smu_id)
+                    except KeyError:
+                        obs = None
+                    smu_cache[smu_id] = obs
+                summary = (
+                    self._summarize_observation(
+                        obs, target_bounds, prop_raw, prop_clean
+                    )
+                    if obs and obs.profiles
+                    else ([], [])
+                )
+                smu_summary_cache[smu_id] = summary
+            return summary
+
+        obs = self._resolve_observation(coord, spatial_lookup, repository, smu_cache)
+        if not obs or not obs.profiles:
+            return None
+        return self._summarize_observation(obs, target_bounds, prop_raw, prop_clean)
+
+    @staticmethod
+    def _format_zonal_result(
+        study_area_id: str,
+        property_name: str,
+        depth_layer: str,
+        values: list[float],
+        soil_class_counts: dict[str, float],
+    ) -> dict[str, Any]:
+        """Compute summary statistics dictionary from accumulated zone values."""
         dominant_class = (
             max(soil_class_counts, key=lambda k: soil_class_counts[k])
             if soil_class_counts
             else None
         )
-
         if not values:
             return {
-                "study_area_id": study_area.id,
+                "study_area_id": study_area_id,
                 "property_name": property_name,
                 "depth_layer": depth_layer,
                 "count": 0,
@@ -137,7 +195,7 @@ class ZonalStatisticsService:
         std_dev = math.sqrt(variance)
 
         return {
-            "study_area_id": study_area.id,
+            "study_area_id": study_area_id,
             "property_name": property_name,
             "depth_layer": depth_layer,
             "count": n,
@@ -148,13 +206,49 @@ class ZonalStatisticsService:
             "dominant_soil_class": dominant_class,
         }
 
+    def _summarize_observation(
+        self,
+        obs: Any,
+        target_bounds: tuple[float, float] | None,
+        prop_raw: str,
+        prop_clean: str,
+    ) -> tuple[list[tuple[str, float]], list[float]]:
+        """Extract class shares and matching horizon property values for an SMU."""
+        class_shares: list[tuple[str, float]] = []
+        vals: list[float] = []
+        for profile in obs.profiles:
+            share = (
+                profile.composition_share
+                if profile.composition_share is not None
+                else 1.0
+            )
+            class_shares.append((profile.classification.class_name, share))
+
+            for layer in profile.layers:
+                if target_bounds is not None and (
+                    layer.top_depth_cm != target_bounds[0]
+                    or layer.bottom_depth_cm != target_bounds[1]
+                ):
+                    continue
+                val = self._extract_property_value_normalized(
+                    layer, prop_raw, prop_clean
+                )
+                if val is not None and math.isfinite(val):
+                    vals.append(val)
+        return class_shares, vals
+
     def _extract_property_value(self, layer: Any, property_name: str) -> float | None:
         """Extract numeric soil property value from a SoilLayer."""
         prop_raw = property_name.lower()
         prop_clean = PROPERTY_ALIASES.get(prop_raw, prop_raw)
+        return self._extract_property_value_normalized(layer, prop_raw, prop_clean)
 
-        if hasattr(layer, "measurements") and layer.measurements is not None:
-            meas = layer.measurements
+    def _extract_property_value_normalized(
+        self, layer: Any, prop_raw: str, prop_clean: str
+    ) -> float | None:
+        """Extract numeric soil property using pre-normalized property keys."""
+        meas = getattr(layer, "measurements", None)
+        if meas is not None:
             for category in ("physical", "chemical", "hydraulic"):
                 cat_obj = getattr(meas, category, None)
                 if cat_obj is None:
@@ -166,8 +260,9 @@ class ZonalStatisticsService:
                 if val is not None:
                     return float(val)
 
-        if hasattr(layer, "properties"):
-            for p in layer.properties:
+        props = getattr(layer, "properties", None)
+        if props:
+            for p in props:
                 ptype = getattr(p, "property_type", "")
                 ptype_str = getattr(ptype, "value", str(ptype)).lower()
                 if ptype_str in (prop_raw, prop_clean):
