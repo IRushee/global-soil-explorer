@@ -6,10 +6,18 @@ import struct
 import zipfile
 from pathlib import Path
 
+import mapbox_vector_tile  # type: ignore[import-untyped]
+import pytest
+
 from backend.domain import Coordinate
 from backend.processing.extract import extract_archive
 from backend.processing.shared.config import PreprocessingConfig
-from backend.processing.tile_generator import TileGenerator
+from backend.processing.tile_generator import (
+    _EMPTY_TILE_BYTES,
+    TileGenerator,
+    _project_tile_cols,
+    _project_tile_rows,
+)
 from backend.processing.validate import validate_hwsd_dataset
 from backend.spatial.compressed_raster import build_bilz_from_raster
 from backend.spatial.raster_lookup import BILRasterSpatialLookupService
@@ -170,5 +178,88 @@ def test_tile_generator_vertical_rect_merge_and_decode(tmp_path: Path) -> None:
         assert set(features) == {100, 200}
         assert features[100]["properties"]["ph"] == 6.2
         assert features[200]["properties"]["texture_class"] == 3
+    finally:
+        gen.close()
+
+
+def test_tile_generator_empty_ocean_fast_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify all-nodata ocean tiles return _EMPTY_TILE_BYTES without MVT encoding."""
+    hdr_path = tmp_path / "HWSD2.hdr"
+    _write_sample_hdr(hdr_path)
+    raw_bil = tmp_path / "HWSD2.bil"
+    raw_bil.write_bytes(struct.pack("<16H", *([65535] * 16)))
+    bilz_path = build_bilz_from_raster(raw_bil, hdr_path, tmp_path / "HWSD2.bilz")
+
+    db_path = tmp_path / "hwsd.db"
+    sqlite3.connect(str(db_path)).close()
+
+    def _fail_encode(*args: object, **kwargs: object) -> bytes:
+        raise AssertionError("mapbox_vector_tile.encode should not run for ocean tiles")
+
+    monkeypatch.setattr(mapbox_vector_tile, "encode", _fail_encode)
+
+    gen = TileGenerator(bilz_path, db_path)
+    try:
+        mvt = gen.generate_tile(2, 0, 0, {"hwsd_ph": {}})
+        assert mvt is _EMPTY_TILE_BYTES
+        decoded = mapbox_vector_tile.decode(mvt)
+        assert decoded["soil"]["features"] == []
+    finally:
+        gen.close()
+
+
+def test_tile_generator_grid_cache_and_mixed_single_multi_rects(tmp_path: Path) -> None:
+    """Verify projection caching across tiles and valid single+multi-rect MVT output."""
+    hdr_path = tmp_path / "HWSD2.hdr"
+    _write_sample_hdr(hdr_path)
+    raw_bil = tmp_path / "HWSD2.bil"
+    # SMU 100 forms an L-shape (multi-rect), SMU 200 forms a single 2x2 block (single-rect)
+    pixels = [
+        100, 100, 200, 200,
+        100, 65535, 200, 200,
+        100, 65535, 65535, 65535,
+        65535, 65535, 65535, 65535,
+    ]
+    raw_bil.write_bytes(struct.pack("<16H", *pixels))
+    bilz_path = build_bilz_from_raster(raw_bil, hdr_path, tmp_path / "HWSD2.bilz")
+
+    db_path = tmp_path / "hwsd.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        'CREATE TABLE "HWSD2_LAYERS" ("ID" TEXT PRIMARY KEY, "HWSD2_SMU_ID" INTEGER, '
+        '"SEQUENCE" INTEGER, "LAYER" TEXT, "PH_WATER" REAL)'
+    )
+    conn.execute(
+        'INSERT INTO "HWSD2_LAYERS" VALUES '
+        '("100_1_D1", 100, 1, "D1", 5.5), '
+        '("200_1_D1", 200, 1, "D1", 7.1)'
+    )
+    conn.commit()
+    conn.close()
+
+    _project_tile_cols.cache_clear()
+    _project_tile_rows.cache_clear()
+
+    gen = TileGenerator(bilz_path, db_path)
+    try:
+        cols_a, rows_a = gen._compute_tile_grid(2, 1, 1)
+        cols_b, rows_b = gen._compute_tile_grid(2, 2, 1)
+        cols_c, rows_c = gen._compute_tile_grid(2, 1, 2)
+        assert rows_a == rows_b
+        assert cols_a == cols_c
+        assert rows_a != rows_c
+        assert cols_a != cols_b
+        assert _project_tile_rows.cache_info().hits >= 1
+        assert _project_tile_cols.cache_info().hits >= 1
+
+        cache = gen.load_layer_cache("hwsd_ph", "D1")
+        mvt = gen.generate_tile(0, 0, 0, {"hwsd_ph": cache})
+        decoded = mapbox_vector_tile.decode(mvt)
+        features = {f["id"]: f for f in decoded["soil"]["features"]}
+        assert set(features) == {100, 200}
+        assert features[100]["properties"]["ph"] == 5.5
+        assert features[200]["properties"]["ph"] == 7.1
     finally:
         gen.close()

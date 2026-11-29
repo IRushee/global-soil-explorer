@@ -292,4 +292,150 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
 
     getSpy.mockRestore()
   })
+
+  // 15. Lazy Overlay Layer Registration on Visibility Toggle (and no redundant -line layer)
+  test('MapLibreRenderer defers source/layer creation until visible and cleans up on removeLayer', () => {
+    const renderer = new MapLibreRenderer()
+    const sources = new Map<string, any>()
+    const layers = new Map<string, any>()
+
+    const mockMap = {
+      getSource: vi.fn((id: string) => sources.get(id)),
+      addSource: vi.fn((id: string, spec: any) => { sources.set(id, spec) }),
+      removeSource: vi.fn((id: string) => { sources.delete(id) }),
+      getLayer: vi.fn((id: string) => layers.get(id)),
+      addLayer: vi.fn((spec: any) => { layers.set(spec.id, spec) }),
+      removeLayer: vi.fn((id: string) => { layers.delete(id) }),
+      setLayoutProperty: vi.fn((id: string, prop: string, val: any) => {
+        const l = layers.get(id)
+        if (l) l.layout = { ...l.layout, [prop]: val }
+      }),
+      setPaintProperty: vi.fn((id: string, prop: string, val: any) => {
+        const l = layers.get(id)
+        if (l) l.paint = { ...l.paint, [prop]: val }
+      }),
+      moveLayer: vi.fn(),
+      remove: vi.fn(),
+    }
+
+    ;(renderer as any).mapInstance = mockMap
+    ;(renderer as any).isMapReady = true
+
+    const hiddenLayer: any = {
+      id: 'hwsd_ph',
+      title: 'Soil pH',
+      description: 'Topsoil pH',
+      dataset: 'HWSD v2.0',
+      category: 'chemical',
+      renderer: 'maplibre',
+      type: 'vector',
+      geometryType: 'fill',
+      sourceUrl: '/tiles/world/hwsd_ph/{z}/{x}/{y}.mvt',
+      visible: false,
+      opacity: 0.75,
+      minZoom: 0,
+      maxZoom: 18,
+      queryable: true,
+      downloadable: true,
+      exportable: true,
+      cachePolicy: { maxAgeSeconds: 3600, persist: true },
+      refreshPolicy: 'never',
+      dependencies: [],
+      units: 'pH',
+      supportedStudyAreas: ['world'],
+      legend: { type: 'continuous', title: 'pH', unit: 'pH', colors: ['#ef4444', '#10b981'], labels: ['4', '8'] },
+      styleRule: { type: 'continuous', property: 'ph', colorRamp: { colors: ['#ef4444', '#10b981'], stops: [4, 8] } },
+    }
+
+    // Adding a hidden layer must NOT create MapLibre sources or layers yet
+    renderer.addLayer(hiddenLayer)
+    expect(mockMap.addSource).not.toHaveBeenCalled()
+    expect(mockMap.addLayer).not.toHaveBeenCalled()
+    expect(renderer.hasMapLayer('hwsd_ph')).toBe(false)
+
+    // Updating opacity while still hidden must NOT materialize the layer
+    renderer.updateLayer('hwsd_ph', { opacity: 0.5 })
+    expect(mockMap.addSource).not.toHaveBeenCalled()
+    expect(mockMap.addLayer).not.toHaveBeenCalled()
+
+    // Toggling visible: true materializes exactly one fill layer (no -line layer) with latest opacity
+    renderer.updateLayer('hwsd_ph', { visible: true })
+    expect(mockMap.addSource).toHaveBeenCalledTimes(1)
+    expect(mockMap.addLayer).toHaveBeenCalledTimes(1)
+    expect(layers.has('hwsd_ph')).toBe(true)
+    expect(layers.has('hwsd_ph-line')).toBe(false)
+    expect(layers.get('hwsd_ph').paint['fill-opacity']).toBe(0.5)
+    expect(renderer.hasMapLayer('hwsd_ph')).toBe(true)
+
+    // Toggling visible: false updates layout property without re-adding
+    renderer.updateLayer('hwsd_ph', { visible: false })
+    expect(mockMap.setLayoutProperty).toHaveBeenCalledWith('hwsd_ph', 'visibility', 'none')
+    expect(mockMap.addSource).toHaveBeenCalledTimes(1)
+
+    // Removing cleans up both layer and source
+    renderer.removeLayer('hwsd_ph')
+    expect(mockMap.removeLayer).toHaveBeenCalledWith('hwsd_ph')
+    expect(mockMap.removeSource).toHaveBeenCalledWith('src-hwsd_ph')
+    expect(renderer.hasMapLayer('hwsd_ph')).toBe(false)
+
+    renderer.destroy()
+  })
+
+  // 16. Event Listener Registration and Cleanup (on / off)
+  test('MapLibreRenderer and ScientificRenderingEngine cleanly unbind listeners via off()', async () => {
+    const { mapRenderer } = await import('../map/wrapper')
+    const { scientificRenderingEngine } = await import('../map/renderingEngine')
+
+    const renderer = new MapLibreRenderer()
+    const listeners = new Map<string, Set<(e: any) => void>>()
+
+    const mockMap = {
+      on: vi.fn((event: string, fn: (e: any) => void) => {
+        if (!listeners.has(event)) listeners.set(event, new Set())
+        listeners.get(event)!.add(fn)
+      }),
+      off: vi.fn((event: string, fn: (e: any) => void) => {
+        listeners.get(event)?.delete(fn)
+      }),
+      remove: vi.fn(),
+    }
+
+    ;(renderer as any).mapInstance = mockMap
+    ;(renderer as any).isMapReady = true
+
+    const mouseMoveSpy = vi.fn()
+    const moveSpy = vi.fn()
+
+    renderer.on('mousemove', mouseMoveSpy)
+    renderer.on('move', moveSpy)
+    expect(listeners.get('mousemove')?.size).toBe(1)
+    expect(listeners.get('move')?.size).toBe(1)
+
+    // Emit mock mousemove & move events
+    listeners.get('mousemove')?.forEach((fn) => fn({ lngLat: { lat: 12.3, lng: 45.6 }, point: { x: 10, y: 20 } }))
+    listeners.get('move')?.forEach((fn) => fn({}))
+    expect(mouseMoveSpy).toHaveBeenCalledOnce()
+    expect(mouseMoveSpy.mock.calls[0][0].coordinate).toEqual({ latitude: 12.3, longitude: 45.6 })
+    expect(moveSpy).toHaveBeenCalledOnce()
+
+    // Unregister via off() — wrapped mousemove handler must also be removed
+    renderer.off('mousemove', mouseMoveSpy)
+    renderer.off('move', moveSpy)
+    expect(listeners.get('mousemove')?.size).toBe(0)
+    expect(listeners.get('move')?.size).toBe(0)
+
+    listeners.get('mousemove')?.forEach((fn) => fn({ lngLat: { lat: 1, lng: 2 }, point: { x: 0, y: 0 } }))
+    listeners.get('move')?.forEach((fn) => fn({}))
+    expect(mouseMoveSpy).toHaveBeenCalledOnce()
+    expect(moveSpy).toHaveBeenCalledOnce()
+
+    renderer.destroy()
+
+    // Verify ScientificRenderingEngine.off delegates to mapRenderer.off
+    const offSpy = vi.spyOn(mapRenderer, 'off')
+    const handler = vi.fn()
+    scientificRenderingEngine.off('mousemove', handler)
+    expect(offSpy).toHaveBeenCalledWith('mousemove', handler)
+    offSpy.mockRestore()
+  })
 })

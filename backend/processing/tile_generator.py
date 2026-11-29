@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import array
+import hashlib
 import math
 import os
 import re
@@ -10,7 +11,8 @@ import sqlite3
 import sys
 import threading
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +42,121 @@ _MVT_OPTIONS = {
     "y_coord_down": True,
     "check_winding_order": False,
 }
+_EMPTY_TILE_BYTES: bytes = mapbox_vector_tile.encode(
+    {"name": "soil", "features": []},
+    default_options=_MVT_OPTIONS,
+)
+_EMPTY_TILE_ETAG: str = f'"v2_{hashlib.md5(_EMPTY_TILE_BYTES).hexdigest()}"'
 _IS_LITTLE_ENDIAN = sys.byteorder == "little"
+_GRID_PROJECTION_CACHE_SIZE = 4096
+
+
+@lru_cache(maxsize=_GRID_PROJECTION_CACHE_SIZE)
+def _project_tile_cols(
+    z: int,
+    x: int,
+    ncols: int,
+    min_lon: float,
+    xdim: float,
+) -> tuple[int, ...]:
+    """Project tile pixel columns for (z, x) to raster column indices."""
+    scale = float(1 << z)
+    x_step = (1.0 / scale) / GRID_SIZE
+    x_base = (x / scale) + 0.5 * x_step
+    inv_xdim = 1.0 / xdim
+    max_col = ncols - 1
+    return tuple(
+        max(
+            0,
+            min(
+                max_col,
+                int(((x_base + i * x_step) * 360.0 - 180.0 - min_lon) * inv_xdim),
+            ),
+        )
+        for i in range(GRID_SIZE)
+    )
+
+
+@lru_cache(maxsize=_GRID_PROJECTION_CACHE_SIZE)
+def _project_tile_rows(
+    z: int,
+    y: int,
+    nrows: int,
+    max_lat: float,
+    ydim: float,
+) -> tuple[int, ...]:
+    """Project tile pixel rows for (z, y) to Web Mercator raster row indices."""
+    scale = float(1 << z)
+    y_step = (1.0 / scale) / GRID_SIZE
+    y_base = (y / scale) + 0.5 * y_step
+    inv_ydim = 1.0 / ydim
+    max_row = nrows - 1
+    return tuple(
+        max(
+            0,
+            min(
+                max_row,
+                int(
+                    (
+                        max_lat
+                        - math.degrees(
+                            math.atan(
+                                math.sinh(
+                                    math.pi * (1.0 - 2.0 * (y_base + j * y_step))
+                                )
+                            )
+                        )
+                    )
+                    * inv_ydim
+                ),
+            ),
+        )
+        for j in range(GRID_SIZE)
+    )
+
+
+def _smooth_geoms_fallback(
+    geoms: list[Any], smooth_radius: float
+) -> list[Any]:
+    """Per-geometry smoothing fallback if vectorized buffer raises an exception."""
+    smoothed: list[Any] = []
+    for geom in geoms:
+        try:
+            buffered = shapely.buffer(
+                shapely.buffer(geom, smooth_radius, quad_segs=2, join_style=1),
+                -smooth_radius,
+                quad_segs=2,
+                join_style=1,
+            )
+            smoothed.append(geom if buffered.is_empty else buffered)
+        except Exception:
+            smoothed.append(geom)
+    return smoothed
+
+
+def _process_multi_geoms(geoms: list[Any]) -> Any:
+    """Vectorized smooth, simplify, snap-to-grid, and MVT orient in C (GEOS)."""
+    smooth_radius = CELL_SIZE * 0.35
+    simplify_tol = CELL_SIZE * 0.1
+    try:
+        buffered = shapely.buffer(
+            shapely.buffer(geoms, smooth_radius, quad_segs=2, join_style=1),
+            -smooth_radius,
+            quad_segs=2,
+            join_style=1,
+        )
+        smoothed: Any = [
+            orig if b.is_empty else b for orig, b in zip(geoms, buffered)
+        ]
+    except Exception:
+        smoothed = _smooth_geoms_fallback(geoms, smooth_radius)
+
+    simplified = shapely.simplify(smoothed, simplify_tol, preserve_topology=True)
+    # Snap to integer tile grid and enforce MVT winding order in C (GEOS)
+    # so mapbox_vector_tile can skip per-ring Python Polygon/orient passes.
+    return shapely.orient_polygons(
+        shapely.set_precision(simplified, 1.0), exterior_cw=False
+    )
 
 
 def _append_merged_rect(
@@ -319,8 +435,8 @@ class TileGenerator:
 
     def _extract_smu_rects(
         self,
-        rows: list[int],
-        cols: list[int],
+        rows: Sequence[int],
+        cols: Sequence[int],
         col_min: int,
         row_width: int,
         row_buffers: dict[int, bytes | memoryview],
@@ -342,7 +458,7 @@ class TileGenerator:
 
         col_deltas = [c - col_min for c in cols]
         min_buf_len = row_width * 2
-        nodata = self.nodata
+        nodata_vals = (0, self.nodata)
         smu_rects: dict[int, list[tuple[int, int, int, int]]] = defaultdict(list)
 
         for r_idx, y0, y1 in row_spans:
@@ -355,7 +471,7 @@ class TileGenerator:
 
             for i, delta in enumerate(col_deltas):
                 smu_id: int | None = pixels[delta]
-                if smu_id in (0, nodata):
+                if smu_id in nodata_vals:
                     smu_id = None
 
                 if smu_id != current_smu:
@@ -375,8 +491,8 @@ class TileGenerator:
 
     def _extract_smu_runs(
         self,
-        rows: list[int],
-        cols: list[int],
+        rows: Sequence[int],
+        cols: Sequence[int],
         col_min: int,
         row_width: int,
         row_buffers: dict[int, bytes | memoryview],
@@ -392,54 +508,18 @@ class TileGenerator:
             for smu_id, smu_rect_list in rects.items()
         }
 
+    def _compute_tile_grid_cached(
+        self, z: int, x: int, y: int
+    ) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        """Return cached (cols, rows) raster index projections for tile (z, x, y)."""
+        cols = _project_tile_cols(z, x, self.ncols, self.min_lon, self.xdim)
+        rows = _project_tile_rows(z, y, self.nrows, self.max_lat, self.ydim)
+        return cols, rows
+
     def _compute_tile_grid(self, z: int, x: int, y: int) -> tuple[list[int], list[int]]:
         """Map tile pixel grid (256x256) to raster (cols, rows) indices."""
-        scale = float(1 << z)
-        x_step = (1.0 / scale) / GRID_SIZE
-        y_step = x_step
-        x_base = (x / scale) + 0.5 * x_step
-        y_base = (y / scale) + 0.5 * y_step
-
-        inv_xdim = 1.0 / self.xdim
-        inv_ydim = 1.0 / self.ydim
-        max_col = self.ncols - 1
-        max_row = self.nrows - 1
-        min_lon = self.min_lon
-        max_lat = self.max_lat
-
-        cols = [
-            max(
-                0,
-                min(
-                    max_col,
-                    int(((x_base + i * x_step) * 360.0 - 180.0 - min_lon) * inv_xdim),
-                ),
-            )
-            for i in range(GRID_SIZE)
-        ]
-        rows = [
-            max(
-                0,
-                min(
-                    max_row,
-                    int(
-                        (
-                            max_lat
-                            - math.degrees(
-                                math.atan(
-                                    math.sinh(
-                                        math.pi * (1.0 - 2.0 * (y_base + j * y_step))
-                                    )
-                                )
-                            )
-                        )
-                        * inv_ydim
-                    ),
-                ),
-            )
-            for j in range(GRID_SIZE)
-        ]
-        return cols, rows
+        cols, rows = self._compute_tile_grid_cached(z, x, y)
+        return list(cols), list(rows)
 
     @staticmethod
     def _build_tile_features(
@@ -447,86 +527,94 @@ class TileGenerator:
         caches: dict[str, dict[int, Any]],
     ) -> list[dict[str, Any]]:
         """Construct smoothed, simplified Shapely features with active properties."""
-        features: list[dict[str, Any]] = []
-        smooth_radius = CELL_SIZE * 0.35
-        simplify_tol = CELL_SIZE * 0.1
+        if not smu_rects:
+            return []
+
         active_caches = [
             (prop_name, cache)
             for prop_name, cache_key in _PROP_CACHE_MAPPING
             if (cache := caches.get(cache_key))
         ]
 
-        geoms: list[Any] = []
-        feature_meta: list[tuple[int, dict[str, Any]]] = []
+        single_xmins: list[float] = []
+        single_ymins: list[float] = []
+        single_xmaxs: list[float] = []
+        single_ymaxs: list[float] = []
+        single_ids: list[int] = []
 
+        multi_xmins: list[float] = []
+        multi_ymins: list[float] = []
+        multi_xmaxs: list[float] = []
+        multi_ymaxs: list[float] = []
+        multi_slices: list[tuple[int, int]] = []
+        multi_ids: list[int] = []
+
+        rect_idx = 0
         for smu_id, rects in smu_rects.items():
             if len(rects) == 1:
                 y0, y1, rs, re = rects[0]
-                geom = shapely.box(
-                    rs * CELL_SIZE,
-                    y0 * CELL_SIZE,
-                    (re + 1) * CELL_SIZE,
-                    (y1 + 1) * CELL_SIZE,
-                )
+                single_xmins.append(rs * CELL_SIZE)
+                single_ymins.append(y0 * CELL_SIZE)
+                single_xmaxs.append((re + 1) * CELL_SIZE)
+                single_ymaxs.append((y1 + 1) * CELL_SIZE)
+                single_ids.append(smu_id)
             else:
-                xmins = [r[2] * CELL_SIZE for r in rects]
-                ymins = [r[0] * CELL_SIZE for r in rects]
-                xmaxs = [(r[3] + 1) * CELL_SIZE for r in rects]
-                ymaxs = [(r[1] + 1) * CELL_SIZE for r in rects]
-                geom = shapely.union_all(shapely.box(xmins, ymins, xmaxs, ymaxs))
+                start = rect_idx
+                for y0, y1, rs, re in rects:
+                    multi_xmins.append(rs * CELL_SIZE)
+                    multi_ymins.append(y0 * CELL_SIZE)
+                    multi_xmaxs.append((re + 1) * CELL_SIZE)
+                    multi_ymaxs.append((y1 + 1) * CELL_SIZE)
+                rect_idx += len(rects)
+                multi_slices.append((start, rect_idx))
+                multi_ids.append(smu_id)
 
-            if geom.is_empty:
-                continue
-
-            try:
-                buffered = shapely.buffer(
-                    shapely.buffer(geom, smooth_radius, quad_segs=3, join_style=1),
-                    -smooth_radius,
-                    quad_segs=3,
-                    join_style=1,
-                )
-                if not buffered.is_empty:
-                    geom = buffered
-            except Exception:
-                pass
-
-            geom = shapely.simplify(geom, simplify_tol, preserve_topology=True)
-            if geom.is_empty:
-                continue
-
+        def _make_feature(smu_id: int, geom: Any) -> dict[str, Any]:
             props: dict[str, Any] = {"smu_id": smu_id}
             for prop_name, layer_cache in active_caches:
                 val = layer_cache.get(smu_id)
                 if val is not None:
                     props[prop_name] = val
+            return {"geometry": geom, "properties": props, "id": smu_id}
 
-            geoms.append(geom)
-            feature_meta.append((smu_id, props))
+        features: list[dict[str, Any]] = []
 
-        if not geoms:
-            return features
+        # Single-rect SMUs are already exact integer-aligned CCW boxes.
+        if single_ids:
+            single_boxes = shapely.box(
+                single_xmins, single_ymins, single_xmaxs, single_ymaxs
+            )
+            features.extend(
+                _make_feature(smu_id, geom)
+                for smu_id, geom in zip(single_ids, single_boxes)
+                if not geom.is_empty
+            )
 
-        # Snap to integer tile grid and enforce MVT winding order in C (GEOS)
-        # so mapbox_vector_tile can skip per-ring Python Polygon/orient passes.
-        oriented_geoms = shapely.orient_polygons(
-            shapely.set_precision(geoms, 1.0), exterior_cw=False
-        )
-        for (smu_id, props), geom in zip(feature_meta, oriented_geoms):
-            if not geom.is_empty:
-                features.append(
-                    {
-                        "geometry": geom,
-                        "properties": props,
-                        "id": smu_id,
-                    }
+        if multi_ids:
+            all_boxes = shapely.box(
+                multi_xmins, multi_ymins, multi_xmaxs, multi_ymaxs
+            )
+            non_empty = [
+                (smu_id, geom)
+                for smu_id, (start, end) in zip(multi_ids, multi_slices)
+                if not (geom := shapely.union_all(all_boxes[start:end])).is_empty
+            ]
+            if non_empty:
+                m_ids = [item[0] for item in non_empty]
+                m_geoms = [item[1] for item in non_empty]
+                features.extend(
+                    _make_feature(smu_id, geom)
+                    for smu_id, geom in zip(m_ids, _process_multi_geoms(m_geoms))
+                    if not geom.is_empty
                 )
+
         return features
 
     def generate_tile(
         self, z: int, x: int, y: int, caches: dict[str, dict[int, Any]]
     ) -> bytes:
         """Render a soil property MVT for z/x/y with exact Web Mercator alignment."""
-        cols, rows = self._compute_tile_grid(z, x, y)
+        cols, rows = self._compute_tile_grid_cached(z, x, y)
         unique_rows = sorted(set(rows))
         col_min, col_max = cols[0], cols[-1]
         if col_min > col_max:
@@ -535,9 +623,12 @@ class TileGenerator:
         row_buffers = self._read_tile_rows(unique_rows, col_min, row_width)
 
         smu_rects = self._extract_smu_rects(rows, cols, col_min, row_width, row_buffers)
-        features = (
-            self._build_tile_features(smu_rects, caches) if smu_rects else []
-        )
+        if not smu_rects:
+            return _EMPTY_TILE_BYTES
+
+        features = self._build_tile_features(smu_rects, caches)
+        if not features:
+            return _EMPTY_TILE_BYTES
 
         tile_data = mapbox_vector_tile.encode(
             {"name": "soil", "features": features},

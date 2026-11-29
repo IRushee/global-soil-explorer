@@ -107,6 +107,8 @@ export const AppShell: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const basemapContainerRef = useRef<HTMLDivElement>(null)
   const registeredLayerIdsRef = useRef<Set<string>>(new Set())
+  const prevStudyAreaIdRef = useRef<string | null>(null)
+  const wasResizingRef = useRef(false)
   const [mapReadyGen, setMapReadyGen] = useState(0)
 
   const {
@@ -477,6 +479,10 @@ export const AppShell: React.FC = () => {
 
     return () => {
       registeredLayerIdsRef.current.clear()
+      prevStudyAreaIdRef.current = null
+      scientificRenderingEngine.off('click', handleMapClick)
+      scientificRenderingEngine.off('moveend', handleMapMoveEnd)
+      scientificRenderingEngine.off('zoomend', handleMapMoveEnd)
       scientificRenderingEngine.destroy()
       useGlobalStore.getState().setInitialized(false)
       logger.info('Map wrapper destroyed on AppShell unmount')
@@ -501,7 +507,7 @@ export const AppShell: React.FC = () => {
     }
   }, [loading, isInitialized])
 
-  // Trigger map resize when panels or resizing changes
+  // Trigger map resize when sidebar or infoPanel toggles (accounts for 300ms CSS transition)
   useEffect(() => {
     if (isInitialized) {
       scientificRenderingEngine.resize()
@@ -510,7 +516,21 @@ export const AppShell: React.FC = () => {
       }, 310)
       return () => clearTimeout(timer)
     }
-  }, [sidebarOpen, infoPanelOpen, rightPanelWidth, isInitialized])
+  }, [sidebarOpen, infoPanelOpen, isInitialized])
+
+  // Defer map resize until panel drag-resizing finishes (avoids 60fps resize thrashing)
+  useEffect(() => {
+    if (isResizingLeft || isResizingRight) {
+      wasResizingRef.current = true
+      return
+    }
+    if (!isInitialized || !wasResizingRef.current) return
+    wasResizingRef.current = false
+    const timer = setTimeout(() => {
+      scientificRenderingEngine.resize()
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [isResizingLeft, isResizingRight, rightPanelWidth, leftPanelWidth, isInitialized])
 
   // Register newly added overlays on the Map renderer without re-rendering AppShell on opacity/visibility ticks
   useEffect(() => {
@@ -528,10 +548,6 @@ export const AppShell: React.FC = () => {
               : layer.sourceUrl
           }
           scientificRenderingEngine.addLayer(resolvedLayer)
-          scientificRenderingEngine.updateLayer(resolvedLayer.id, {
-            visible: resolvedLayer.visible,
-            opacity: resolvedLayer.opacity,
-          })
           registeredLayerIdsRef.current.add(layer.id)
         } catch (err) {
           logger.warn(`Failed to sync layer ${layer.id}:`, err)
@@ -548,11 +564,20 @@ export const AppShell: React.FC = () => {
     })
   }, [isInitialized])
 
-  // Synchronize active study area bounds to global window and re-register tile layers ONLY when study area changes
+  // Synchronize active study area bounds to global window and re-register visible/materialized tile layers when study area changes
   useEffect(() => {
     if (!activeStudyArea) return
     ;(window as any).gseActiveStudyAreaBounds = activeStudyArea.bounds
     if (!isInitialized) return
+
+    if (prevStudyAreaIdRef.current === null) {
+      prevStudyAreaIdRef.current = activeStudyArea.id
+      return
+    }
+    if (prevStudyAreaIdRef.current === activeStudyArea.id) {
+      return
+    }
+    prevStudyAreaIdRef.current = activeStudyArea.id
 
     const config = configService.get()
     const currentOverlays = useGlobalStore.getState().overlays
@@ -563,7 +588,8 @@ export const AppShell: React.FC = () => {
           ? `${config.apiBaseUrl}${layer.sourceUrl}`
           : layer.sourceUrl
       }
-      if (resolvedLayer.sourceUrl && resolvedLayer.sourceUrl.includes('/tiles/')) {
+      const isMaterialized = layer.visible || scientificRenderingEngine.hasMapLayer(layer.id)
+      if (isMaterialized && resolvedLayer.sourceUrl && resolvedLayer.sourceUrl.includes('/tiles/')) {
         try {
           scientificRenderingEngine.unregisterLayer(resolvedLayer.id)
           scientificRenderingEngine.registerLayer(resolvedLayer)
@@ -1284,7 +1310,7 @@ export const AppShell: React.FC = () => {
 
         {/* Floating Map Controls - Top Right */}
         <div
-          className={`absolute top-4 ${rightClassForOffset(infoPanelOpen)} z-20 flex flex-col gap-2 font-sans items-end pointer-events-auto transition-all duration-300`}
+          className={`absolute top-4 ${rightClassForOffset(infoPanelOpen)} z-20 flex flex-col gap-2 font-sans items-end pointer-events-auto ${isResizingRight ? '' : 'transition-all duration-300'}`}
           style={infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
         >
           <button

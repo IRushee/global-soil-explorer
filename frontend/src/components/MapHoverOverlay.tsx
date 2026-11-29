@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { Coordinate } from '../types'
@@ -21,7 +21,8 @@ interface MapHoverOverlayProps {
 
 /**
  * Isolated map status bar and floating hover tooltip.
- * Uses requestAnimationFrame throttling so mousemove/pan/zoom never re-renders AppShell.
+ * Uses requestAnimationFrame throttling and direct GPU transform updates so mousemove/pan/zoom
+ * never triggers layout reflow or re-renders AppShell.
  */
 export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ mapReadyGen }) => {
   const projection = useGlobalStore((s) => s.activeStudyArea.projection)
@@ -30,11 +31,22 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
   const [scaleString, setScaleString] = useState('Scale: 1 : --')
   const [hoverProperties, setHoverProperties] = useState<string | null>(null)
   const [hoverSmuId, setHoverSmuId] = useState<number | null>(null)
-  const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
 
+  const tooltipRef = useRef<HTMLDivElement | null>(null)
   const mouseRafRef = useRef<number | null>(null)
   const scaleRafRef = useRef<number | null>(null)
   const latestMouseEventRef = useRef<any>(null)
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null)
+  const tooltipPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const isPanningRef = useRef(false)
+  const isZoomingRef = useRef(false)
+
+  const setTooltipEl = useCallback((el: HTMLDivElement | null) => {
+    tooltipRef.current = el
+    if (el) {
+      el.style.transform = `translate3d(${tooltipPosRef.current.x + 16}px, ${tooltipPosRef.current.y + 16}px, 0)`
+    }
+  }, [])
 
   useEffect(() => {
     if (mapReadyGen === 0) return
@@ -50,15 +62,65 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
       })
     }
 
+    const handleMoveStart = () => {
+      isPanningRef.current = true
+    }
+
+    const handleMoveEnd = () => {
+      isPanningRef.current = false
+      scheduleScaleUpdate()
+    }
+
+    const handleZoomStart = () => {
+      isZoomingRef.current = true
+    }
+
+    const handleZoomEnd = () => {
+      isZoomingRef.current = false
+      scheduleScaleUpdate()
+    }
+
     const processMouseMove = () => {
       mouseRafRef.current = null
       const e = latestMouseEventRef.current
       if (!e) return
 
-      setHoverCoord(e.coordinate)
+      if (
+        isPanningRef.current ||
+        isZoomingRef.current ||
+        (e.originalEvent?.originalEvent?.buttons ?? 0) !== 0
+      ) {
+        return
+      }
+
       const point = e.point || e.originalEvent?.point
       if (point) {
-        setMousePos({ x: point.x, y: point.y })
+        const prevPt = lastPointerRef.current
+        if (prevPt) {
+          const dx = point.x - prevPt.x
+          const dy = point.y - prevPt.y
+          if (dx * dx + dy * dy < 4) {
+            return
+          }
+        }
+        lastPointerRef.current = { x: point.x, y: point.y }
+        tooltipPosRef.current = { x: point.x, y: point.y }
+        if (tooltipRef.current) {
+          tooltipRef.current.style.transform = `translate3d(${point.x + 16}px, ${point.y + 16}px, 0)`
+        }
+      }
+
+      if (e.coordinate) {
+        setHoverCoord((prev) => {
+          if (
+            prev &&
+            prev.latitude === e.coordinate.latitude &&
+            prev.longitude === e.coordinate.longitude
+          ) {
+            return prev
+          }
+          return e.coordinate
+        })
       }
 
       const overlays = useGlobalStore.getState().overlays
@@ -98,30 +160,50 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
       }
     }
 
-    scientificRenderingEngine.on('move', scheduleScaleUpdate)
-    scientificRenderingEngine.on('zoom', scheduleScaleUpdate)
-    scientificRenderingEngine.on('moveend', scheduleScaleUpdate)
-    scientificRenderingEngine.on('zoomend', scheduleScaleUpdate)
-
-    scientificRenderingEngine.on('mousemove', (e) => {
+    const handleMouseMove = (e: any) => {
+      if (
+        isPanningRef.current ||
+        isZoomingRef.current ||
+        (e.originalEvent?.originalEvent?.buttons ?? 0) !== 0
+      ) {
+        return
+      }
       latestMouseEventRef.current = e
       if (mouseRafRef.current === null) {
         mouseRafRef.current = requestAnimationFrame(processMouseMove)
       }
-    })
+    }
 
-    scientificRenderingEngine.on('mouseout', () => {
+    const handleMouseOut = () => {
       if (mouseRafRef.current !== null) {
         cancelAnimationFrame(mouseRafRef.current)
         mouseRafRef.current = null
       }
       latestMouseEventRef.current = null
+      lastPointerRef.current = null
       setHoverCoord(null)
       setHoverProperties(null)
       setHoverSmuId(null)
-    })
+    }
+
+    scientificRenderingEngine.on('move', scheduleScaleUpdate)
+    scientificRenderingEngine.on('zoom', scheduleScaleUpdate)
+    scientificRenderingEngine.on('movestart', handleMoveStart)
+    scientificRenderingEngine.on('zoomstart', handleZoomStart)
+    scientificRenderingEngine.on('moveend', handleMoveEnd)
+    scientificRenderingEngine.on('zoomend', handleZoomEnd)
+    scientificRenderingEngine.on('mousemove', handleMouseMove)
+    scientificRenderingEngine.on('mouseout', handleMouseOut)
 
     return () => {
+      scientificRenderingEngine.off('move', scheduleScaleUpdate)
+      scientificRenderingEngine.off('zoom', scheduleScaleUpdate)
+      scientificRenderingEngine.off('movestart', handleMoveStart)
+      scientificRenderingEngine.off('zoomstart', handleZoomStart)
+      scientificRenderingEngine.off('moveend', handleMoveEnd)
+      scientificRenderingEngine.off('zoomend', handleZoomEnd)
+      scientificRenderingEngine.off('mousemove', handleMouseMove)
+      scientificRenderingEngine.off('mouseout', handleMouseOut)
       if (mouseRafRef.current !== null) {
         cancelAnimationFrame(mouseRafRef.current)
         mouseRafRef.current = null
@@ -157,10 +239,12 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
       {/* Floating Map Tooltip */}
       {hoverCoord && hoverProperties && (
         <div
+          ref={setTooltipEl}
           style={{
             position: 'absolute',
-            left: mousePos.x + 16,
-            top: mousePos.y + 16,
+            left: 0,
+            top: 0,
+            willChange: 'transform',
             pointerEvents: 'none',
             zIndex: 40,
           }}

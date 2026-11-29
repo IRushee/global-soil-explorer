@@ -1,4 +1,4 @@
-import { MapOptions, OverlayLayer, RenderingStyle, ScientificLegend } from '../types'
+import { MapOptions, MapRendererEvent, OverlayLayer, RenderingStyle, ScientificLegend } from '../types'
 import { mapRenderer } from './wrapper'
 import { logger } from '../utils/logger'
 
@@ -85,8 +85,16 @@ export class ScientificRenderingEngine {
     }
   }
 
-  on(event: 'click' | 'zoom' | 'move' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
+  on(event: MapRendererEvent, handler: (e: any) => void): void {
     mapRenderer.on(event, handler)
+  }
+
+  off(event: MapRendererEvent, handler: (e: any) => void): void {
+    mapRenderer.off(event, handler)
+  }
+
+  hasMapLayer(layerId: string): boolean {
+    return this.initialized ? Boolean(mapRenderer.hasMapLayer?.(layerId)) : false
   }
 
   setBasemapStyle(basemap: string): void {

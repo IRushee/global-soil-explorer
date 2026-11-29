@@ -95,3 +95,42 @@ def test_vector_tile_etag_conditional_caching(client: TestClient) -> None:
     )
     assert res2.status_code == 304
     assert res2.headers.get("ETag") == etag
+
+
+def test_vector_tile_empty_ocean_cross_layer_cache(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify empty ocean coords skip DB/tile rendering across layers and horizons."""
+    from backend.processing.tile_generator import _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
+
+    # First request to ocean tile (z=2, x=0, y=0) populates empty coord cache
+    res1 = client.get("/v1/tiles/hwsd_ph/2/0/0.mvt?horizon=D1")
+    assert res1.status_code == 200
+    assert res1.content == _EMPTY_TILE_BYTES
+    assert res1.headers.get("ETag") == _EMPTY_TILE_ETAG
+
+    # Subsequent requests for other layers/horizons must not load DB or render tiles
+    app_obj = client.app
+    tile_gen = app_obj.state.tile_generator  # type: ignore[union-attr]
+
+    def _fail(*args: object, **kwargs: object) -> object:
+        raise AssertionError("Should not load layer cache or generate tile for empty coord")
+
+    monkeypatch.setattr(tile_gen, "load_layer_cache", _fail)
+    monkeypatch.setattr(tile_gen, "generate_tile", _fail)
+
+    res2 = client.get("/v1/tiles/hwsd_oc/2/0/0.mvt?horizon=D3")
+    assert res2.status_code == 200
+    assert res2.content == _EMPTY_TILE_BYTES
+    assert res2.headers.get("ETag") == _EMPTY_TILE_ETAG
+
+    res_304 = client.get(
+        "/v1/tiles/hwsd_wrb/2/0/0.mvt?horizon=D5",
+        headers={"If-None-Match": _EMPTY_TILE_ETAG},
+    )
+    assert res_304.status_code == 304
+    assert res_304.headers.get("ETag") == _EMPTY_TILE_ETAG
+
+    # Invalid layer on a cached ocean coord must still return 404
+    res_404 = client.get("/v1/tiles/nonexistent_layer/2/0/0.mvt")
+    assert res_404.status_code == 404

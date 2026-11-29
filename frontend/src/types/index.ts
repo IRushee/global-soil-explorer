@@ -247,6 +247,17 @@ export interface MapOptions {
   maxBounds?: [[number, number], [number, number]]
 }
 
+export type MapRendererEvent =
+  | 'click'
+  | 'zoom'
+  | 'move'
+  | 'zoomstart'
+  | 'movestart'
+  | 'zoomend'
+  | 'moveend'
+  | 'mousemove'
+  | 'mouseout'
+
 export interface MapRenderer {
   initialize(containerId: string, options: MapOptions): void
   setCenter(lat: number, lon: number): void
@@ -263,7 +274,9 @@ export interface MapRenderer {
   updateLayer(layerId: string, updates: Partial<OverlayLayer>): void
   removeLayer(layerId: string): void
   setLayerOrder(layersOrder: string[]): void
-  on(event: 'click' | 'zoom' | 'move' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void
+  hasMapLayer?(layerId: string): boolean
+  on(event: MapRendererEvent, handler: (e: any) => void): void
+  off(event: MapRendererEvent, handler: (e: any) => void): void
   destroy(): void
   resize(): void
   queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[]

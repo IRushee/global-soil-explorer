@@ -1,6 +1,6 @@
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { MapRenderer, MapOptions, OverlayLayer, BasemapDefinition } from '../types'
+import { MapRenderer, MapRendererEvent, MapOptions, OverlayLayer, BasemapDefinition } from '../types'
 import { MapError } from '../utils/errors'
 import { logger } from '../utils/logger'
 import { configService } from '../services/config'
@@ -180,6 +180,8 @@ export class MapLibreRenderer implements MapRenderer {
   private isMapReady = false
   private queue: (() => void)[] = []
   private addedLayers: Map<string, OverlayLayer> = new Map()
+  private layerOrder: string[] = []
+  private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
 
   initialize(containerId: string, options: MapOptions): void {
     if (this.mapInstance) {
@@ -203,6 +205,10 @@ export class MapLibreRenderer implements MapRenderer {
       const bounds = options.maxBounds
       const isGlobal = bounds && bounds[0][0] <= -180 && bounds[1][0] >= 180
 
+      if (typeof maplibregl.setMaxParallelImageRequests === 'function') {
+        maplibregl.setMaxParallelImageRequests(10)
+      }
+
       this.mapInstance = new maplibregl.Map({
         container: containerId,
         style: resolvedStyle,
@@ -211,7 +217,10 @@ export class MapLibreRenderer implements MapRenderer {
         maxBounds: isGlobal ? undefined : bounds,
         renderWorldCopies: false,
         maxTileCacheSize: 500,
-        fadeDuration: 50,
+        fadeDuration: 0,
+        refreshExpiredTiles: false,
+        cancelPendingTileRequestsWhileZooming: true,
+        crossSourceCollisions: false,
         trackResize: true,
       })
 
@@ -225,11 +234,14 @@ export class MapLibreRenderer implements MapRenderer {
         logger.info('MapLibre GL Style load complete')
         this.isMapReady = true
 
-        // Re-add all registered layers since style changes wipe them
+        // Re-add only visible registered layers since style changes wipe them
         this.addedLayers.forEach((layer) => {
-          logger.info(`Restoring layer on style load: ${layer.id}`)
-          this.addLayerToMapInstance(layer)
+          if (layer.visible) {
+            logger.info(`Restoring layer on style load: ${layer.id}`)
+            this.addLayerToMapInstance(layer)
+          }
         })
+        this.applyLayerOrder()
 
         this.flushQueue()
       })
@@ -308,7 +320,6 @@ export class MapLibreRenderer implements MapRenderer {
             paint: {
               'fill-opacity': layer.opacity,
               'fill-color': fillColor,
-              'fill-outline-color': 'rgba(0,0,0,0)',
               'fill-antialias': true
             }
           }
@@ -316,27 +327,6 @@ export class MapLibreRenderer implements MapRenderer {
             layerConfig['source-layer'] = 'soil'
           }
           this.mapInstance.addLayer(layerConfig)
-
-          const lineLayerConfig: any = {
-            id: `${layer.id}-line`,
-            type: 'line',
-            source: sourceId,
-            layout: {
-              visibility: layer.visible ? 'visible' : 'none'
-            },
-            paint: {
-              'line-color': fillColor,
-              'line-width': 0.75,
-              'line-opacity': layer.opacity * 0.75,
-              'line-blur': 0.5
-            }
-          }
-          if (!isOfflineMock) {
-            lineLayerConfig['source-layer'] = 'soil'
-          }
-          if (!this.mapInstance.getLayer(`${layer.id}-line`)) {
-            this.mapInstance.addLayer(lineLayerConfig)
-          }
         }
       }
     } catch (err) {
@@ -484,21 +474,44 @@ export class MapLibreRenderer implements MapRenderer {
     }
   }
 
+  private applyLayerOrder(): void {
+    if (!this.mapInstance || this.layerOrder.length === 0) return
+    for (const id of this.layerOrder) {
+      if (this.mapInstance.getLayer(id)) {
+        this.mapInstance.moveLayer(id)
+      }
+    }
+  }
+
+  hasMapLayer(layerId: string): boolean {
+    return Boolean(this.mapInstance?.getLayer(layerId))
+  }
+
   addLayer(layer: OverlayLayer): void {
     this.addedLayers.set(layer.id, layer)
+    // Defer creating MapLibre sources/layers until the overlay is visible
+    if (!layer.visible) return
     if (!this.mapInstance) return
     if (!this.isMapReady) {
       logger.info(`Queueing addLayer: ${layer.id}`)
-      this.queue.push(() => this.addLayer(layer))
+      this.queue.push(() => {
+        const latest = this.addedLayers.get(layer.id)
+        if (latest && latest.visible) {
+          this.addLayerToMapInstance(latest)
+          this.applyLayerOrder()
+        }
+      })
       return
     }
     this.addLayerToMapInstance(layer)
+    this.applyLayerOrder()
   }
 
   updateLayer(layerId: string, updates: Partial<OverlayLayer>): void {
     const existing = this.addedLayers.get(layerId)
-    if (existing) {
-      this.addedLayers.set(layerId, { ...existing, ...updates })
+    const merged = existing ? { ...existing, ...updates } : undefined
+    if (merged) {
+      this.addedLayers.set(layerId, merged)
     }
     if (!this.mapInstance) return
     if (!this.isMapReady) {
@@ -508,30 +521,36 @@ export class MapLibreRenderer implements MapRenderer {
     }
     logger.info(`Updating layer: ${layerId}`, updates)
     try {
-      if (this.mapInstance.getLayer(layerId)) {
-        if (updates.visible !== undefined) {
-          this.mapInstance.setLayoutProperty(
-            layerId,
-            'visibility',
-            updates.visible ? 'visible' : 'none'
+      const existingMapLayer = this.mapInstance.getLayer(layerId)
+      if (!existingMapLayer) {
+        if (merged && merged.visible) {
+          this.addLayerToMapInstance(merged)
+          this.applyLayerOrder()
+        }
+        return
+      }
+
+      if (updates.visible !== undefined) {
+        this.mapInstance.setLayoutProperty(
+          layerId,
+          'visibility',
+          updates.visible ? 'visible' : 'none'
+        )
+      }
+      if (updates.opacity !== undefined) {
+        if (existingMapLayer.type === 'raster') {
+          this.mapInstance.setPaintProperty(layerId, 'raster-opacity', updates.opacity)
+        } else {
+          this.mapInstance.setPaintProperty(layerId, 'fill-opacity', updates.opacity)
+        }
+      }
+      if (updates.styleRule !== undefined) {
+        if (existingMapLayer.type !== 'raster') {
+          const fillColor = getMapLibreStyleExpression(
+            updates.styleRule,
+            merged?.legend?.colors?.[0] || '#06b6d4'
           )
-        }
-        if (updates.opacity !== undefined) {
-          const l = this.mapInstance.getLayer(layerId)
-          if (l) {
-            if (l.type === 'raster') {
-              this.mapInstance.setPaintProperty(layerId, 'raster-opacity', updates.opacity)
-            } else {
-              this.mapInstance.setPaintProperty(layerId, 'fill-opacity', updates.opacity)
-            }
-          }
-        }
-        if (updates.styleRule !== undefined) {
-          const l = this.mapInstance.getLayer(layerId)
-          if (l && l.type !== 'raster') {
-            const fillColor = getMapLibreStyleExpression(updates.styleRule)
-            this.mapInstance.setPaintProperty(layerId, 'fill-color', fillColor)
-          }
+          this.mapInstance.setPaintProperty(layerId, 'fill-color', fillColor)
         }
       }
     } catch (err) {
@@ -562,6 +581,7 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   setLayerOrder(layersOrder: string[]): void {
+    this.layerOrder = [...layersOrder]
     if (!this.mapInstance) return
     if (!this.isMapReady) {
       logger.info('Queueing setLayerOrder')
@@ -570,47 +590,50 @@ export class MapLibreRenderer implements MapRenderer {
     }
     logger.info('Updating layer order:', layersOrder)
     try {
-      for (const id of layersOrder) {
-        if (this.mapInstance.getLayer(id)) {
-          this.mapInstance.moveLayer(id)
-        }
-      }
+      this.applyLayerOrder()
     } catch (err) {
       logger.warn('Failed to reorder map layers:', err)
     }
   }
 
-  on(event: 'click' | 'zoom' | 'move' | 'zoomend' | 'moveend' | 'mousemove' | 'mouseout', handler: (e: any) => void): void {
+  on(event: MapRendererEvent, handler: (e: any) => void): void {
     if (!this.mapInstance) {
       logger.warn('Cannot bind map event listener: map not initialized')
       return
     }
 
-    if (event === 'click') {
-      this.mapInstance.on('click', (e) => {
-        handler({
-          coordinate: {
-            latitude: e.lngLat.lat,
-            longitude: e.lngLat.lng,
-          },
-          point: e.point,
-          originalEvent: e,
-        })
-      })
-    } else if (event === 'mousemove') {
-      this.mapInstance.on('mousemove', (e) => {
-        handler({
-          coordinate: {
-            latitude: e.lngLat.lat,
-            longitude: e.lngLat.lng,
-          },
-          point: e.point,
-          originalEvent: e,
-        })
-      })
-    } else {
-      this.mapInstance.on(event, handler)
+    let listenersForEvent = this.eventListeners.get(event)
+    if (!listenersForEvent) {
+      listenersForEvent = new Map()
+      this.eventListeners.set(event, listenersForEvent)
     }
+    if (listenersForEvent.has(handler)) return
+
+    const wrappedHandler =
+      event === 'click' || event === 'mousemove'
+        ? (e: any) => {
+            handler({
+              coordinate: {
+                latitude: e.lngLat.lat,
+                longitude: e.lngLat.lng,
+              },
+              point: e.point,
+              originalEvent: e,
+            })
+          }
+        : handler
+
+    listenersForEvent.set(handler, wrappedHandler)
+    this.mapInstance.on(event as any, wrappedHandler)
+  }
+
+  off(event: MapRendererEvent, handler: (e: any) => void): void {
+    const listenersForEvent = this.eventListeners.get(event)
+    const wrappedHandler = listenersForEvent?.get(handler)
+    if (this.mapInstance) {
+      this.mapInstance.off(event as any, wrappedHandler ?? handler)
+    }
+    listenersForEvent?.delete(handler)
   }
 
   destroy(): void {
@@ -623,7 +646,9 @@ export class MapLibreRenderer implements MapRenderer {
       this.mapInstance.remove()
       this.mapInstance = null
     }
+    this.eventListeners.clear()
     this.addedLayers.clear()
+    this.layerOrder = []
     this.queue = []
     this.isMapReady = false
   }
