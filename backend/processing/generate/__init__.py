@@ -15,6 +15,23 @@ def ensure_sqlite_indexes(db_path: Path) -> None:
     """Create query-optimizing indexes on the generated SQLite database."""
     if not db_path.exists():
         return
+    ro_uri = f"{db_path.resolve().as_uri()}?mode=ro"
+    ro_conn = sqlite3.connect(ro_uri, uri=True)
+    try:
+        existing_indexes = {
+            row[0]
+            for row in ro_conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+            ).fetchall()
+        }
+        if {
+            "idx_hwsd2_layers_smu_seq_top",
+            "idx_hwsd2_layers_seq_layer",
+        }.issubset(existing_indexes):
+            return
+    finally:
+        ro_conn.close()
+
     conn = sqlite3.connect(str(db_path))
     try:
         tables = {

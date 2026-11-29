@@ -1,0 +1,4 @@
+fastapi>=0.138.2
+mapbox-vector-tile>=2.2.0
+shapely>=2.1.2
+uvicorn>=0.49.0

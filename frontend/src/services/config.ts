@@ -11,8 +11,11 @@ class ConfigurationServiceImpl implements ConfigurationService {
       const envSource = isTest ? process.env : (import.meta.env || {})
 
       const environment = (envSource.VITE_USER_ENV || envSource.NODE_ENV || 'development') as 'development' | 'production' | 'test'
-      const apiBaseUrl = (envSource.VITE_API_BASE_URL || 'http://localhost:8000/v1') as string
-      const tileBaseUrl = (envSource.VITE_TILE_BASE_URL || 'http://localhost:8000/v1/tiles') as string
+      const rawApiBaseUrl = (envSource.VITE_API_BASE_URL || 'http://localhost:8000/v1') as string
+      const rawTileBaseUrl = (envSource.VITE_TILE_BASE_URL || 'http://localhost:8000/v1/tiles') as string
+      const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : ''
+      const apiBaseUrl = rawApiBaseUrl.startsWith('/') && origin ? `${origin}${rawApiBaseUrl}` : rawApiBaseUrl
+      const tileBaseUrl = rawTileBaseUrl.startsWith('/') && origin ? `${origin}${rawTileBaseUrl}` : rawTileBaseUrl
 
       this.config = {
         environment,

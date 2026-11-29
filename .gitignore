@@ -39,4 +39,5 @@ coverage.xml
 
 # Data directories and output assets
 data/output/
-*.db
+*.db.vercel
+.vercel

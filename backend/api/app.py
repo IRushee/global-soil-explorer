@@ -1,7 +1,11 @@
 """Main FastAPI Application entrypoint and lifecycle configuration."""
 
 import os
+import shutil
+import threading
+import urllib.request
 from collections.abc import AsyncGenerator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -31,6 +35,54 @@ DEFAULT_BIL_PATH = PROJECT_ROOT / "data" / "raw" / "hwsd" / "HWSD2.bil"
 DEFAULT_HDR_PATH = PROJECT_ROOT / "data" / "raw" / "hwsd" / "HWSD2.hdr"
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "output" / "hwsd.db"
 DEFAULT_BILZ_PATH = PROJECT_ROOT / "data" / "output" / "HWSD2.bilz"
+DEFAULT_RELEASE_BASE_URL = (
+    "https://github.com/IRushee/global-soil-explorer/releases/download/v1.0.0-data"
+)
+
+_INIT_LOCK = threading.Lock()
+
+
+def _download_asset(url: str, dest: Path) -> Path:
+    """Download a runtime asset atomically into dest if not already present."""
+    if dest.exists() and dest.stat().st_size > 0:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dest.with_suffix(dest.suffix + ".tmp")
+    with urllib.request.urlopen(url, timeout=60) as resp, open(tmp_path, "wb") as out:
+        shutil.copyfileobj(resp, out)
+    tmp_path.replace(dest)
+    return dest
+
+
+def _bootstrap_remote_data(
+    raster_path: Path, hdr_path: Path, db_path: Path
+) -> tuple[Path, Path, Path]:
+    """Fetch compact runtime assets to cache dir in serverless deployments."""
+    if os.getenv("HWSD_ALLOW_REMOTE_DATA", "") != "1":
+        return raster_path, hdr_path, db_path
+
+    cache_dir = Path(os.getenv("HWSD_CACHE_DIR", "/tmp/hwsd"))
+    base_url = os.getenv("HWSD_DATA_RELEASE_BASE_URL", DEFAULT_RELEASE_BASE_URL).rstrip(
+        "/"
+    )
+
+    jobs: list[tuple[str, Path]] = []
+    target_raster = raster_path if raster_path.exists() else cache_dir / "HWSD2.bilz"
+    target_hdr = hdr_path if hdr_path.exists() else cache_dir / "HWSD2.hdr"
+    target_db = db_path if db_path.exists() else cache_dir / "hwsd.db"
+
+    if not target_raster.exists():
+        jobs.append((f"{base_url}/HWSD2.bilz", target_raster))
+    if not target_hdr.exists():
+        jobs.append((f"{base_url}/HWSD2.hdr", target_hdr))
+    if not target_db.exists():
+        jobs.append((f"{base_url}/hwsd.db", target_db))
+
+    if jobs:
+        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            list(pool.map(lambda item: _download_asset(item[0], item[1]), jobs))
+
+    return target_raster, target_hdr, target_db
 
 
 def _resolve_raster_path(
@@ -60,42 +112,61 @@ def _resolve_raster_path(
     return bil_path
 
 
+def _ensure_services_initialized(app: FastAPI) -> None:
+    """Initialize spatial lookup, repository, and tile services once per app."""
+    if getattr(app.state, "_initialized", False):
+        return
+    with _INIT_LOCK:
+        if getattr(app.state, "_initialized", False):
+            return
+
+        bil_path = Path(os.getenv("HWSD_BIL_PATH", DEFAULT_BIL_PATH))
+        hdr_path = Path(os.getenv("HWSD_HDR_PATH", DEFAULT_HDR_PATH))
+        db_path = Path(os.getenv("HWSD_DB_PATH", DEFAULT_DB_PATH))
+
+        runtime_raster_path = _resolve_raster_path(bil_path, hdr_path, db_path)
+        runtime_raster_path, hdr_path, db_path = _bootstrap_remote_data(
+            runtime_raster_path, hdr_path, db_path
+        )
+
+        ensure_sqlite_indexes(db_path)
+
+        spatial_lookup = BILRasterSpatialLookupService(
+            runtime_raster_path, hdr_path, cache_dir=db_path.parent
+        )
+        repository = SQLiteSoilObservationRepository(db_path)
+        app_service = ApplicationService(spatial_lookup, repository)
+        tile_generator = TileGenerator(runtime_raster_path, db_path)
+
+        app.state.spatial_lookup = spatial_lookup
+        app.state.repository = repository
+        app.state.application_service = app_service
+        app.state.tile_generator = tile_generator
+        app.state.tile_caches = {}
+        app.state._initialized = True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manage application-level service lifecycles (startup & cleanup)."""
-    bil_path = Path(os.getenv("HWSD_BIL_PATH", DEFAULT_BIL_PATH))
-    hdr_path = Path(os.getenv("HWSD_HDR_PATH", DEFAULT_HDR_PATH))
-    db_path = Path(os.getenv("HWSD_DB_PATH", DEFAULT_DB_PATH))
-
-    ensure_sqlite_indexes(db_path)
-    runtime_raster_path = _resolve_raster_path(bil_path, hdr_path, db_path)
-
-    spatial_lookup = BILRasterSpatialLookupService(
-        runtime_raster_path, hdr_path, cache_dir=db_path.parent
-    )
-    repository = SQLiteSoilObservationRepository(db_path)
-    app_service = ApplicationService(spatial_lookup, repository)
-    tile_generator = TileGenerator(runtime_raster_path, db_path)
-
-    app.state.spatial_lookup = spatial_lookup
-    app.state.repository = repository
-    app.state.application_service = app_service
-    app.state.tile_generator = tile_generator
-    app.state.tile_caches = {}
-
+    _ensure_services_initialized(app)
     yield
-
-    for resource in (spatial_lookup, repository, tile_generator):
-        try:
-            resource.close()
-        except Exception:
-            pass
+    for attr in ("spatial_lookup", "repository", "tile_generator"):
+        resource = getattr(app.state, attr, None)
+        if resource is not None:
+            try:
+                resource.close()
+            except Exception:
+                pass
+    app.state._initialized = False
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Attach standard HTTP security headers to all API responses."""
+    """Attach standard HTTP security headers and ensure serverless initialization."""
 
     async def dispatch(self, request: Request, call_next: Any) -> Response:
+        if not getattr(request.app.state, "_initialized", False):
+            _ensure_services_initialized(request.app)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

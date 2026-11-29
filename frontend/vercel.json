@@ -1,4 +1,10 @@
 {
+  "build": {
+    "env": {
+      "VITE_API_BASE_URL": "https://global-soil-explorer.vercel.app/v1",
+      "VITE_TILE_BASE_URL": "https://global-soil-explorer.vercel.app/v1/tiles"
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",
