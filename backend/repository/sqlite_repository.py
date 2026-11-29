@@ -1,9 +1,12 @@
 """SQLite concrete implementation of the SoilObservationRepository."""
 
+import queue
 import re
 import sqlite3
 import threading
-from collections import OrderedDict, defaultdict
+from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -142,12 +145,12 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         if not self._db_path.exists():
             raise FileNotFoundError(f"Database not found: {self._db_path}")
 
-        self._local = threading.local()
+        self._pool: queue.LifoQueue[sqlite3.Connection] = queue.LifoQueue(maxsize=32)
         self._connections: list[sqlite3.Connection] = []
         self._conn_lock = threading.Lock()
         self._cache_lock = threading.Lock()
         self._cache_size = max(1, cache_size)
-        self._obs_cache: OrderedDict[int, SoilObservation] = OrderedDict()
+        self._obs_cache: dict[int, SoilObservation] = {}
 
         # Pre-load classification and limitation lookups over a single connection
         init_conn = self._open_readonly_connection()
@@ -213,22 +216,43 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         uri = f"{self._db_path.resolve().as_uri()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
         conn.execute("PRAGMA temp_store = MEMORY;")
-        conn.execute("PRAGMA cache_size = -16384;")
-        conn.execute("PRAGMA mmap_size = 268435456;")
+        conn.execute("PRAGMA cache_size = -2000;")
+        conn.execute("PRAGMA mmap_size = 0;")
         return conn
 
-    def _get_connection(self) -> sqlite3.Connection:
-        """Return a per-thread cached read-only SQLite connection."""
-        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
-        if conn is None:
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Borrow a pooled read-only SQLite connection."""
+        pooled = True
+        try:
+            conn = self._pool.get_nowait()
+        except queue.Empty:
             conn = self._open_readonly_connection()
-            self._local.conn = conn
             with self._conn_lock:
                 self._connections.append(conn)
-        return conn
+        try:
+            yield conn
+        finally:
+            try:
+                self._pool.put_nowait(conn)
+            except queue.Full:
+                pooled = False
+            if not pooled:
+                with self._conn_lock:
+                    if conn in self._connections:
+                        self._connections.remove(conn)
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     def close(self) -> None:
-        """Close all thread-local SQLite connections and clear the cache."""
+        """Close all pooled SQLite connections and clear the cache."""
+        while True:
+            try:
+                self._pool.get_nowait()
+            except queue.Empty:
+                break
         with self._conn_lock:
             for conn in self._connections:
                 try:
@@ -236,7 +260,6 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
                 except Exception:
                     pass
             self._connections.clear()
-        self._local = threading.local()
         with self._cache_lock:
             self._obs_cache.clear()
 
@@ -481,35 +504,35 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
 
     def _query_observation_template(self, key: int) -> SoilObservation:
         """Fetch and construct an immutable SoilObservation template for an SMU key."""
-        conn = self._get_connection()
-        cursor = conn.cursor()
+        with self._connection() as conn:
+            cursor = conn.cursor()
 
-        # Query SMU level climate and coverage
-        cursor.execute(
-            'SELECT "KOPPEN", "COVERAGE", "WRB2_CODE" FROM "HWSD2_SMU" '
-            'WHERE "HWSD2_SMU_ID" = ?',
-            (key,),
-        )
-        smu_row = cursor.fetchone()
-        if smu_row:
-            koppen_code = _clean_str(smu_row[0])
-            coverage_code = _clean_int(smu_row[1])
-            wrb2_library_code = _clean_int(smu_row[2])
-        else:
+            # Query SMU level climate and coverage
             cursor.execute(
-                'SELECT "COVERAGE" FROM "HWSD2_LAYERS" '
-                'WHERE "HWSD2_SMU_ID" = ? LIMIT 1',
+                'SELECT "KOPPEN", "COVERAGE", "WRB2_CODE" FROM "HWSD2_SMU" '
+                'WHERE "HWSD2_SMU_ID" = ?',
                 (key,),
             )
-            layers_exist = cursor.fetchone()
-            if not layers_exist:
-                raise KeyError(f"Observation key {key} not found.")
-            koppen_code = None
-            coverage_code = _clean_int(layers_exist[0])
-            wrb2_library_code = None
+            smu_row = cursor.fetchone()
+            if smu_row:
+                koppen_code = _clean_str(smu_row[0])
+                coverage_code = _clean_int(smu_row[1])
+                wrb2_library_code = _clean_int(smu_row[2])
+            else:
+                cursor.execute(
+                    'SELECT "COVERAGE" FROM "HWSD2_LAYERS" '
+                    'WHERE "HWSD2_SMU_ID" = ? LIMIT 1',
+                    (key,),
+                )
+                layers_exist = cursor.fetchone()
+                if not layers_exist:
+                    raise KeyError(f"Observation key {key} not found.")
+                koppen_code = None
+                coverage_code = _clean_int(layers_exist[0])
+                wrb2_library_code = None
 
-        cursor.execute(self._layers_select_sql, (key,))
-        rows = cursor.fetchall()
+            cursor.execute(self._layers_select_sql, (key,))
+            rows = cursor.fetchall()
         if not rows:
             raise KeyError(f"Observation key {key} not found.")
 
@@ -616,18 +639,16 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         Returns:
             A fully constructed and validated SoilObservation object.
         """
-        with self._cache_lock:
-            cached = self._obs_cache.get(key)
-            if cached is not None:
-                self._obs_cache.move_to_end(key)
-
+        cached = self._obs_cache.get(key)
         if cached is None:
-            cached = self._query_observation_template(key)
+            fresh = self._query_observation_template(key)
             with self._cache_lock:
-                self._obs_cache[key] = cached
-                self._obs_cache.move_to_end(key)
-                while len(self._obs_cache) > self._cache_size:
-                    self._obs_cache.popitem(last=False)
+                cached = self._obs_cache.get(key)
+                if cached is None:
+                    while len(self._obs_cache) >= self._cache_size:
+                        self._obs_cache.pop(next(iter(self._obs_cache)))
+                    self._obs_cache[key] = fresh
+                    cached = fresh
 
         if coordinate is None or coordinate == cached.coordinate:
             return cached
