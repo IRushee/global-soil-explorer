@@ -4,18 +4,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from backend.api.app import app
+from backend.api.app import _resolve_raster_path, app
 from fastapi.testclient import TestClient
 
-RAW_RASTER_DIR = Path("../data/raw/hwsd")
-DB_PATH = Path("../data/output/hwsd.db")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+RAW_RASTER_DIR = PROJECT_ROOT / "data" / "raw" / "hwsd"
+DB_PATH = PROJECT_ROOT / "data" / "output" / "hwsd.db"
 
 
 def _hwsd_files_available() -> bool:
-    """Check if the HWSD binary raster and database exist on disk."""
-    bil_path = RAW_RASTER_DIR / "HWSD2.bil"
+    """Check if the HWSD raster (.bil/.bilz/.zip) and database exist on disk."""
     hdr_path = RAW_RASTER_DIR / "HWSD2.hdr"
-    return bil_path.exists() and hdr_path.exists() and DB_PATH.exists()
+    raster_path = _resolve_raster_path(
+        RAW_RASTER_DIR / "HWSD2.bil", hdr_path, DB_PATH
+    )
+    return raster_path.exists() and hdr_path.exists() and DB_PATH.exists()
 
 
 @pytest.fixture

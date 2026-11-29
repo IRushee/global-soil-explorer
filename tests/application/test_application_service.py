@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from backend.api.app import _resolve_raster_path
 from backend.application.exceptions import ApplicationServiceError
 from backend.application.service import ApplicationService
 from backend.contracts.repository import SoilObservationRepository
@@ -20,8 +21,9 @@ from backend.domain.exceptions import InvalidCoordinateError
 from backend.repository.sqlite_repository import SQLiteSoilObservationRepository
 from backend.spatial.raster_lookup import BILRasterSpatialLookupService
 
-RAW_RASTER_DIR = Path("../data/raw/hwsd")
-DB_PATH = Path("../data/output/hwsd.db")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+RAW_RASTER_DIR = PROJECT_ROOT / "data" / "raw" / "hwsd"
+DB_PATH = PROJECT_ROOT / "data" / "output" / "hwsd.db"
 
 
 # =====================================================================
@@ -165,10 +167,12 @@ def test_application_service_domain_reconstruction_failure() -> None:
 
 
 def _hwsd_files_available() -> bool:
-    """Check if the HWSD binary raster and database exist on disk."""
-    bil_path = RAW_RASTER_DIR / "HWSD2.bil"
+    """Check if the HWSD raster (.bil/.bilz/.zip) and database exist on disk."""
     hdr_path = RAW_RASTER_DIR / "HWSD2.hdr"
-    return bil_path.exists() and hdr_path.exists() and DB_PATH.exists()
+    raster_path = _resolve_raster_path(
+        RAW_RASTER_DIR / "HWSD2.bil", hdr_path, DB_PATH
+    )
+    return raster_path.exists() and hdr_path.exists() and DB_PATH.exists()
 
 
 @pytest.mark.skipif(
@@ -180,9 +184,13 @@ class TestHWSDIntegration:
     @pytest.fixture(autouse=True)
     def setup_service(self) -> None:
         """Initialize the real spatial lookup and sqlite repository services."""
-        bil_path = RAW_RASTER_DIR / "HWSD2.bil"
         hdr_path = RAW_RASTER_DIR / "HWSD2.hdr"
-        self.lookup_service = BILRasterSpatialLookupService(bil_path, hdr_path)
+        bil_path = _resolve_raster_path(
+            RAW_RASTER_DIR / "HWSD2.bil", hdr_path, DB_PATH
+        )
+        self.lookup_service = BILRasterSpatialLookupService(
+            bil_path, hdr_path, cache_dir=DB_PATH.parent
+        )
         self.repository = SQLiteSoilObservationRepository(DB_PATH)
         self.app_service = ApplicationService(self.lookup_service, self.repository)
 

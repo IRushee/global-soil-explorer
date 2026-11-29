@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 from backend.processing.shared.mdb_reader import MDBReader
 
-MDB_PATH = Path("../data/raw/hwsd/HWSD2.mdb")
+MDB_PATH = (
+    Path(__file__).resolve().parent.parent.parent
+    / "data"
+    / "raw"
+    / "hwsd"
+    / "HWSD2.mdb"
+)
 
 
 def test_mdb_reader_file_not_found() -> None:
