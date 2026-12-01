@@ -73,6 +73,25 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(
 })
 CollapsibleSection.displayName = 'CollapsibleSection'
 
+const KOPPEN_LABELS: Record<string, string> = {
+  A: 'Tropical',
+  B: 'Arid',
+  C: 'Temperate',
+  D: 'Cold',
+  E: 'Polar',
+}
+
+function formatKoppenDisplay(raw?: string | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  const label = KOPPEN_LABELS[trimmed.toUpperCase()]
+  return label ? `${trimmed.toUpperCase()} — ${label}` : trimmed
+}
+
+function formatTerminalDepth(cm: number, units: 'cm' | 'in'): string {
+  return units === 'in' ? `${(cm / 2.54).toFixed(1)} in` : `${cm} cm`
+}
+
 // 1. ObservationSummary
 interface ObservationSummaryProps {
   observation: SoilObservation
@@ -99,7 +118,7 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   const source = metadata?.source || 'HWSD'
   const library = metadata?.library
   const coverageCode = metadata?.codes?.coverage
-  const koppenClimate = observation.environmental_context?.koppen_climate
+  const koppenDisplay = formatKoppenDisplay(observation.environmental_context?.koppen_climate)
 
   return (
     <CollapsibleSection title="Observation & Dataset Info" sessionKey="gse_collapse_obs">
@@ -130,11 +149,11 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
             <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Profiles Found</span>
             <span className="font-bold text-theme-text text-[13px]">{profileCount} {profileCount === 1 ? 'profile' : 'profiles'}</span>
           </div>
-          {koppenClimate && (
+          {koppenDisplay && (
             <div className="flex justify-between items-center py-0.5 gap-2">
               <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Köppen Climate</span>
               <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[12px] text-right">
-                {koppenClimate}
+                {koppenDisplay}
               </span>
             </div>
           )}
@@ -617,6 +636,8 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
   }
 
   const selectedLayer = activeLayerIndex !== null ? layers[activeLayerIndex] : null
+  const terminalDepthCm = layers[layers.length - 1].bottom_depth_cm
+  const isShallowProfile = terminalDepthCm < 200
 
   return (
     <CollapsibleSection title="Soil Profile & Depth Horizons" sessionKey="gse_collapse_layers">
@@ -654,6 +675,11 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
               )
             })}
           </div>
+          {isShallowProfile && (
+            <div className="mt-1 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-300 text-[11px] font-semibold text-center">
+              Profile terminates at {formatTerminalDepth(terminalDepthCm, depthUnits)} (shallow / bedrock limit)
+            </div>
+          )}
         </div>
 
         {/* Property Table */}
@@ -947,6 +973,8 @@ export const SoilDepthProfileChart: React.FC<SoilDepthProfileChartProps> = React
 
   const depthTicks = [0, 50, 100, 150, 200].filter((t) => t <= chartData.maxDepth)
   const activePoint = activeLayerIndex !== null ? chartData.points[activeLayerIndex] : null
+  const terminalDepthCm = layers[layers.length - 1].bottom_depth_cm
+  const isShallowProfile = terminalDepthCm < 200
 
   return (
     <CollapsibleSection title="Depth Profile Visualization" sessionKey="gse_collapse_depth_chart">
@@ -1166,6 +1194,12 @@ export const SoilDepthProfileChart: React.FC<SoilDepthProfileChartProps> = React
             </span>
           )}
         </div>
+
+        {isShallowProfile && (
+          <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-300 text-[11px] font-semibold text-center">
+            Profile terminates at {formatTerminalDepth(terminalDepthCm, depthUnits)} (shallow / bedrock limit)
+          </div>
+        )}
       </div>
     </CollapsibleSection>
   )
@@ -1347,6 +1381,14 @@ export const SiteComparisonCard: React.FC<SiteComparisonCardProps> = React.memo(
     deltaSign: 0,
   }
 
+  const awcA =
+    layerA?.measurements?.hydraulic?.available_water_capacity ??
+    profileA?.layers?.[0]?.measurements?.hydraulic?.available_water_capacity
+  const awcB =
+    layerB?.measurements?.hydraulic?.available_water_capacity ??
+    profileB?.layers?.[0]?.measurements?.hydraulic?.available_water_capacity
+  const awcLabel = horizonIdx === 1 ? 'AWC (Rootable)' : 'AWC'
+
   const rows = [
     {
       label: 'WRB Class',
@@ -1367,7 +1409,7 @@ export const SiteComparisonCard: React.FC<SiteComparisonCardProps> = React.memo(
     sandClayRow,
     numMetric('CEC', layerA?.measurements?.chemical?.cec_soil, layerB?.measurements?.chemical?.cec_soil, 'cmolc/kg', 1),
     numMetric('Base Saturation', layerA?.measurements?.chemical?.base_saturation, layerB?.measurements?.chemical?.base_saturation, '%', 0),
-    numMetric('AWC', layerA?.measurements?.hydraulic?.available_water_capacity, layerB?.measurements?.hydraulic?.available_water_capacity, 'mm', 0),
+    numMetric(awcLabel, awcA, awcB, 'mm', 0),
     {
       label: 'Drainage',
       aText: profileA?.hydrologic_context?.drainage_description || 'N/A',

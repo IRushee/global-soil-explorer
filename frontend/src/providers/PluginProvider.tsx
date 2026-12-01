@@ -129,7 +129,7 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         logger.info('Auto-registered Nominatim Search Provider in the Search Providers Registry')
       }
 
-      // Register 21 HWSD v2.0 Thematic Soil Layers
+      // Register 23 HWSD v2.0 Thematic Soil Layers
       const thematicLayers: OverlayLayer[] = [
         // --- Physical Soil Layers ---
         makeCategoricalLayer({
@@ -245,8 +245,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: '%',
           legendTitle: 'Clay Content',
           colors: ['#fff1f2', '#fda4af', '#f43f5e', '#be123c', '#881337'],
-          labels: ['5%', '18%', '32%', '48%', '68%'],
-          stops: [5, 18, 32, 48, 68],
+          labels: ['2%', '18%', '35%', '52%', '≥72%'],
+          stops: [2, 18, 35, 52, 72],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'USDA Particle Size',
@@ -264,8 +264,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: 'g/cm³',
           legendTitle: 'Bulk Density',
           colors: ['#eff6ff', '#93c5fd', '#3b82f6', '#1d4ed8', '#1e3a8a'],
-          labels: ['0.6', '1.0', '1.3', '1.6', '1.9'],
-          stops: [0.6, 1.0, 1.3, 1.6, 1.9],
+          labels: ['0.2', '0.8', '1.2', '1.5', '1.85'],
+          stops: [0.2, 0.8, 1.2, 1.5, 1.85],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'HWSD v2.0',
@@ -323,8 +323,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: 'pH',
           legendTitle: 'pH Scale',
           colors: ['#ef4444', '#f59e0b', '#eab308', '#10b981', '#a855f7'],
-          labels: ['4.0', '5.5', '7.0', '8.0', '9.0'],
-          stops: [4.0, 5.5, 7.0, 8.0, 9.0],
+          labels: ['3.8', '5.2', '6.8', '8.0', '9.2'],
+          stops: [3.8, 5.2, 6.8, 8.0, 9.2],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: '1:5 H₂O',
@@ -342,8 +342,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: '%',
           legendTitle: 'Organic Carbon',
           colors: ['#fef9c3', '#fde047', '#ca8a04', '#854d0e', '#451a03'],
-          labels: ['0%', '1%', '2.5%', '6%', '15%'],
-          stops: [0, 1, 2.5, 6, 15],
+          labels: ['0%', '1%', '3%', '10%', '≥35%'],
+          stops: [0, 1, 3, 10, 35],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'HWSD v2.0',
@@ -361,8 +361,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: 'g/kg',
           legendTitle: 'Total Nitrogen',
           colors: ['#f0fdfa', '#99f6e4', '#2dd4bf', '#0d9488', '#115e59'],
-          labels: ['0.2', '1.0', '2.5', '6.0', '15.0'],
-          stops: [0.2, 1.0, 2.5, 6.0, 15.0],
+          labels: ['0.1', '0.8', '2.5', '8.0', '≥20'],
+          stops: [0.1, 0.8, 2.5, 8.0, 20.0],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'Kjeldahl / Dumas',
@@ -380,8 +380,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: 'cmolc/kg',
           legendTitle: 'CEC Soil',
           colors: ['#faf5ff', '#e9d5ff', '#c084fc', '#9333ea', '#581c87'],
-          labels: ['0', '12', '24', '48', '90'],
-          stops: [0, 12, 24, 48, 90],
+          labels: ['0', '15', '35', '70', '≥120'],
+          stops: [0, 15, 35, 70, 120],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'NH₄OAc pH 7.0',
@@ -418,8 +418,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: 'dS/m',
           legendTitle: 'Electrical Conductivity',
           colors: ['#f8fafc', '#fde68a', '#f59e0b', '#dc2626', '#7f1d1d'],
-          labels: ['0', '2', '4', '8', '16'],
-          stops: [0, 2, 4, 8, 16],
+          labels: ['0', '2', '4', '8', '≥24'],
+          stops: [0, 2, 4, 8, 24],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'Saturated Paste (ECe)',
@@ -437,8 +437,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: '%',
           legendTitle: 'Calcium Carbonate',
           colors: ['#f5f5f4', '#e7e5e4', '#a8a29e', '#78716c', '#44403c'],
-          labels: ['0%', '5%', '15%', '30%', '50%'],
-          stops: [0, 5, 15, 30, 50],
+          labels: ['0%', '5%', '15%', '30%', '≥55%'],
+          stops: [0, 5, 15, 30, 55],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'CaCO₃ Equivalent',
@@ -456,8 +456,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: '%',
           legendTitle: 'Gypsum Content',
           colors: ['#fdf4ff', '#f5d0fe', '#e879f9', '#c026d3', '#701a75'],
-          labels: ['0%', '5%', '15%', '30%', '60%'],
-          stops: [0, 5, 15, 30, 60],
+          labels: ['0%', '5%', '15%', '35%', '≥65%'],
+          stops: [0, 5, 15, 35, 65],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'CaSO₄·2H₂O',
@@ -475,8 +475,8 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           units: '%',
           legendTitle: 'Exchangeable Sodium (ESP)',
           colors: ['#fffbeb', '#fed7aa', '#fb7185', '#e11d48', '#881337'],
-          labels: ['0%', '6%', '15%', '30%', '60%'],
-          stops: [0, 6, 15, 30, 60],
+          labels: ['0%', '6%', '15%', '35%', '≥80%'],
+          stops: [0, 6, 15, 35, 80],
           depthDependent: true,
           scientificMetadata: {
             classificationStandard: 'Sodicity Index',
@@ -657,6 +657,51 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             sourceColumn: 'KOPPEN',
             depthBasis: 'SMU Climate Context',
             description: 'Five primary climate zones associated with each soil mapping unit.',
+          },
+        }),
+        makeContinuousLayer({
+          id: 'hwsd_share',
+          title: 'Dominant Soil Share',
+          description: 'Areal percentage of the mapping unit represented by the dominant soil (SEQUENCE=1).',
+          category: 'taxonomy',
+          property: 'share_pct',
+          units: '%',
+          legendTitle: 'Dominant Soil Share',
+          colors: ['#f87171', '#fb923c', '#facc15', '#4ade80', '#059669'],
+          labels: ['20%', '40%', '60%', '80%', '100%'],
+          stops: [20, 40, 60, 80, 100],
+          depthDependent: false,
+          scientificMetadata: {
+            classificationStandard: 'HWSD v2.0 (SEQUENCE=1)',
+            sourceColumn: 'SHARE',
+            depthBasis: 'Profile-level (SMU)',
+            description: 'Dominant soil component (SEQUENCE=1) share (%) within each soil mapping unit.',
+          },
+        }),
+        makeCategoricalLayer({
+          id: 'hwsd_mask',
+          title: 'Non-Soil & Bedrock Mask',
+          description: 'Distinguishes bedrock horizon termination from rock outcrops, dunes, water, glaciers, and urban/no-data (ocean remains unshaded).',
+          category: 'taxonomy',
+          property: 'mask_code',
+          units: 'Mask',
+          legendTitle: 'Non-Soil & Bedrock Mask',
+          colors: ['#a8a29e', '#57534e', '#f59e0b', '#38bdf8', '#e2e8f0', '#94a3b8'],
+          labels: [
+            'Below Bedrock / Shallow Limit',
+            'Rock Outcrops (LP/RK)',
+            'Dunes & Shifting Sands',
+            'Inland Water & Salt Flats',
+            'Glaciers & Permanent Ice',
+            'Urban / Disturbed / No Data',
+          ],
+          values: [1, 2, 3, 4, 5, 6],
+          depthDependent: true,
+          scientificMetadata: {
+            classificationStandard: 'HWSD v2.0 Diagnostic Mask',
+            sourceColumn: 'SMU_ID / LAYER',
+            depthBasis: 'Horizon-dependent (D1–D7)',
+            description: 'Separates ocean (outside SMU grid), bedrock termination at the selected depth, rock outcrops, dunes, inland water/salt flats, glaciers, and urban/no-data cells.',
           },
         }),
       ]

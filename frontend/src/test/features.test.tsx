@@ -9,7 +9,7 @@ import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import { MapLibreRenderer } from '../map/wrapper'
-import { SoilDepthProfileChart, SiteComparisonCard } from '../components/ScientificPanelComponents'
+import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import {
   formatCoordinatePair,
   formatDepthInterval,
@@ -147,7 +147,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(formatObservationCitation(SAMPLE_OBS)).toContain('SMU_ID: 12345')
   })
 
-  test('PluginProvider registers 21 HWSD layers and studyAreaRegistry includes europe', () => {
+  test('PluginProvider registers 23 HWSD layers and studyAreaRegistry includes europe', () => {
     render(
       <PluginProvider>
         <div>ready</div>
@@ -155,7 +155,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     )
 
     const overlays = useGlobalStore.getState().overlays
-    expect(overlays.length).toBe(21)
+    expect(overlays.length).toBe(23)
 
     const ids = new Set(overlays.map((l) => l.id))
     for (const expectedId of [
@@ -176,9 +176,20 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       'hwsd_wrb',
       'hwsd_root_depth',
       'hwsd_koppen',
+      'hwsd_share',
+      'hwsd_mask',
     ]) {
       expect(ids.has(expectedId)).toBe(true)
     }
+
+    const share = overlays.find((l) => l.id === 'hwsd_share')!
+    expect(share.depthDependent).toBe(false)
+    expect(share.sourceUrl).toBe('/tiles/world/hwsd_share/{z}/{x}/{y}.mvt')
+
+    const mask = overlays.find((l) => l.id === 'hwsd_mask')!
+    expect(mask.depthDependent).toBe(true)
+    expect(mask.legend.labels.length).toBe(6)
+    expect(mask.sourceUrl).toBe('/tiles/world/hwsd_mask/{z}/{x}/{y}.mvt')
 
     const drainage = overlays.find((l) => l.id === 'hwsd_drainage')!
     expect(drainage.legend.labels.length).toBe(7)
@@ -280,12 +291,39 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /20–40 cm/i }))
     expect(selectSpy).toHaveBeenCalledWith(1)
+    expect(screen.getByText('Profile terminates at 40 cm (shallow / bedrock limit)')).toBeInTheDocument()
+
+    render(<LayerList layers={SAMPLE_OBS.profiles[0].layers} activeLayerIndex={0} onLayerSelect={selectSpy} />)
+    expect(screen.getAllByText('Profile terminates at 40 cm (shallow / bedrock limit)').length).toBe(2)
+
+    render(
+      <ObservationSummary
+        observation={{ ...SAMPLE_OBS, environmental_context: { koppen_climate: 'C' } }}
+        selectedCoordinate={SAMPLE_OBS.coordinate}
+        datasetId="hwsd_v2"
+      />
+    )
+    expect(screen.getByText('C — Temperate')).toBeInTheDocument()
+
+    render(
+      <ObservationSummary
+        observation={{ ...SAMPLE_OBS, environmental_context: { koppen_climate: 'C — Temperate' } }}
+        selectedCoordinate={SAMPLE_OBS.coordinate}
+        datasetId="hwsd_v2"
+      />
+    )
+    expect(screen.getAllByText('C — Temperate').length).toBe(2)
 
     render(<SiteComparisonCard pinnedObservation={SAMPLE_OBS} activeObservation={COMPARE_OBS} />)
     expect(screen.getByText(/Fluvisols/)).toBeInTheDocument()
     expect(screen.getByText(/Luvisols/)).toBeInTheDocument()
     // pH delta: 6.4 - 7.4 = -1.00
     expect(screen.getByText('-1.00')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Subsoil \(D2\)/i }))
+    expect(screen.getByText('AWC (Rootable)')).toBeInTheDocument()
+    expect(screen.getByText('150 mm')).toBeInTheDocument()
+    expect(screen.getByText('175 mm')).toBeInTheDocument()
   })
 
   test('MapLibreRenderer creates valid vector sources (no invalid tileSize: 256) and LayerLegendPanel toggles on row click', () => {
