@@ -120,16 +120,22 @@ def _render_and_cache_tile(  # noqa: PLR0913
         )
 
     if tile_mvt == _EMPTY_TILE_BYTES:
-        empty_coord = (z, x, y)
-        with _TILE_CACHE_LOCK:
-            _, empty_coords = _get_generator_caches(tile_generator)
-            empty_coords[empty_coord] = None
-            empty_coords.move_to_end(empty_coord)
-            while len(empty_coords) > _MAX_EMPTY_COORDS_SIZE:
-                empty_coords.popitem(last=False)
-        return _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
+        has_land = bool(
+            getattr(tile_generator, "tile_has_land", lambda *_: False)(z, x, y)
+        )
+        if not has_land:
+            empty_coord = (z, x, y)
+            with _TILE_CACHE_LOCK:
+                _, empty_coords = _get_generator_caches(tile_generator)
+                empty_coords[empty_coord] = None
+                empty_coords.move_to_end(empty_coord)
+                while len(empty_coords) > _MAX_EMPTY_COORDS_SIZE:
+                    empty_coords.popitem(last=False)
+            return _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
+        etag = _EMPTY_TILE_ETAG
+    else:
+        etag = f'"v2_{hashlib.md5(tile_mvt).hexdigest()}"'
 
-    etag = f'"v2_{hashlib.md5(tile_mvt).hexdigest()}"'
     with _TILE_CACHE_LOCK:
         tile_cache, _ = _get_generator_caches(tile_generator)
         tile_cache[cache_key] = (tile_mvt, etag)

@@ -28,6 +28,7 @@ CELL_SIZE = TILE_EXTENT / GRID_SIZE
 _VALID_HORIZONS = frozenset({"D1", "D2", "D3", "D4", "D5", "D6", "D7"})
 _PROP_CACHE_MAPPING: tuple[tuple[str, str], ...] = (
     ("texture_class", "hwsd_texture"),
+    ("usda_texture", "hwsd_texture_usda"),
     ("ph", "hwsd_ph"),
     ("organic_carbon", "hwsd_oc"),
     ("bulk_density", "hwsd_bd"),
@@ -36,7 +37,20 @@ _PROP_CACHE_MAPPING: tuple[tuple[str, str], ...] = (
     ("base_saturation", "hwsd_bs"),
     ("drainage_class", "hwsd_drainage"),
     ("wrb_group", "hwsd_wrb"),
+    ("sand_pct", "hwsd_sand"),
+    ("silt_pct", "hwsd_silt"),
+    ("clay_pct", "hwsd_clay"),
+    ("awc_mm", "hwsd_awc"),
+    ("total_n", "hwsd_total_n"),
+    ("elec_cond", "hwsd_ec"),
+    ("caco3_pct", "hwsd_caco3"),
+    ("gypsum_pct", "hwsd_gypsum"),
+    ("esp_pct", "hwsd_esp"),
+    ("root_depth_class", "hwsd_root_depth"),
+    ("koppen_class", "hwsd_koppen"),
 )
+_PROFILE_LEVEL_LAYERS = frozenset({"hwsd_awc", "hwsd_root_depth"})
+_SMU_TABLE_LAYERS = frozenset({"hwsd_koppen"})
 _MVT_OPTIONS = {
     "extents": TILE_EXTENT,
     "y_coord_down": True,
@@ -185,57 +199,143 @@ def _decode_uint16_row(buf: bytes | memoryview) -> memoryview | array.array[int]
     return arr
 
 
-def _map_texture(val: Any) -> int | None:
-    """Map USDA texture code to Sandy (1), Loamy (2), or Clayey (3)."""
-    try:
-        t_val = int(val)
-        if t_val in (12, 13):
-            return 1
-        if t_val in (1, 2, 3, 8):
-            return 3
-        return 2
-    except (ValueError, TypeError):
+_DRAINAGE_MAP: dict[str, int] = {
+    "1": 1,
+    "E": 1,
+    "2": 2,
+    "SE": 2,
+    "3": 3,
+    "W": 3,
+    "4": 4,
+    "MW": 4,
+    "5": 5,
+    "I": 5,
+    "6": 6,
+    "P": 6,
+    "7": 7,
+    "VP": 7,
+}
+
+_WRB_MAP: dict[str, int] = {
+    "AC": 1,
+    "AL": 2,
+    "AN": 3,
+    "AR": 4,
+    "AT": 5,
+    "CH": 6,
+    "CL": 7,
+    "CM": 8,
+    "CR": 9,
+    "FL": 10,
+    "FR": 11,
+    "GG": 12,
+    "GL": 13,
+    "GY": 14,
+    "HS": 15,
+    "KS": 17,
+    "LP": 18,
+    "LV": 19,
+    "LX": 20,
+    "NT": 21,
+    "PH": 22,
+    "PL": 23,
+    "PT": 24,
+    "PZ": 25,
+    "RG": 26,
+    "RT": 27,
+    "SC": 28,
+    "SN": 30,
+    "ST": 31,
+    "TC": 32,
+    "UM": 33,
+    "VR": 34,
+}
+
+_KOPPEN_MAP: dict[str, int] = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
+
+
+def _parse_int_range(val: Any, min_val: int, max_val: int) -> int | None:
+    """Parse exact integer within [min_val, max_val], returning None otherwise."""
+    if val is None or isinstance(val, bool):
         return None
+    if isinstance(val, float):
+        if not val.is_integer():
+            return None
+        i_val = int(val)
+    else:
+        try:
+            i_val = int(val)
+        except (ValueError, TypeError):
+            return None
+    return i_val if min_val <= i_val <= max_val else None
 
 
-def _map_drainage(val: Any) -> int | None:
-    """Map drainage class to Poorly (1), Moderately (2), Well (3)."""
-    val_str = str(val).strip().upper()
-    if val_str in ("1", "2", "3", "E", "SE", "W"):
-        return 3
-    if val_str in ("4", "5", "MW", "I"):
-        return 2
-    if val_str in ("6", "7", "P", "VP"):
+def _map_texture(val: Any) -> int | None:
+    """Map USDA texture code (1..13) to Sandy (1), Loamy (2), or Clayey (3)."""
+    t_val = _parse_int_range(val, 1, 13)
+    if t_val is None:
+        return None
+    if t_val in (12, 13):
         return 1
-    return 3
-
-
-def _map_wrb(val: Any) -> int | None:
-    """Map WRB classification code to Luvisol (1), Cambisol (2), or Fluvisol (3)."""
-    val_str = str(val).strip().upper()
-    if val_str.startswith("LV"):
-        return 1
-    if val_str.startswith("CM"):
-        return 2
-    if val_str.startswith("FL"):
+    if t_val in (1, 2, 3, 8):
         return 3
     return 2
 
 
-def _map_float(val: Any) -> float | None:
-    """Parse numeric layer value to float, returning None if invalid."""
+def _map_texture_usda(val: Any) -> int | None:
+    """Map USDA texture code to exact integer 1..13, returning None if invalid."""
+    return _parse_int_range(val, 1, 13)
+
+
+def _map_root_depth(val: Any) -> int | None:
+    """Map HWSD root depth class to exact integer 1..4, returning None if invalid."""
+    return _parse_int_range(val, 1, 4)
+
+
+def _map_drainage(val: Any) -> int | None:
+    """Map D_DRAINAGE class code or symbol to integer 1..7, else None."""
     if val is None:
         return None
+    return _DRAINAGE_MAP.get(str(val).strip().upper())
+
+
+def _map_wrb(val: Any) -> int | None:
+    """Map WRB2 classification prefix/symbol to WRB_Class ID, excluding WR/ND."""
+    if val is None:
+        return None
+    return _WRB_MAP.get(str(val).strip().upper()[:2])
+
+
+def _map_koppen(val: Any) -> int | None:
+    """Map Koppen-Geiger climate symbol (A..E) to integer 1..5, else None."""
+    if val is None:
+        return None
+    val_str = str(val).strip().upper()
+    if not val_str:
+        return None
+    return _KOPPEN_MAP.get(val_str[0])
+
+
+def _map_float(val: Any) -> float | None:
+    """Parse non-negative finite float layer value, returning None if invalid."""
+    if val is None or isinstance(val, bool):
+        return None
     try:
-        return float(val)
+        parsed = float(val)
     except (ValueError, TypeError):
         return None
+    if not math.isfinite(parsed) or parsed < 0.0:
+        return None
+    return parsed
 
 
 _LAYER_MAPPERS: dict[str, Callable[[Any], int | float | None]] = {
     "hwsd_texture": _map_texture,
+    "hwsd_texture_usda": _map_texture_usda,
     "hwsd_drainage": _map_drainage,
     "hwsd_wrb": _map_wrb,
+    "hwsd_root_depth": _map_root_depth,
+    "hwsd_koppen": _map_koppen,
 }
 
 
@@ -294,8 +394,20 @@ class TileGenerator:
             "hwsd_cec": "CEC_SOIL",
             "hwsd_bs": "BSAT",
             "hwsd_texture": "TEXTURE_USDA",
+            "hwsd_texture_usda": "TEXTURE_USDA",
             "hwsd_drainage": "DRAINAGE",
             "hwsd_wrb": "WRB2",
+            "hwsd_sand": "SAND",
+            "hwsd_silt": "SILT",
+            "hwsd_clay": "CLAY",
+            "hwsd_awc": "AWC",
+            "hwsd_total_n": "TOTAL_N",
+            "hwsd_ec": "ELEC_COND",
+            "hwsd_caco3": "TCARBON_EQ",
+            "hwsd_gypsum": "GYPSUM",
+            "hwsd_esp": "ESP",
+            "hwsd_root_depth": "ROOT_DEPTH",
+            "hwsd_koppen": "KOPPEN",
         }
 
     def _get_connection(self) -> sqlite3.Connection:
@@ -330,40 +442,60 @@ class TileGenerator:
             self._connections.clear()
         self._local = threading.local()
 
+    def _get_table_columns(self, cursor: sqlite3.Cursor, table_name: str) -> set[str]:
+        """Return existing column names for a SQLite table, or empty set if absent."""
+        try:
+            cursor.execute(f'PRAGMA table_info("{table_name}")')
+            return {row[1] for row in cursor.fetchall()}
+        except Exception:
+            return set()
+
+    def _query_layer_group(
+        self,
+        cursor: sqlite3.Cursor,
+        layer_ids: list[str],
+        result: dict[str, dict[int, Any]],
+        horizon: str | None = None,
+    ) -> None:
+        """Query existing columns from HWSD2_SMU or HWSD2_LAYERS into result."""
+        table_name = "HWSD2_SMU" if horizon is None else "HWSD2_LAYERS"
+        available = self._get_table_columns(cursor, table_name)
+        present_ids = [lid for lid in layer_ids if self.columns[lid] in available]
+        if not present_ids:
+            return
+
+        col_exprs = ", ".join(f'"{self.columns[lid]}"' for lid in present_ids)
+        mappers = [_LAYER_MAPPERS.get(lid, _map_float) for lid in present_ids]
+        target_dicts = [result[lid] for lid in present_ids]
+
+        if horizon is None:
+            cursor.execute(f'SELECT "HWSD2_SMU_ID", {col_exprs} FROM "HWSD2_SMU"')
+        else:
+            cursor.execute(
+                f'SELECT "HWSD2_SMU_ID", {col_exprs} FROM "HWSD2_LAYERS" '
+                'WHERE "SEQUENCE" = 1 AND "LAYER" = ?',
+                (horizon,),
+            )
+
+        for row in cursor:
+            smu_id = row[0]
+            if smu_id is None:
+                continue
+            for idx, val in enumerate(row[1:]):
+                if val is None:
+                    continue
+                mapped = mappers[idx](val)
+                if mapped is not None:
+                    target_dicts[idx][smu_id] = mapped
+
     def load_layer_cache(self, layer_id: str, horizon: str = "D1") -> dict[int, Any]:
         """Query SQLite and build mapping unit cache for a layer and depth horizon."""
-        cache: dict[int, Any] = {}
-        col_name = self.columns.get(layer_id)
-        if not col_name or not re.match(r"^[A-Za-z0-9_]+$", col_name):
-            return cache
-
-        horizon_upper = horizon.upper()
-        target_horizon = (
-            horizon_upper if horizon_upper in _VALID_HORIZONS else "D1"
-        )
-        mapper = _LAYER_MAPPERS.get(layer_id, _map_float)
-
-        try:
-            cursor = self._get_connection().cursor()
-            cursor.execute(
-                f'SELECT "HWSD2_SMU_ID", "{col_name}" FROM "HWSD2_LAYERS" '
-                'WHERE "SEQUENCE" = 1 AND "LAYER" = ?',
-                (target_horizon,),
-            )
-            for smu_id, val in cursor:
-                if smu_id is None or val is None:
-                    continue
-                mapped = mapper(val)
-                if mapped is not None:
-                    cache[smu_id] = mapped
-        except Exception:
-            pass
-        return cache
+        return self.load_layer_caches([layer_id], horizon).get(layer_id, {})
 
     def load_layer_caches(
         self, layer_ids: list[str] | tuple[str, ...], horizon: str = "D1"
     ) -> dict[str, dict[int, Any]]:
-        """Batch-load multiple layer caches for a horizon in one SQLite table scan."""
+        """Batch-load multiple layer caches for a horizon, grouped by source table."""
         valid_ids = [
             lid
             for lid in layer_ids
@@ -377,27 +509,33 @@ class TileGenerator:
         target_horizon = (
             horizon_upper if horizon_upper in _VALID_HORIZONS else "D1"
         )
-        col_exprs = ", ".join(f'"{self.columns[lid]}"' for lid in valid_ids)
-        mappers = [_LAYER_MAPPERS.get(lid, _map_float) for lid in valid_ids]
-        target_dicts = [result[lid] for lid in valid_ids]
+        smu_ids = [lid for lid in valid_ids if lid in _SMU_TABLE_LAYERS]
+        d1_ids = [
+            lid
+            for lid in valid_ids
+            if lid in _PROFILE_LEVEL_LAYERS
+            or (lid not in _SMU_TABLE_LAYERS and target_horizon == "D1")
+        ]
+        horizon_ids = (
+            []
+            if target_horizon == "D1"
+            else [
+                lid
+                for lid in valid_ids
+                if lid not in _SMU_TABLE_LAYERS and lid not in _PROFILE_LEVEL_LAYERS
+            ]
+        )
 
         try:
             cursor = self._get_connection().cursor()
-            cursor.execute(
-                f'SELECT "HWSD2_SMU_ID", {col_exprs} FROM "HWSD2_LAYERS" '
-                'WHERE "SEQUENCE" = 1 AND "LAYER" = ?',
-                (target_horizon,),
-            )
-            for row in cursor:
-                smu_id = row[0]
-                if smu_id is None:
-                    continue
-                for idx, val in enumerate(row[1:]):
-                    if val is None:
-                        continue
-                    mapped = mappers[idx](val)
-                    if mapped is not None:
-                        target_dicts[idx][smu_id] = mapped
+            if smu_ids:
+                self._query_layer_group(cursor, smu_ids, result, horizon=None)
+            if d1_ids:
+                self._query_layer_group(cursor, d1_ids, result, horizon="D1")
+            if horizon_ids:
+                self._query_layer_group(
+                    cursor, horizon_ids, result, horizon=target_horizon
+                )
         except Exception:
             pass
         return result
@@ -533,7 +671,7 @@ class TileGenerator:
         active_caches = [
             (prop_name, cache)
             for prop_name, cache_key in _PROP_CACHE_MAPPING
-            if (cache := caches.get(cache_key))
+            if (cache := caches.get(cache_key)) is not None
         ]
 
         single_xmins: list[float] = []
@@ -551,6 +689,10 @@ class TileGenerator:
 
         rect_idx = 0
         for smu_id, rects in smu_rects.items():
+            if active_caches and not any(
+                layer_cache.get(smu_id) is not None for _, layer_cache in active_caches
+            ):
+                continue
             if len(rects) == 1:
                 y0, y1, rs, re = rects[0]
                 single_xmins.append(rs * CELL_SIZE)
@@ -610,10 +752,10 @@ class TileGenerator:
 
         return features
 
-    def generate_tile(
-        self, z: int, x: int, y: int, caches: dict[str, dict[int, Any]]
-    ) -> bytes:
-        """Render a soil property MVT for z/x/y with exact Web Mercator alignment."""
+    def _load_tile_smu_rects(
+        self, z: int, x: int, y: int
+    ) -> dict[int, list[tuple[int, int, int, int]]]:
+        """Read raster rows for tile (z, x, y) and extract merged SMU rectangles."""
         cols, rows = self._compute_tile_grid_cached(z, x, y)
         unique_rows = sorted(set(rows))
         col_min, col_max = cols[0], cols[-1]
@@ -621,8 +763,17 @@ class TileGenerator:
             col_min, col_max = min(cols), max(cols)
         row_width = col_max - col_min + 1
         row_buffers = self._read_tile_rows(unique_rows, col_min, row_width)
+        return self._extract_smu_rects(rows, cols, col_min, row_width, row_buffers)
 
-        smu_rects = self._extract_smu_rects(rows, cols, col_min, row_width, row_buffers)
+    def tile_has_land(self, z: int, x: int, y: int) -> bool:
+        """Return True if the raster tile (z, x, y) contains at least one land SMU."""
+        return bool(self._load_tile_smu_rects(z, x, y))
+
+    def generate_tile(
+        self, z: int, x: int, y: int, caches: dict[str, dict[int, Any]]
+    ) -> bytes:
+        """Render a soil property MVT for z/x/y with exact Web Mercator alignment."""
+        smu_rects = self._load_tile_smu_rects(z, x, y)
         if not smu_rects:
             return _EMPTY_TILE_BYTES
 
