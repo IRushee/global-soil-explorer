@@ -764,6 +764,7 @@ export const AppShell: React.FC = () => {
 
     const syncNewLayers = (layers: ReturnType<typeof useGlobalStore.getState>['overlays']) => {
       const horizon = useGlobalStore.getState().activeDepthHorizon
+      let addedAny = false
       layers.forEach((layer) => {
         if (registeredLayerIdsRef.current.has(layer.id)) return
         try {
@@ -773,10 +774,14 @@ export const AppShell: React.FC = () => {
           }
           scientificRenderingEngine.addLayer(resolvedLayer)
           registeredLayerIdsRef.current.add(layer.id)
+          addedAny = true
         } catch (err) {
           logger.warn(`Failed to sync layer ${layer.id}:`, err)
         }
       })
+      if (addedAny) {
+        scientificRenderingEngine.setLayerOrder(layers.map((l) => l.id))
+      }
     }
 
     syncNewLayers(useGlobalStore.getState().overlays)

@@ -65,17 +65,32 @@ _IS_LITTLE_ENDIAN = sys.byteorder == "little"
 _GRID_PROJECTION_CACHE_SIZE = 4096
 
 
+_LOW_ZOOM_64_MAX = 1
+_MID_ZOOM_128_MAX = 3
+_SMOOTH_MIN_ZOOM = 4
+
+
+def _tile_grid_size(z: int) -> int:
+    """Select integer-divisor sampling resolution per zoom for fast overview tiles."""
+    if z <= _LOW_ZOOM_64_MAX:
+        return 64
+    if z <= _MID_ZOOM_128_MAX:
+        return 128
+    return GRID_SIZE
+
+
 @lru_cache(maxsize=_GRID_PROJECTION_CACHE_SIZE)
-def _project_tile_cols(
+def _project_tile_cols(  # noqa: PLR0913
     z: int,
     x: int,
     ncols: int,
     min_lon: float,
     xdim: float,
+    grid_size: int = GRID_SIZE,
 ) -> tuple[int, ...]:
     """Project tile pixel columns for (z, x) to raster column indices."""
     scale = float(1 << z)
-    x_step = (1.0 / scale) / GRID_SIZE
+    x_step = (1.0 / scale) / grid_size
     x_base = (x / scale) + 0.5 * x_step
     inv_xdim = 1.0 / xdim
     max_col = ncols - 1
@@ -87,21 +102,22 @@ def _project_tile_cols(
                 int(((x_base + i * x_step) * 360.0 - 180.0 - min_lon) * inv_xdim),
             ),
         )
-        for i in range(GRID_SIZE)
+        for i in range(grid_size)
     )
 
 
 @lru_cache(maxsize=_GRID_PROJECTION_CACHE_SIZE)
-def _project_tile_rows(
+def _project_tile_rows(  # noqa: PLR0913
     z: int,
     y: int,
     nrows: int,
     max_lat: float,
     ydim: float,
+    grid_size: int = GRID_SIZE,
 ) -> tuple[int, ...]:
     """Project tile pixel rows for (z, y) to Web Mercator raster row indices."""
     scale = float(1 << z)
-    y_step = (1.0 / scale) / GRID_SIZE
+    y_step = (1.0 / scale) / grid_size
     y_base = (y / scale) + 0.5 * y_step
     inv_ydim = 1.0 / ydim
     max_row = nrows - 1
@@ -125,7 +141,7 @@ def _project_tile_rows(
                 ),
             ),
         )
-        for j in range(GRID_SIZE)
+        for j in range(grid_size)
     )
 
 
@@ -148,24 +164,30 @@ def _smooth_geoms_fallback(
     return smoothed
 
 
-def _process_multi_geoms(geoms: list[Any]) -> Any:
+def _process_multi_geoms(
+    geoms: list[Any], cell_size: float = CELL_SIZE, smooth: bool = True
+) -> Any:
     """Vectorized smooth, simplify, snap-to-grid, and MVT orient in C (GEOS)."""
-    smooth_radius = CELL_SIZE * 0.35
-    simplify_tol = CELL_SIZE * 0.1
-    try:
-        buffered = shapely.buffer(
-            shapely.buffer(geoms, smooth_radius, quad_segs=2, join_style=1),
-            -smooth_radius,
-            quad_segs=2,
-            join_style=1,
-        )
-        smoothed: Any = [
-            orig if b.is_empty else b for orig, b in zip(geoms, buffered)
-        ]
-    except Exception:
-        smoothed = _smooth_geoms_fallback(geoms, smooth_radius)
+    if smooth:
+        smooth_radius = cell_size * 0.35
+        simplify_tol = cell_size * 0.1
+        try:
+            buffered = shapely.buffer(
+                shapely.buffer(geoms, smooth_radius, quad_segs=2, join_style=1),
+                -smooth_radius,
+                quad_segs=2,
+                join_style=1,
+            )
+            smoothed: Any = [
+                orig if b.is_empty else b for orig, b in zip(geoms, buffered)
+            ]
+        except Exception:
+            smoothed = _smooth_geoms_fallback(geoms, smooth_radius)
 
-    simplified = shapely.simplify(smoothed, simplify_tol, preserve_topology=True)
+        simplified = shapely.simplify(smoothed, simplify_tol, preserve_topology=True)
+    else:
+        simplified = geoms
+
     # Snap to integer tile grid and enforce MVT winding order in C (GEOS)
     # so mapbox_vector_tile can skip per-ring Python Polygon/orient passes.
     return shapely.orient_polygons(
@@ -584,15 +606,17 @@ class TileGenerator:
             return {}
 
         row_spans: list[tuple[int, int, int]] = []
+        n_rows = len(rows)
+        n_cols = len(cols)
         prev_r = rows[0]
         j_start = 0
-        for j in range(1, GRID_SIZE):
+        for j in range(1, n_rows):
             r_idx = rows[j]
             if r_idx != prev_r:
                 row_spans.append((prev_r, j_start, j - 1))
                 prev_r = r_idx
                 j_start = j
-        row_spans.append((prev_r, j_start, GRID_SIZE - 1))
+        row_spans.append((prev_r, j_start, n_rows - 1))
 
         col_deltas = [c - col_min for c in cols]
         min_buf_len = row_width * 2
@@ -622,7 +646,7 @@ class TileGenerator:
 
             if current_smu is not None and run_start >= 0:
                 _append_merged_rect(
-                    smu_rects[current_smu], y0, y1, run_start, GRID_SIZE - 1
+                    smu_rects[current_smu], y0, y1, run_start, n_cols - 1
                 )
 
         return smu_rects
@@ -650,8 +674,9 @@ class TileGenerator:
         self, z: int, x: int, y: int
     ) -> tuple[tuple[int, ...], tuple[int, ...]]:
         """Return cached (cols, rows) raster index projections for tile (z, x, y)."""
-        cols = _project_tile_cols(z, x, self.ncols, self.min_lon, self.xdim)
-        rows = _project_tile_rows(z, y, self.nrows, self.max_lat, self.ydim)
+        grid_size = _tile_grid_size(z)
+        cols = _project_tile_cols(z, x, self.ncols, self.min_lon, self.xdim, grid_size)
+        rows = _project_tile_rows(z, y, self.nrows, self.max_lat, self.ydim, grid_size)
         return cols, rows
 
     def _compute_tile_grid(self, z: int, x: int, y: int) -> tuple[list[int], list[int]]:
@@ -663,8 +688,10 @@ class TileGenerator:
     def _build_tile_features(
         smu_rects: dict[int, list[tuple[int, int, int, int]]],
         caches: dict[str, dict[int, Any]],
+        cell_size: float = CELL_SIZE,
+        smooth: bool = True,
     ) -> list[dict[str, Any]]:
-        """Construct smoothed, simplified Shapely features with active properties."""
+        """Construct Shapely features (smoothed on z >= 4) with active properties."""
         if not smu_rects:
             return []
 
@@ -695,18 +722,18 @@ class TileGenerator:
                 continue
             if len(rects) == 1:
                 y0, y1, rs, re = rects[0]
-                single_xmins.append(rs * CELL_SIZE)
-                single_ymins.append(y0 * CELL_SIZE)
-                single_xmaxs.append((re + 1) * CELL_SIZE)
-                single_ymaxs.append((y1 + 1) * CELL_SIZE)
+                single_xmins.append(rs * cell_size)
+                single_ymins.append(y0 * cell_size)
+                single_xmaxs.append((re + 1) * cell_size)
+                single_ymaxs.append((y1 + 1) * cell_size)
                 single_ids.append(smu_id)
             else:
                 start = rect_idx
                 for y0, y1, rs, re in rects:
-                    multi_xmins.append(rs * CELL_SIZE)
-                    multi_ymins.append(y0 * CELL_SIZE)
-                    multi_xmaxs.append((re + 1) * CELL_SIZE)
-                    multi_ymaxs.append((y1 + 1) * CELL_SIZE)
+                    multi_xmins.append(rs * cell_size)
+                    multi_ymins.append(y0 * cell_size)
+                    multi_xmaxs.append((re + 1) * cell_size)
+                    multi_ymaxs.append((y1 + 1) * cell_size)
                 rect_idx += len(rects)
                 multi_slices.append((start, rect_idx))
                 multi_ids.append(smu_id)
@@ -746,7 +773,12 @@ class TileGenerator:
                 m_geoms = [item[1] for item in non_empty]
                 features.extend(
                     _make_feature(smu_id, geom)
-                    for smu_id, geom in zip(m_ids, _process_multi_geoms(m_geoms))
+                    for smu_id, geom in zip(
+                        m_ids,
+                        _process_multi_geoms(
+                            m_geoms, cell_size=cell_size, smooth=smooth
+                        ),
+                    )
                     if not geom.is_empty
                 )
 
@@ -777,7 +809,11 @@ class TileGenerator:
         if not smu_rects:
             return _EMPTY_TILE_BYTES
 
-        features = self._build_tile_features(smu_rects, caches)
+        grid_size = _tile_grid_size(z)
+        cell_size = TILE_EXTENT / grid_size
+        features = self._build_tile_features(
+            smu_rects, caches, cell_size=cell_size, smooth=(z >= _SMOOTH_MIN_ZOOM)
+        )
         if not features:
             return _EMPTY_TILE_BYTES
 

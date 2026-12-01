@@ -419,6 +419,59 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       </div>
 
+      {visibleCount > 0 && (
+        <div className="p-2.5 rounded-xl border border-teal-500/30 bg-teal-500/10 dark:bg-teal-500/10 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300">
+              Active on Map ({visibleCount})
+            </span>
+            <button
+              type="button"
+              onClick={(e) =>
+                batchToggleGroup(
+                  overlays.filter((l) => l.visible).map((l) => l.id),
+                  false,
+                  e
+                )
+              }
+              className="text-[11px] font-bold text-teal-900 hover:underline dark:text-teal-300 cursor-pointer"
+            >
+              Clear All
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {overlays
+              .filter((l) => l.visible)
+              .map((vl, vIdx) => (
+                <div
+                  key={`active-chip-${vl.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-card border border-theme-border text-[11px] font-bold text-theme-text shadow-sm"
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                    style={{ backgroundColor: vl.legend?.colors?.[0] || '#14b8a6' }}
+                  />
+                  <span className="truncate max-w-[130px]">{vl.title}</span>
+                  {vIdx === 0 && visibleCount > 1 && (
+                    <span className="text-[9px] font-mono uppercase px-1 rounded bg-theme-btn-bg text-theme-text-muted">
+                      Top
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => toggleLayerVisibility(vl.id, e)}
+                    aria-label={`Hide ${vl.title}`}
+                    className="p-0.5 rounded hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer"
+                    title={`Hide ${vl.title}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
       {categories.length === 0 ? (
         <div className="p-3 rounded-xl border border-theme-border/60 bg-theme-btn-bg/30 text-[12px] text-theme-text-muted flex flex-col items-center gap-2 text-center">
           <span>No soil layers match the current filter.</span>
@@ -511,21 +564,25 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                           <div className="flex items-center justify-between gap-2">
                             <button
                               type="button"
-                              onClick={() => setActiveLayerId(layer.id)}
-                              aria-pressed={isSelected}
-                              className="flex flex-col gap-0.5 flex-1 min-w-0 text-left cursor-pointer"
+                              onClick={(e) => {
+                                setActiveLayerId(layer.id)
+                                toggleLayerVisibility(layer.id, e)
+                              }}
+                              aria-pressed={layer.visible}
+                              className="flex flex-col gap-0.5 flex-1 min-w-0 text-left cursor-pointer group"
+                              title={layer.visible ? `Hide ${layer.title} on map` : `Show ${layer.title} on map`}
                             >
                               <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                                 <span
                                   className={`text-[13px] font-extrabold truncate leading-tight ${
-                                    isSelected ? 'text-stone-900 dark:text-teal-200' : 'text-theme-text-sec'
+                                    layer.visible || isSelected ? 'text-stone-900 dark:text-teal-200' : 'text-theme-text-sec'
                                   }`}
                                 >
                                   {layer.title}
                                 </span>
-                                {isSelected && (
+                                {layer.visible && (
                                   <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-stone-900 text-white dark:bg-teal-500/20 dark:text-teal-300 rounded-md shadow-sm">
-                                    ACTIVE
+                                    ON
                                   </span>
                                 )}
                                 {isStaticDepth && (

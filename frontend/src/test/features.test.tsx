@@ -6,7 +6,9 @@ import { PluginProvider } from '../providers/PluginProvider'
 import { studyAreaRegistry } from '../services/studyArea'
 import { apiClient } from '../api/client'
 import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
+import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
+import { MapLibreRenderer } from '../map/wrapper'
 import { SoilDepthProfileChart, SiteComparisonCard } from '../components/ScientificPanelComponents'
 import {
   formatCoordinatePair,
@@ -284,5 +286,62 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(screen.getByText(/Luvisols/)).toBeInTheDocument()
     // pH delta: 6.4 - 7.4 = -1.00
     expect(screen.getByText('-1.00')).toBeInTheDocument()
+  })
+
+  test('MapLibreRenderer creates valid vector sources (no invalid tileSize: 256) and LayerLegendPanel toggles on row click', () => {
+    const renderer = new MapLibreRenderer()
+    const addSource = vi.fn()
+    const addLayer = vi.fn()
+    const mockMap = {
+      getSource: vi.fn(() => undefined),
+      addSource,
+      getLayer: vi.fn(() => undefined),
+      addLayer,
+      moveLayer: vi.fn(),
+      remove: vi.fn(),
+    }
+    ;(renderer as any).mapInstance = mockMap
+    ;(renderer as any).isMapReady = true
+
+    const vectorLayer: OverlayLayer = {
+      id: 'hwsd_ph',
+      title: 'Soil pH (H₂O)',
+      description: 'Soil pH across horizon',
+      dataset: 'HWSD v2.0',
+      category: 'chemical',
+      renderer: 'maplibre',
+      type: 'vector',
+      geometryType: 'fill',
+      sourceUrl: 'https://example.com/v1/tiles/world/hwsd_ph/{z}/{x}/{y}.mvt',
+      visible: true,
+      opacity: 0.75,
+      minZoom: 0,
+      maxZoom: 18,
+      queryable: true,
+      downloadable: false,
+      exportable: false,
+      cachePolicy: { maxAgeSeconds: 3600, persist: true },
+      refreshPolicy: 'never',
+      dependencies: [],
+      units: 'pH',
+      supportedStudyAreas: ['world'],
+      legend: { type: 'continuous', title: 'pH', unit: 'pH', colors: ['#ef4444', '#10b981'], labels: ['4', '8'] },
+      styleRule: { type: 'continuous', property: 'ph', colorRamp: { colors: ['#ef4444', '#10b981'], stops: [4, 8] } },
+    }
+
+    renderer.addLayer(vectorLayer)
+    expect(addSource).toHaveBeenCalledTimes(1)
+    const sourceSpec = addSource.mock.calls[0][1]
+    expect(sourceSpec.type).toBe('vector')
+    expect(sourceSpec.tileSize).not.toBe(256)
+    expect(addLayer.mock.calls[0][0]['source-layer']).toBe('soil')
+    renderer.destroy()
+
+    // Verify clicking layer title row toggles visibility ON immediately
+    useGlobalStore.setState({ overlays: [{ ...vectorLayer, visible: false }] })
+    render(<LayerLegendPanel />)
+    fireEvent.click(screen.getAllByRole('button', { name: /Soil pH \(H₂O\)/i })[0])
+    expect(useGlobalStore.getState().overlays[0].visible).toBe(true)
+    expect(screen.getByText(/Active on Map \(1\)/i)).toBeInTheDocument()
   })
 })

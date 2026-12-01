@@ -241,6 +241,10 @@ export class MapLibreRenderer implements MapRenderer {
         trackResize: true,
       })
 
+      this.mapInstance.on('error', (e: any) => {
+        logger.warn('MapLibre runtime error:', e?.error?.message || e?.error || e)
+      })
+
       this.mapInstance.on('load', () => {
         logger.info('MapLibre GL Map load complete')
         this.isMapReady = true
@@ -303,11 +307,10 @@ export class MapLibreRenderer implements MapRenderer {
           this.mapInstance.addSource(sourceId, {
             type: 'vector',
             tiles: [tileUrl],
-            tileSize: 256,
             scheme: 'xyz',
             minzoom: minSourceZoom,
             maxzoom: maxVectorSourceZoom,
-          } as any)
+          })
         }
       }
 
@@ -336,7 +339,7 @@ export class MapLibreRenderer implements MapRenderer {
             paint: {
               'fill-opacity': layer.opacity,
               'fill-color': fillColor,
-              'fill-antialias': true
+              'fill-antialias': false
             }
           }
           if (!isOfflineMock) {
