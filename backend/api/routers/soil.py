@@ -396,11 +396,13 @@ def get_soil(
         )
 
     # 3. Handle coordinate lookup returning None (void/ocean pixel)
+    cache_headers = {"Cache-Control": "public, max-age=3600, s-maxage=3600"}
     if observation is None:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
+        return Response(status_code=status.HTTP_204_NO_CONTENT, headers=cache_headers)
 
     # 4. Serialize domains into explicit public Pydantic JSON schema
     return Response(
         content=_serialize_observation_json(observation, repository),
         media_type="application/json",
+        headers=cache_headers,
     )

@@ -272,17 +272,27 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
     expect(india.bounds).toBeDefined()
   })
 
-  // 14. soilApi caching and AbortSignal handling
-  test('soilApi caches successful observations and respects AbortSignal cancellations', async () => {
+  // 14. soilApi caching, coordinate quantization, warmUp, and AbortSignal handling
+  test('soilApi caches quantized observations, deduplicates warmUp, and respects AbortSignal cancellations', async () => {
     const { apiClient, soilApi, isRequestAborted } = await import('../api/client')
     const mockObs = { coordinate: { latitude: 10, longitude: 20 }, profiles: [] }
     const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ status: 200, data: mockObs } as any)
 
     const first = await soilApi.getSoilObservation({ latitude: 10, longitude: 20 })
-    const second = await soilApi.getSoilObservation({ latitude: 10, longitude: 20 })
+    const second = await soilApi.getSoilObservation({ latitude: 10.00004, longitude: 20.00004 })
     expect(first).toEqual(mockObs)
     expect(second).toEqual(mockObs)
     expect(getSpy).toHaveBeenCalledTimes(1)
+    expect(getSpy).toHaveBeenCalledWith('/soil', expect.objectContaining({
+      params: { latitude: 10, longitude: 20 },
+    }))
+
+    // warmUp fires /health once per session
+    getSpy.mockResolvedValue({ status: 200, data: { status: 'ok' } } as any)
+    soilApi.warmUp()
+    soilApi.warmUp()
+    expect(getSpy).toHaveBeenCalledTimes(2)
+    expect(getSpy).toHaveBeenLastCalledWith('/health')
 
     const controller = new AbortController()
     controller.abort()

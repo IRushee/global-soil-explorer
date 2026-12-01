@@ -4,7 +4,7 @@ import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { studyAreaRegistry } from '../services/studyArea'
 import { logger } from '../utils/logger'
-import { abortActiveObservationRequest, loadSoilObservationForCoordinate } from '../api/client'
+import { abortActiveObservationRequest, loadSoilObservationForCoordinate, soilApi } from '../api/client'
 import { configService } from '../services/config'
 import { Coordinate, SoilObservation, Command } from '../types'
 import { eventBus } from '../utils/eventBus'
@@ -472,6 +472,17 @@ export const AppShell: React.FC = () => {
         scientificRenderingEngine.on('click', handleMapClick)
         scientificRenderingEngine.on('moveend', handleMapMoveEnd)
         scientificRenderingEngine.on('zoomend', handleMapMoveEnd)
+
+        // Warm serverless backend and prefetch lazy results panel before first map click
+        soilApi.warmUp()
+        const prefetchPanel = () => {
+          void import('../components/ScientificPanelComponents')
+        }
+        if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+          ;(window as Window & { requestIdleCallback: (cb: () => void) => number }).requestIdleCallback(prefetchPanel)
+        } else {
+          setTimeout(prefetchPanel, 100)
+        }
       } catch (err) {
         logger.error('AppShell failed to load Map engine:', err)
       }

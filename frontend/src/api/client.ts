@@ -10,7 +10,7 @@ const config = configService.get()
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: config.apiBaseUrl,
-  timeout: 10000,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -66,8 +66,18 @@ const MAX_OBSERVATION_CACHE = 50
 const observationCache = new Map<string, SoilObservation | null>()
 const inflightObservations = new Map<string, Promise<SoilObservation | null>>()
 
+let warmUpStarted = false
+
+/** Quantize click coordinates to 4 decimal places (~11 m, well inside HWSD's ~1 km pixel) for cache reuse. */
+function quantizeCoordinate(coords: Coordinate): Coordinate {
+  return {
+    latitude: Math.round(coords.latitude * 1e4) / 1e4 || 0,
+    longitude: Math.round(coords.longitude * 1e4) / 1e4 || 0,
+  }
+}
+
 function getCoordCacheKey(coords: Coordinate): string {
-  return `${coords.latitude.toFixed(5)},${coords.longitude.toFixed(5)}`
+  return `${coords.latitude.toFixed(4)},${coords.longitude.toFixed(4)}`
 }
 
 function setCachedObservation(key: string, value: SoilObservation | null): void {
@@ -84,8 +94,19 @@ let activeObservationController: AbortController | null = null
 
 // Typed API Layer
 export const soilApi = {
+  /** Trigger a single background /health ping so serverless cold starts finish before the first click. */
+  warmUp(): void {
+    if (warmUpStarted) return
+    warmUpStarted = true
+    void apiClient.get('/health').catch(() => {
+      // Allow retry if initial warm-up fails
+      warmUpStarted = false
+    })
+  },
+
   async getSoilObservation(coords: Coordinate, signal?: AbortSignal): Promise<SoilObservation | null> {
-    const key = getCoordCacheKey(coords)
+    const quantized = quantizeCoordinate(coords)
+    const key = getCoordCacheKey(quantized)
     if (observationCache.has(key)) {
       return observationCache.get(key) ?? null
     }
@@ -100,8 +121,8 @@ export const soilApi = {
       try {
         const response = await apiClient.get<SoilObservation>('/soil', {
           params: {
-            latitude: coords.latitude,
-            longitude: coords.longitude,
+            latitude: quantized.latitude,
+            longitude: quantized.longitude,
           },
           signal,
         })
@@ -153,33 +174,46 @@ export async function loadSoilObservationForCoordinate(
   activeObservationController = controller
 
   const store = useGlobalStore.getState()
-  store.setInfoPanelOpen(true)
-  if (options?.closeSidebar) {
-    store.setSidebarOpen(false)
+  const initialPatch: Partial<typeof store> = {
+    loading: true,
+    error: null,
   }
-  store.setLoading(true)
-  store.setError(null)
+  if (!store.infoPanelOpen) initialPatch.infoPanelOpen = true
+  if (options?.closeSidebar && store.sidebarOpen) initialPatch.sidebarOpen = false
+  useGlobalStore.setState(initialPatch)
 
   try {
     const obs = await soilApi.getSoilObservation(coord, controller.signal)
     if (controller.signal.aborted) return
 
-    store.setActiveObservation(obs)
+    if (activeObservationController === controller) {
+      activeObservationController = null
+    }
+    useGlobalStore.setState({
+      activeObservation: obs,
+      activeProfileIndex: 0,
+      activeLayerIndex: obs && obs.profiles?.[0]?.layers?.length ? 0 : null,
+      loading: false,
+    })
     eventBus.dispatch('ObservationLoaded', obs)
-    store.setActiveProfileIndex(0)
-    store.setActiveLayerIndex(obs && obs.profiles?.[0]?.layers?.length ? 0 : null)
   } catch (err: any) {
     if (isRequestAborted(err) || controller.signal.aborted) {
       return
     }
     logger.error(options?.errorContext || 'Failed to retrieve soil observation:', err)
-    store.setError(err.message || 'Failed to retrieve soil observation')
-    store.setActiveObservation(null)
+    if (activeObservationController === controller) {
+      activeObservationController = null
+    }
+    useGlobalStore.setState({
+      error: err.message || 'Failed to retrieve soil observation',
+      activeObservation: null,
+      loading: false,
+    })
     eventBus.dispatch('ObservationLoaded', null)
   } finally {
     if (activeObservationController === controller) {
       activeObservationController = null
-      store.setLoading(false)
+      useGlobalStore.setState({ loading: false })
     }
   }
 }
