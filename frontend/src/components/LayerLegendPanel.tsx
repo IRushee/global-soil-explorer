@@ -1,5 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Eye, EyeOff, Sliders, Info, ChevronDown, ChevronRight, ArrowUp, ArrowDown } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Eye,
+  EyeOff,
+  Sliders,
+  Info,
+  ChevronDown,
+  ChevronRight,
+  ArrowUp,
+  ArrowDown,
+  Search,
+  X,
+} from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
@@ -12,21 +23,69 @@ const DEPTH_HORIZONS = [
   { id: 'D4', range: '60–80 cm', label: 'Mid Sub' },
   { id: 'D5', range: '80–100 cm', label: 'Lower Sub' },
   { id: 'D6', range: '100–150 cm', label: 'Deep' },
-  { id: 'D7', range: '150–200 cm', label: 'Substratum' }
+  { id: 'D7', range: '150–200 cm', label: 'Substratum' },
 ]
 
 const PALETTE_PRESETS: Record<string, string[]> = {
-  'Default': [],
-  'Viridis': ['#440154', '#3b528b', '#21908d', '#5dc863', '#fde725'],
-  'Plasma': ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
-  'Magma': ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
-  'Soil Natural': ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000']
+  Default: [],
+  Viridis: ['#440154', '#3b528b', '#21908d', '#5dc863', '#fde725'],
+  Plasma: ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
+  Magma: ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
+  'Soil Natural': ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
 }
 
 const CATEGORIES_META: Record<string, string> = {
   physical: 'Physical Soil Layers',
   chemical: 'Chemical Soil Layers',
-  taxonomy: 'Hydrology & Taxonomy'
+  taxonomy: 'Hydrology & Taxonomy',
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '')
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean
+  const num = parseInt(full, 16)
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
+}
+
+function toHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)))
+  return `#${[clamp(r), clamp(g), clamp(b)]
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')}`
+}
+
+/** Evenly resample a hex palette to match target stop count. */
+function resampleColors(palette: string[], targetCount: number): string[] {
+  if (targetCount <= 0 || palette.length === 0) return palette
+  if (targetCount === 1) return [palette[0]]
+  if (palette.length === targetCount) return [...palette]
+
+  const result: string[] = []
+  for (let i = 0; i < targetCount; i++) {
+    const pos = (i * (palette.length - 1)) / (targetCount - 1)
+    const lo = Math.floor(pos)
+    const hi = Math.min(palette.length - 1, Math.ceil(pos))
+    const t = pos - lo
+    if (lo === hi || t === 0) {
+      result.push(palette[lo])
+    } else {
+      const [r1, g1, b1] = parseHexRgb(palette[lo])
+      const [r2, g2, b2] = parseHexRgb(palette[hi])
+      result.push(toHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t))
+    }
+  }
+  return result
+}
+
+interface DefaultColorsEntry {
+  colorRampColors: string[]
+  legendColors: string[]
 }
 
 export const LayerLegendPanel: React.FC = React.memo(() => {
@@ -38,45 +97,30 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
       setActiveDepthHorizon: s.setActiveDepthHorizon,
     }))
   )
+
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [showActiveOnly, setShowActiveOnly] = useState(false)
+  const [activePalettes, setActivePalettes] = useState<Record<string, string>>({})
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     physical: true,
     chemical: true,
-    taxonomy: true
+    taxonomy: true,
   })
   const [expandedMetadata, setExpandedMetadata] = useState<Record<string, boolean>>({})
 
-  const changePalettePreset = useCallback((layerId: string, presetName: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    const targetColors = PALETTE_PRESETS[presetName]
-    const currentOverlays = useGlobalStore.getState().overlays
-    const updated = currentOverlays.map((layer) => {
-      if (layer.id === layerId && layer.styleRule) {
-        let newStyleRule = { ...layer.styleRule }
-        if (targetColors && targetColors.length > 0) {
-          newStyleRule = {
-            ...newStyleRule,
-            colorRamp: {
-              ...newStyleRule.colorRamp,
-              colors: targetColors
-            }
-          }
-        }
-        try {
-          scientificRenderingEngine.setLayerStyle(layerId, newStyleRule)
-        } catch (err) {
-          logger.warn('Failed to update layer palette style in renderer:', err)
-        }
-        return {
-          ...layer,
-          styleRule: newStyleRule,
-          legend: layer.legend ? { ...layer.legend, colors: targetColors.length > 0 ? targetColors : layer.legend.colors } : layer.legend
-        }
+  // Store original default colorRamp + legend colors per layer ID so 'Default' genuinely resets
+  const defaultColorsRef = useRef<Map<string, DefaultColorsEntry>>(new Map())
+  useEffect(() => {
+    overlays.forEach((layer) => {
+      if (!defaultColorsRef.current.has(layer.id)) {
+        defaultColorsRef.current.set(layer.id, {
+          colorRampColors: [...(layer.styleRule?.colorRamp?.colors || [])],
+          legendColors: [...(layer.legend?.colors || [])],
+        })
       }
-      return layer
     })
-    setOverlays(updated)
-  }, [setOverlays])
+  }, [overlays])
 
   // Set default active layer dynamically on mount/load
   useEffect(() => {
@@ -85,14 +129,96 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
     }
   }, [overlays, activeLayerId])
 
+  const handleDepthHorizonChange = useCallback(
+    (horizonId: string) => {
+      setActiveDepthHorizon(horizonId)
+    },
+    [setActiveDepthHorizon]
+  )
+
+  const changePalettePreset = useCallback(
+    (layerId: string, presetName: string, e: React.MouseEvent) => {
+      e.stopPropagation()
+      const currentOverlays = useGlobalStore.getState().overlays
+      const updated = currentOverlays.map((layer) => {
+        if (layer.id !== layerId || !layer.styleRule) return layer
+
+        const stopCount =
+          layer.styleRule.colorRamp.stops?.length ||
+          layer.legend?.colors?.length ||
+          layer.styleRule.colorRamp.colors.length
+
+        let nextRampColors: string[]
+        let nextLegendColors: string[]
+
+        if (presetName === 'Default') {
+          const defaults = defaultColorsRef.current.get(layerId)
+          nextRampColors = defaults ? [...defaults.colorRampColors] : [...layer.styleRule.colorRamp.colors]
+          nextLegendColors = defaults ? [...defaults.legendColors] : [...(layer.legend?.colors || nextRampColors)]
+        } else {
+          const presetColors = PALETTE_PRESETS[presetName] || []
+          const resampled = resampleColors(presetColors, stopCount)
+          nextRampColors = resampled
+          nextLegendColors = resampled
+        }
+
+        const newStyleRule = {
+          ...layer.styleRule,
+          colorRamp: {
+            ...layer.styleRule.colorRamp,
+            colors: nextRampColors,
+          },
+        }
+
+        try {
+          scientificRenderingEngine.setLayerStyle(layerId, newStyleRule)
+        } catch (err) {
+          logger.warn('Failed to update layer palette style in renderer:', err)
+        }
+
+        return {
+          ...layer,
+          styleRule: newStyleRule,
+          legend: layer.legend ? { ...layer.legend, colors: nextLegendColors } : layer.legend,
+        }
+      })
+
+      setActivePalettes((prev) => ({ ...prev, [layerId]: presetName }))
+      setOverlays(updated)
+    },
+    [setOverlays]
+  )
+
+  const visibleCount = useMemo(
+    () => overlays.filter((l) => l.visible).length,
+    [overlays]
+  )
+
+  const filteredOverlays = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return overlays.filter((layer) => {
+      if (showActiveOnly && !layer.visible) return false
+      if (!q) return true
+      const std = String(layer.scientificMetadata?.classificationStandard || '').toLowerCase()
+      const col = String(layer.scientificMetadata?.sourceColumn || '').toLowerCase()
+      return (
+        layer.title.toLowerCase().includes(q) ||
+        layer.description.toLowerCase().includes(q) ||
+        layer.id.toLowerCase().includes(q) ||
+        std.includes(q) ||
+        col.includes(q)
+      )
+    })
+  }, [overlays, searchQuery, showActiveOnly])
+
   const categories = useMemo(() => {
     return Object.entries(CATEGORIES_META)
       .map(([id, name]) => {
-        const layers = overlays.filter((l) => l.category === id)
+        const layers = filteredOverlays.filter((l) => l.category === id)
         return { id, name, layerIds: layers.map((l) => l.id), layers }
       })
       .filter((cat) => cat.layerIds.length > 0)
-  }, [overlays])
+  }, [filteredOverlays])
 
   const layerIndexById = useMemo(() => {
     const map = new Map<string, number>()
@@ -114,81 +240,93 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
     setExpandedMetadata((prev) => ({ ...prev, [layerId]: !prev[layerId] }))
   }, [])
 
-  const toggleLayerVisibility = useCallback((layerId: string, e: React.MouseEvent) => {
-    e.stopPropagation()
-    const currentOverlays = useGlobalStore.getState().overlays
-    const updated = currentOverlays.map((layer) => {
-      if (layer.id === layerId) {
-        const nextVisible = !layer.visible
-        try {
-          scientificRenderingEngine.setLayerVisibility(layerId, nextVisible)
-        } catch (err) {
-          logger.warn('Failed to update layer visibility in renderer:', err)
+  const toggleLayerVisibility = useCallback(
+    (layerId: string, e: React.MouseEvent) => {
+      e.stopPropagation()
+      const currentOverlays = useGlobalStore.getState().overlays
+      const updated = currentOverlays.map((layer) => {
+        if (layer.id === layerId) {
+          const nextVisible = !layer.visible
+          try {
+            scientificRenderingEngine.setLayerVisibility(layerId, nextVisible)
+          } catch (err) {
+            logger.warn('Failed to update layer visibility in renderer:', err)
+          }
+          return { ...layer, visible: nextVisible }
         }
-        return { ...layer, visible: nextVisible }
-      }
-      return layer
-    })
-    setOverlays(updated)
-  }, [setOverlays])
+        return layer
+      })
+      setOverlays(updated)
+    },
+    [setOverlays]
+  )
 
-  const changeLayerOpacity = useCallback((layerId: string, opacity: number) => {
-    const currentOverlays = useGlobalStore.getState().overlays
-    const updated = currentOverlays.map((layer) => {
-      if (layer.id === layerId) {
-        const targetOpacity = opacity / 100
-        try {
-          scientificRenderingEngine.setLayerOpacity(layerId, targetOpacity)
-        } catch (err) {
-          logger.warn('Failed to update layer opacity in renderer:', err)
+  const changeLayerOpacity = useCallback(
+    (layerId: string, opacity: number) => {
+      const currentOverlays = useGlobalStore.getState().overlays
+      const updated = currentOverlays.map((layer) => {
+        if (layer.id === layerId) {
+          const targetOpacity = opacity / 100
+          try {
+            scientificRenderingEngine.setLayerOpacity(layerId, targetOpacity)
+          } catch (err) {
+            logger.warn('Failed to update layer opacity in renderer:', err)
+          }
+          return { ...layer, opacity: targetOpacity }
         }
-        return { ...layer, opacity: targetOpacity }
+        return layer
+      })
+      setOverlays(updated)
+    },
+    [setOverlays]
+  )
+
+  const moveLayerOrder = useCallback(
+    (layerId: string, direction: 'up' | 'down', e: React.MouseEvent) => {
+      e.stopPropagation()
+      const currentOverlays = useGlobalStore.getState().overlays
+      const index = currentOverlays.findIndex((l) => l.id === layerId)
+      if (index === -1) return
+
+      const nextIndex = direction === 'up' ? index - 1 : index + 1
+      if (nextIndex < 0 || nextIndex >= currentOverlays.length) return
+
+      const updated = [...currentOverlays]
+      const temp = updated[index]
+      updated[index] = updated[nextIndex]
+      updated[nextIndex] = temp
+
+      try {
+        scientificRenderingEngine.setLayerOrder(updated.map((l) => l.id))
+      } catch (err) {
+        logger.warn('Failed to update layer order in renderer:', err)
       }
-      return layer
-    })
-    setOverlays(updated)
-  }, [setOverlays])
 
-  const moveLayerOrder = useCallback((layerId: string, direction: 'up' | 'down', e: React.MouseEvent) => {
-    e.stopPropagation()
-    const currentOverlays = useGlobalStore.getState().overlays
-    const index = currentOverlays.findIndex((l) => l.id === layerId)
-    if (index === -1) return
+      setOverlays(updated)
+    },
+    [setOverlays]
+  )
 
-    const nextIndex = direction === 'up' ? index - 1 : index + 1
-    if (nextIndex < 0 || nextIndex >= currentOverlays.length) return
-
-    const updated = [...currentOverlays]
-    const temp = updated[index]
-    updated[index] = updated[nextIndex]
-    updated[nextIndex] = temp
-
-    try {
-      scientificRenderingEngine.setLayerOrder(updated.map((l) => l.id))
-    } catch (err) {
-      logger.warn('Failed to update layer order in renderer:', err)
-    }
-
-    setOverlays(updated)
-  }, [setOverlays])
-
-  const batchToggleGroup = useCallback((layerIds: string[], targetVisible: boolean, e: React.MouseEvent) => {
-    e.stopPropagation()
-    const currentOverlays = useGlobalStore.getState().overlays
-    const idSet = new Set(layerIds)
-    const updated = currentOverlays.map((layer) => {
-      if (idSet.has(layer.id)) {
-        try {
-          scientificRenderingEngine.setLayerVisibility(layer.id, targetVisible)
-        } catch (err) {
-          logger.warn('Failed to update layer visibility in renderer:', err)
+  const batchToggleGroup = useCallback(
+    (layerIds: string[], targetVisible: boolean, e: React.MouseEvent) => {
+      e.stopPropagation()
+      const currentOverlays = useGlobalStore.getState().overlays
+      const idSet = new Set(layerIds)
+      const updated = currentOverlays.map((layer) => {
+        if (idSet.has(layer.id)) {
+          try {
+            scientificRenderingEngine.setLayerVisibility(layer.id, targetVisible)
+          } catch (err) {
+            logger.warn('Failed to update layer visibility in renderer:', err)
+          }
+          return { ...layer, visible: targetVisible }
         }
-        return { ...layer, visible: targetVisible }
-      }
-      return layer
-    })
-    setOverlays(updated)
-  }, [setOverlays])
+        return layer
+      })
+      setOverlays(updated)
+    },
+    [setOverlays]
+  )
 
   return (
     <div className="flex flex-col gap-3.5 select-none font-sans">
@@ -203,14 +341,21 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
 
         {/* Depth Horizon Segment Chips */}
-        <div className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/40">
+        <div
+          role="group"
+          aria-label="Soil horizon depth selector"
+          className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/40"
+        >
           {DEPTH_HORIZONS.map((h) => {
             const isActive = activeDepthHorizon === h.id
             return (
               <button
                 key={h.id}
-                onClick={() => setActiveDepthHorizon(h.id)}
+                type="button"
+                onClick={() => handleDepthHorizonChange(h.id)}
                 title={`${h.id}: ${h.range} (${h.label})`}
+                aria-label={`Depth horizon ${h.id}: ${h.range} (${h.label})`}
+                aria-pressed={isActive}
                 className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-all cursor-pointer text-center ${
                   isActive
                     ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
@@ -224,237 +369,439 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       </div>
 
-      <h3 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider mb-0.5 border-b border-theme-border/30 pb-1.5">
-        Thematic Overlays & Legends
-      </h3>
-      <div className="flex flex-col gap-3">
-        {categories.map((category) => {
-          const isExpanded = expandedGroups[category.id]
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between border-b border-theme-border/30 pb-1.5">
+          <h3 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider">
+            Thematic Overlays & Legends
+          </h3>
+          <span className="text-[11px] font-mono text-theme-text-muted">
+            {visibleCount}/{overlays.length} active
+          </span>
+        </div>
 
-          return (
-            <div key={category.id} className="flex flex-col gap-2">
-              {/* Category Header */}
-              <div
-                onClick={() => toggleGroup(category.id)}
-                className="flex items-center justify-between cursor-pointer py-1 border-b border-theme-border/30 hover:text-theme-text transition-colors text-theme-text-sec"
+        {/* Search & Active-only Filter Controls */}
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-theme-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter soil layers..."
+              aria-label="Filter soil layers"
+              className="w-full pl-8 pr-7 py-1.5 text-[12px] bg-theme-btn-bg border border-theme-border rounded-lg text-theme-text placeholder:text-theme-text-muted outline-none focus:border-stone-800 dark:focus:border-teal-400"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear layer filter"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-theme-text-muted hover:text-theme-text cursor-pointer"
               >
-                <div className="flex items-center gap-1.5">
-                  {isExpanded ? <ChevronDown className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" /> : <ChevronRight className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" />}
-                  <h3 className="text-[13px] font-black uppercase tracking-wider text-theme-text">
-                    {category.name}
-                  </h3>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowActiveOnly((prev) => !prev)}
+            aria-pressed={showActiveOnly}
+            aria-label="Show active layers only"
+            className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+              showActiveOnly
+                ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/25 dark:border-teal-400/50 dark:text-teal-300'
+                : 'bg-theme-btn-bg border-theme-border text-theme-text-muted hover:text-theme-text'
+            }`}
+          >
+            Active only
+          </button>
+        </div>
+      </div>
+
+      {categories.length === 0 ? (
+        <div className="p-3 rounded-xl border border-theme-border/60 bg-theme-btn-bg/30 text-[12px] text-theme-text-muted flex flex-col items-center gap-2 text-center">
+          <span>No soil layers match the current filter.</span>
+          {(searchQuery || showActiveOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('')
+                setShowActiveOnly(false)
+              }}
+              className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-theme-text text-[11px] font-semibold cursor-pointer hover:border-stone-800 dark:hover:border-teal-400"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {categories.map((category) => {
+            const isExpanded = expandedGroups[category.id] ?? true
+
+            return (
+              <div key={category.id} className="flex flex-col gap-2">
+                {/* Category Header */}
+                <div className="flex items-center justify-between py-1 border-b border-theme-border/30">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(category.id)}
+                    aria-expanded={isExpanded}
+                    className="flex items-center gap-1.5 cursor-pointer hover:text-theme-text transition-colors text-theme-text-sec text-left flex-1 min-w-0"
+                  >
+                    {isExpanded ? (
+                      <ChevronDown className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
+                    )}
+                    <span className="text-[13px] font-black uppercase tracking-wider text-theme-text truncate">
+                      {category.name}
+                    </span>
+                    <span className="text-[11px] font-mono text-theme-text-muted">
+                      ({category.layers.length})
+                    </span>
+                  </button>
+
+                  {/* Batch toggles */}
+                  <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
+                      aria-label={`Turn all ${category.name} on`}
+                      className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
+                    >
+                      All On
+                    </button>
+                    <span className="text-theme-border/50">|</span>
+                    <button
+                      type="button"
+                      onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
+                      aria-label={`Turn all ${category.name} off`}
+                      className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
+                    >
+                      All Off
+                    </button>
+                  </div>
                 </div>
 
-                {/* Batch toggles */}
-                <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-theme-text-muted">
-                  <button
-                    onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
-                    className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
-                  >
-                    All On
-                  </button>
-                  <span className="text-theme-border/50">|</span>
-                  <button
-                    onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
-                    className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
-                  >
-                    All Off
-                  </button>
-                </div>
-              </div>
+                {/* Group Layers */}
+                {isExpanded && (
+                  <div className="flex flex-col gap-2 pl-1">
+                    {category.layers.map((layer) => {
+                      const isSelected = activeLayerId === layer.id
+                      const isMetaExpanded = !!expandedMetadata[layer.id]
+                      const rawIdx = layerIndexById.get(layer.id) ?? -1
+                      const canMoveUp = rawIdx > 0
+                      const canMoveDown = rawIdx < overlays.length - 1
+                      const activePreset = activePalettes[layer.id] || 'Default'
+                      const isCategorical = layer.legend?.type === 'categorical'
+                      const isStaticDepth = layer.depthDependent === false
 
-              {/* Group Layers */}
-              {isExpanded && (
-                <div className="flex flex-col gap-2 pl-1">
-                  {category.layers.map((layer) => {
-                    const isSelected = activeLayerId === layer.id
-                    const isMetaExpanded = !!expandedMetadata[layer.id]
-                    const rawIdx = layerIndexById.get(layer.id) ?? -1
-                    const canMoveUp = rawIdx > 0
-                    const canMoveDown = rawIdx < overlays.length - 1
-
-                    return (
-                      <div
-                        key={layer.id}
-                        onClick={() => setActiveLayerId(layer.id)}
-                        className={`border rounded-xl p-2.5 hover-float bg-theme-card/30 flex flex-col gap-2 transition-all duration-180 shadow-premium dark:shadow-none cursor-pointer ${
-                          isSelected
-                            ? 'border-stone-800 ring-1 ring-stone-800 dark:border-teal-500/40 dark:ring-1 dark:ring-teal-500/10'
-                            : 'border-theme-border hover:border-theme-border/80'
-                        }`}
-                      >
-                        {/* Title Bar */}
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className={`text-[13px] font-extrabold truncate leading-tight ${isSelected ? 'text-stone-900 dark:text-teal-200' : 'text-theme-text-sec'}`}>
-                                {layer.title}
-                              </span>
-                              {isSelected && (
-                                <span className="text-[12px] font-extrabold px-1.5 py-0.2 bg-stone-900 text-white dark:bg-teal-500/20 dark:text-teal-300 rounded-md shadow-sm">
-                                  ACTIVE
+                      return (
+                        <div
+                          key={layer.id}
+                          className={`border rounded-xl p-2.5 hover-float bg-theme-card/30 flex flex-col gap-2 transition-all duration-180 shadow-premium dark:shadow-none ${
+                            isSelected
+                              ? 'border-stone-800 ring-1 ring-stone-800 dark:border-teal-500/40 dark:ring-1 dark:ring-teal-500/10'
+                              : 'border-theme-border hover:border-theme-border/80'
+                          }`}
+                        >
+                          {/* Title Bar */}
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setActiveLayerId(layer.id)}
+                              aria-pressed={isSelected}
+                              className="flex flex-col gap-0.5 flex-1 min-w-0 text-left cursor-pointer"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                <span
+                                  className={`text-[13px] font-extrabold truncate leading-tight ${
+                                    isSelected ? 'text-stone-900 dark:text-teal-200' : 'text-theme-text-sec'
+                                  }`}
+                                >
+                                  {layer.title}
                                 </span>
+                                {isSelected && (
+                                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-stone-900 text-white dark:bg-teal-500/20 dark:text-teal-300 rounded-md shadow-sm">
+                                    ACTIVE
+                                  </span>
+                                )}
+                                {isStaticDepth && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-border text-theme-text-muted">
+                                    Static across depths
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[12px] text-theme-text-muted leading-tight truncate w-full">
+                                {layer.description}
+                              </span>
+                            </button>
+
+                            {/* Controls Row */}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={!canMoveUp}
+                                onClick={(e) => moveLayerOrder(layer.id, 'up', e)}
+                                aria-label={`Move ${layer.title} up`}
+                                className={`p-1 rounded-lg border transition-all cursor-pointer ${
+                                  canMoveUp
+                                    ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
+                                    : 'opacity-30 cursor-not-allowed text-theme-text-muted'
+                                }`}
+                                title="Move Layer Up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5 stroke-[2]" />
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!canMoveDown}
+                                onClick={(e) => moveLayerOrder(layer.id, 'down', e)}
+                                aria-label={`Move ${layer.title} down`}
+                                className={`p-1 rounded-lg border transition-all cursor-pointer ${
+                                  canMoveDown
+                                    ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
+                                    : 'opacity-30 cursor-not-allowed text-theme-text-muted'
+                                }`}
+                                title="Move Layer Down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => toggleMetadata(layer.id, e)}
+                                aria-label={`Metadata for ${layer.title}`}
+                                aria-expanded={isMetaExpanded}
+                                className={`p-1 rounded-lg border transition-all cursor-pointer ${
+                                  isMetaExpanded
+                                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
+                                    : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                                }`}
+                                title="Show Layer Metadata"
+                              >
+                                <Info className="w-3.5 h-3.5 stroke-[2]" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => toggleLayerVisibility(layer.id, e)}
+                                aria-label={layer.visible ? `Hide ${layer.title}` : `Show ${layer.title}`}
+                                aria-pressed={layer.visible}
+                                className={`p-1 rounded-lg border transition-all duration-180 cursor-pointer ${
+                                  layer.visible
+                                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
+                                    : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                                }`}
+                                title={layer.visible ? 'Hide Layer' : 'Show Layer'}
+                              >
+                                {layer.visible ? (
+                                  <Eye className="w-3.5 h-3.5 stroke-[2]" />
+                                ) : (
+                                  <EyeOff className="w-3.5 h-3.5 stroke-[2]" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Metadata Expanded Card */}
+                          {isMetaExpanded && (
+                            <div className="text-[12px] p-2.5 bg-theme-btn-bg/20 border border-theme-border-sec rounded-xl flex flex-col gap-1 text-theme-text-sec animate-fade-in font-sans">
+                              <div className="flex justify-between gap-2">
+                                <span className="text-theme-text-muted">Dataset:</span>
+                                <span className="font-medium text-right">{layer.dataset}</span>
+                              </div>
+                              {layer.scientificMetadata?.classificationStandard && (
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-theme-text-muted">Standard:</span>
+                                  <span className="font-medium text-right">
+                                    {layer.scientificMetadata.classificationStandard}
+                                  </span>
+                                </div>
+                              )}
+                              {layer.scientificMetadata?.sourceColumn && (
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-theme-text-muted">Source Column:</span>
+                                  <span className="font-mono text-right">
+                                    {layer.scientificMetadata.sourceColumn}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="flex justify-between gap-2">
+                                <span className="text-theme-text-muted">Depth Basis:</span>
+                                <span className="text-right">
+                                  {layer.scientificMetadata?.depthBasis ||
+                                    (isStaticDepth ? 'Profile-level (SMU)' : 'Horizon-dependent (D1–D7)')}
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-theme-text-muted">Type:</span>
+                                <span className="font-mono text-right">
+                                  {layer.type.toUpperCase()} ({layer.renderer})
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-theme-text-muted">Resolution:</span>
+                                <span className="text-right">30 arc-seconds (~1 km)</span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-theme-text-muted">Attribution:</span>
+                                <span className="italic text-right">FAO / IIASA / ISRIC</span>
+                              </div>
+                              {layer.scientificMetadata?.description && (
+                                <p className="pt-1 mt-1 border-t border-theme-border/30 text-[11px] text-theme-text-muted leading-snug">
+                                  {layer.scientificMetadata.description}
+                                </p>
                               )}
                             </div>
-                            <span className="text-[13px] text-theme-text-muted leading-tight truncate">
-                              {layer.description}
-                            </span>
-                          </div>
+                          )}
 
-                          {/* Controls Row */}
-                          <div className="flex items-center gap-1">
-                            <button
-                              disabled={!canMoveUp}
-                              onClick={(e) => moveLayerOrder(layer.id, 'up', e)}
-                              className={`p-1 rounded-lg border transition-all cursor-pointer ${
-                                canMoveUp
-                                  ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
-                                  : 'opacity-30 cursor-not-allowed text-theme-text-muted'
-                              }`}
-                              title="Move Layer Up"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5 stroke-[2]" />
-                            </button>
-
-                            <button
-                              disabled={!canMoveDown}
-                              onClick={(e) => moveLayerOrder(layer.id, 'down', e)}
-                              className={`p-1 rounded-lg border transition-all cursor-pointer ${
-                                canMoveDown
-                                  ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
-                                  : 'opacity-30 cursor-not-allowed text-theme-text-muted'
-                              }`}
-                              title="Move Layer Down"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
-                            </button>
-
-                            <button
-                              onClick={(e) => toggleMetadata(layer.id, e)}
-                              className={`p-1 rounded-lg border transition-all cursor-pointer ${
-                                isMetaExpanded
-                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
-                                  : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
-                              }`}
-                              title="Show Layer Metadata"
-                            >
-                              <Info className="w-3.5 h-3.5 stroke-[2]" />
-                            </button>
-
-                            <button
-                              onClick={(e) => toggleLayerVisibility(layer.id, e)}
-                              className={`p-1 rounded-lg border transition-all duration-180 cursor-pointer ${
-                                layer.visible
-                                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
-                                  : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
-                              }`}
-                              title={layer.visible ? 'Hide Layer' : 'Show Layer'}
-                            >
-                              {layer.visible ? <Eye className="w-3.5 h-3.5 stroke-[2]" /> : <EyeOff className="w-3.5 h-3.5 stroke-[2]" />}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Metadata Expanded Card */}
-                        {isMetaExpanded && (
-                          <div className="text-[13px] p-2 bg-theme-btn-bg/20 border border-theme-border-sec rounded-xl flex flex-col gap-1 text-theme-text-sec animate-fade-in font-sans">
-                            <div className="flex justify-between"><span className="text-theme-text-muted">Dataset:</span> <span className="font-medium">{layer.dataset}</span></div>
-                            <div className="flex justify-between"><span className="text-theme-text-muted">Type:</span> <span className="font-mono">{layer.type.toUpperCase()} ({layer.renderer})</span></div>
-                            <div className="flex justify-between"><span className="text-theme-text-muted">Resolution:</span> <span>30 arc-seconds (~1km)</span></div>
-                            <div className="flex justify-between"><span className="text-theme-text-muted">Coverage:</span> <span>Global (study areas)</span></div>
-                            <div className="flex justify-between"><span className="text-theme-text-muted">Attribution:</span> <span className="italic text-right">FAO / IIASA / ISRIC</span></div>
-                            <div className="flex justify-between"><span className="text-theme-text-muted">Last Updated:</span> <span>2024</span></div>
-                          </div>
-                        )}
-
-                        {/* Opacity and Legends */}
-                        {layer.visible && (
-                          <div className="flex flex-col gap-2.5 pt-2 border-t border-theme-border-sec animate-fade-in">
-                            {/* Opacity Control */}
-                            <div className="flex flex-col gap-1.5 text-[12px] text-theme-text-sec">
-                              <div className="flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-1 text-[13px] font-medium text-theme-text-muted uppercase tracking-wider">
-                                  <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
-                                  <span>Opacity: {Math.round(layer.opacity * 100)}%</span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min="0"
-                                  max="100"
-                                  value={Math.round(layer.opacity * 100)}
-                                  onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value, 10))}
-                                  className="w-28 h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-blue-600 dark:accent-teal-400"
-                                />
-                              </div>
-
-                              {/* Quick Opacity Presets */}
-                              <div className="flex items-center justify-end gap-1">
-                                {[25, 50, 75, 100].map((preset) => (
-                                  <button
-                                    key={preset}
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      changeLayerOpacity(layer.id, preset)
-                                    }}
-                                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold font-mono transition-colors cursor-pointer ${
-                                      Math.round(layer.opacity * 100) === preset
-                                        ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
-                                        : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text'
-                                    }`}
-                                  >
-                                    {preset}%
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Legend Display */}
-                            {layer.legend && (
-                              <div className="flex flex-col gap-1.5 mt-0.5">
-                                <div className="text-[13px] font-bold text-theme-text-sec flex justify-between items-center">
-                                  <span>{layer.legend.title}</span>
-                                  {layer.legend.unit && <span className="text-theme-text-muted font-mono text-[12px]">({layer.legend.unit})</span>}
-                                </div>
-                                <div
-                                  style={{
-                                    background: `linear-gradient(to right, ${layer.legend.colors.join(', ')})`
-                                  }}
-                                  className="h-2 w-full rounded-full border border-black/10 dark:border-white/10 shadow-inner"
-                                />
-                                <div className="flex justify-between text-[12px] font-mono text-theme-text-muted font-bold">
-                                  {layer.legend.labels.map((label: string, idx: number) => (
-                                    <span key={idx}>{label}</span>
-                                  ))}
-                                </div>
-
-                                {/* Dynamic Color Palette Presets */}
-                                <div className="flex items-center justify-between gap-1 pt-1 mt-1 border-t border-theme-border/30">
-                                  <span className="text-[11px] font-bold text-theme-text-muted uppercase">Palette:</span>
-                                  <div className="flex items-center gap-1 flex-wrap justify-end">
-                                    {Object.keys(PALETTE_PRESETS).map((pName) => (
-                                      <button
-                                        key={pName}
-                                        onClick={(e) => changePalettePreset(layer.id, pName, e)}
-                                        className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono transition-colors bg-theme-btn-bg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40 cursor-pointer"
-                                      >
-                                        {pName}
-                                      </button>
-                                    ))}
+                          {/* Opacity and Legends */}
+                          {layer.visible && (
+                            <div className="flex flex-col gap-2.5 pt-2 border-t border-theme-border-sec animate-fade-in">
+                              {/* Opacity Control */}
+                              <div className="flex flex-col gap-1.5 text-[12px] text-theme-text-sec">
+                                <div className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-1 text-[12px] font-medium text-theme-text-muted uppercase tracking-wider">
+                                    <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
+                                    <span>Opacity: {Math.round(layer.opacity * 100)}%</span>
                                   </div>
+                                  <input
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    value={Math.round(layer.opacity * 100)}
+                                    onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value, 10))}
+                                    aria-label={`Opacity for ${layer.title}`}
+                                    className="w-28 h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-blue-600 dark:accent-teal-400"
+                                  />
+                                </div>
+
+                                {/* Quick Opacity Presets */}
+                                <div className="flex items-center justify-end gap-1">
+                                  {[25, 50, 75, 100].map((preset) => {
+                                    const isPresetActive = Math.round(layer.opacity * 100) === preset
+                                    return (
+                                      <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          changeLayerOpacity(layer.id, preset)
+                                        }}
+                                        aria-label={`Set ${layer.title} opacity to ${preset}%`}
+                                        aria-pressed={isPresetActive}
+                                        className={`px-1.5 py-0.5 rounded text-[11px] font-bold font-mono transition-colors cursor-pointer ${
+                                          isPresetActive
+                                            ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
+                                            : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text'
+                                        }`}
+                                      >
+                                        {preset}%
+                                      </button>
+                                    )
+                                  })}
                                 </div>
                               </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
+
+                              {/* Legend Display */}
+                              {layer.legend && (
+                                <div className="flex flex-col gap-1.5 mt-0.5">
+                                  <div className="text-[12px] font-bold text-theme-text-sec flex justify-between items-center">
+                                    <span>{layer.legend.title}</span>
+                                    {layer.legend.unit && (
+                                      <span className="text-theme-text-muted font-mono text-[11px]">
+                                        ({layer.legend.unit})
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {isCategorical ? (
+                                    <div
+                                      className={`grid gap-x-2 gap-y-1 ${
+                                        layer.legend.labels.length > 6
+                                          ? 'grid-cols-2 max-h-44 overflow-y-auto pr-1'
+                                          : 'grid-cols-2'
+                                      }`}
+                                    >
+                                      {layer.legend.labels.map((label: string, idx: number) => (
+                                        <div
+                                          key={`${layer.id}-cat-${idx}`}
+                                          className="flex items-center gap-1.5 min-w-0"
+                                          title={label}
+                                        >
+                                          <span
+                                            style={{
+                                              backgroundColor: layer.legend.colors[idx] || '#94a3b8',
+                                            }}
+                                            className="w-3 h-3 rounded-sm shrink-0 border border-black/15 dark:border-white/20"
+                                          />
+                                          <span className="text-[11px] text-theme-text-sec truncate">
+                                            {label}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <div
+                                        style={{
+                                          background: `linear-gradient(to right, ${layer.legend.colors.join(', ')})`,
+                                        }}
+                                        className="h-2 w-full rounded-full border border-black/10 dark:border-white/10 shadow-inner"
+                                      />
+                                      <div className="flex justify-between text-[11px] font-mono text-theme-text-muted font-bold">
+                                        {layer.legend.labels.map((label: string, idx: number) => (
+                                          <span key={idx}>{label}</span>
+                                        ))}
+                                      </div>
+
+                                      {/* Dynamic Color Palette Presets (continuous layers only) */}
+                                      <div className="flex items-center justify-between gap-1 pt-1 mt-1 border-t border-theme-border/30">
+                                        <span className="text-[11px] font-bold text-theme-text-muted uppercase">
+                                          Palette:
+                                        </span>
+                                        <div className="flex items-center gap-1 flex-wrap justify-end">
+                                          {Object.keys(PALETTE_PRESETS).map((pName) => {
+                                            const isPresetActive = activePreset === pName
+                                            return (
+                                              <button
+                                                key={pName}
+                                                type="button"
+                                                onClick={(e) => changePalettePreset(layer.id, pName, e)}
+                                                aria-label={`Apply ${pName} palette to ${layer.title}`}
+                                                aria-pressed={isPresetActive}
+                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono transition-colors cursor-pointer ${
+                                                  isPresetActive
+                                                    ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
+                                                    : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40'
+                                                }`}
+                                              >
+                                                {pName}
+                                              </button>
+                                            )
+                                          })}
+                                        </div>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 })

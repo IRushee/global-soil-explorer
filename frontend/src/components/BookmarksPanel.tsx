@@ -1,20 +1,24 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { Trash2, Edit } from 'lucide-react'
+import { Trash2, Edit, Check, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore, Bookmark } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { loadSoilObservationForCoordinate } from '../api/client'
 import { eventBus } from '../utils/eventBus'
+import { formatCoordinatePair } from '../utils/formatters'
 import { Coordinate } from '../types'
 
+/** Bookmarks and recent searches workspace panel with keyboard-accessible rename and clear-history confirmation. */
 export const BookmarksPanel: React.FC = React.memo(() => {
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false)
 
   const {
     bookmarks,
     history,
     selectedCoordinate,
+    coordFormat,
     addBookmark,
     removeBookmark,
     renameBookmark,
@@ -24,6 +28,7 @@ export const BookmarksPanel: React.FC = React.memo(() => {
       bookmarks: s.bookmarks,
       history: s.history,
       selectedCoordinate: s.selectedCoordinate,
+      coordFormat: s.coordFormat,
       addBookmark: s.addBookmark,
       removeBookmark: s.removeBookmark,
       renameBookmark: s.renameBookmark,
@@ -58,6 +63,11 @@ export const BookmarksPanel: React.FC = React.memo(() => {
     setNewName(b.name)
   }, [])
 
+  const cancelRename = useCallback(() => {
+    setRenamingId(null)
+    setNewName('')
+  }, [])
+
   const saveRename = useCallback((b: Bookmark) => {
     if (newName.trim()) {
       renameBookmark(b, newName.trim())
@@ -65,6 +75,11 @@ export const BookmarksPanel: React.FC = React.memo(() => {
     setRenamingId(null)
     setNewName('')
   }, [newName, renameBookmark])
+
+  const handleConfirmClearHistory = useCallback(() => {
+    clearHistory()
+    setConfirmClearHistory(false)
+  }, [clearHistory])
 
   const isCurrentBookmarked = useMemo(() => {
     if (!selectedCoordinate) return false
@@ -81,8 +96,10 @@ export const BookmarksPanel: React.FC = React.memo(() => {
           <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Saved Bookmarks</span>
           {selectedCoordinate && !isCurrentBookmarked && (
             <button
+              type="button"
               onClick={handleSaveCurrent}
-              className="text-[12px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-650 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer"
+              aria-label="Save current location as bookmark"
+              className="text-[12px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               Save Current
             </button>
@@ -100,40 +117,69 @@ export const BookmarksPanel: React.FC = React.memo(() => {
                   <div className="flex items-center gap-1 w-full">
                     <input
                       type="text"
+                      autoFocus
                       value={newName}
+                      aria-label={`Rename bookmark ${b.name}`}
                       onChange={(e) => setNewName(e.target.value)}
-                      className="w-full bg-theme-bg border border-theme-border rounded px-1.5 py-0.5 text-[13px] text-theme-text outline-none"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          saveRename(b)
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault()
+                          cancelRename()
+                        }
+                      }}
+                      className="w-full bg-theme-bg border border-theme-border rounded px-1.5 py-0.5 text-[13px] text-theme-text outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                     />
                     <button
+                      type="button"
                       onClick={() => saveRename(b)}
-                      className="px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-655 dark:text-teal-400 hover:bg-teal-500/20 border border-teal-500/30 text-[12px]"
+                      aria-label="Confirm rename"
+                      title="Save name"
+                      className="p-1 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 border border-teal-500/30 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                     >
-                      Save
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelRename}
+                      aria-label="Cancel rename"
+                      title="Cancel"
+                      className="p-1 rounded bg-theme-btn-bg text-theme-text-muted hover:text-theme-text border border-theme-border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 ) : (
                   <>
                     <button
+                      type="button"
                       onClick={() => handleNavigate(b)}
-                      className="text-left font-medium text-theme-text-sec hover:text-theme-text truncate flex-1"
+                      aria-label={`Navigate to bookmark ${b.name}`}
+                      className="text-left font-medium text-theme-text-sec hover:text-theme-text truncate flex-1 rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                       title={b.name}
                     >
                       {b.name}
                     </button>
                     <div className="flex items-center gap-1">
                       <button
+                        type="button"
                         onClick={() => startRenaming(b)}
-                        className="p-1 text-theme-text-muted hover:text-theme-text"
+                        aria-label={`Rename bookmark ${b.name}`}
+                        className="p-1 text-theme-text-muted hover:text-theme-text rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                         title="Rename Bookmark"
                       >
-                        <Edit className="w-3.5 h-3.5" />
+                        <Edit className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => removeBookmark(b)}
-                        className="p-1 text-theme-text-muted hover:text-red-500"
+                        aria-label={`Delete bookmark ${b.name}`}
+                        className="p-1 text-theme-text-muted hover:text-red-500 rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                         title="Delete Bookmark"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </>
@@ -150,32 +196,61 @@ export const BookmarksPanel: React.FC = React.memo(() => {
 
       {/* Recent History Section */}
       <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
-        <div className="flex justify-between items-center border-b border-theme-border-sec pb-1.5">
+        <div className="flex justify-between items-center border-b border-theme-border-sec pb-1.5 gap-2">
           <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Recent Searches</span>
           {history.length > 0 && (
-            <button
-              onClick={clearHistory}
-              className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer"
-            >
-              Clear
-            </button>
+            confirmClearHistory ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleConfirmClearHistory}
+                  aria-label="Confirm clear search history"
+                  className="text-[11px] px-2 py-0.5 rounded bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearHistory(false)}
+                  aria-label="Cancel clear search history"
+                  className="text-[11px] px-1.5 py-0.5 rounded text-theme-text-muted hover:text-theme-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearHistory(true)}
+                aria-label="Clear search history"
+                className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              >
+                Clear History
+              </button>
+            )
           )}
         </div>
 
         {history.length > 0 ? (
           <ul className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
-            {history.map((h: any) => (
-              <li
-                key={h.id}
-                className="flex items-center justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/30 hover:bg-theme-btn-bg/60 cursor-pointer"
-                onClick={() => handleNavigate(h)}
-              >
-                <span className="truncate text-theme-text-sec hover:text-theme-text flex-1">{h.name}</span>
-                <span className="text-[13px] font-mono text-theme-text-muted shrink-0">
-                  {h.latitude.toFixed(3)}, {h.longitude.toFixed(3)}
-                </span>
-              </li>
-            ))}
+            {history.map((h: any) => {
+              const coordLabel = formatCoordinatePair(h.latitude, h.longitude, coordFormat, 3).combined
+              return (
+                <li key={h.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate(h)}
+                    aria-label={`Navigate to recent search ${h.name} (${coordLabel})`}
+                    className="w-full flex items-center justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/30 hover:bg-theme-btn-bg/60 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                  >
+                    <span className="truncate text-theme-text-sec hover:text-theme-text flex-1">{h.name}</span>
+                    <span className="text-[12px] font-mono text-theme-text-muted shrink-0">
+                      {coordLabel}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         ) : (
           <div className="text-theme-text-muted italic text-[13px] text-center p-2">

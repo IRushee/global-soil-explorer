@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
-import { Coordinate } from '../types'
+import { Coordinate, OverlayLayer } from '../types'
+import { formatCoordinatePair } from '../utils/formatters'
 
 function computeScaleString(): string {
   const currentZoom = scientificRenderingEngine.getZoom()
@@ -15,6 +16,25 @@ function computeScaleString(): string {
   return `Scale: 1 : ${scaleValue.toLocaleString()}`
 }
 
+function formatLayerHoverValue(layer: OverlayLayer, props: Record<string, any>): string | null {
+  const propName = layer.styleRule?.property || 'value'
+  const val = props[propName]
+  if (val === undefined || val === null) return null
+
+  const shortTitle = layer.title.replace(/^Soil\s+/i, '')
+  if (layer.legend?.type === 'categorical' && layer.legend.values && layer.legend.labels) {
+    const numVal = Number(val)
+    const idx = layer.legend.values.indexOf(numVal)
+    const decoded = idx !== -1 ? layer.legend.labels[idx] : String(val)
+    return `${shortTitle}: ${decoded}`
+  }
+
+  const formattedVal =
+    typeof val === 'number' && !Number.isInteger(val) ? Number(val.toFixed(2)) : val
+  const unitSuffix = layer.units ? ` ${layer.units}` : ''
+  return `${shortTitle}: ${formattedVal}${unitSuffix}`
+}
+
 interface MapHoverOverlayProps {
   mapReadyGen: number
 }
@@ -26,6 +46,7 @@ interface MapHoverOverlayProps {
  */
 export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ mapReadyGen }) => {
   const projection = useGlobalStore((s) => s.activeStudyArea.projection)
+  const coordFormat = useGlobalStore((s) => s.coordFormat)
 
   const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null)
   const [scaleString, setScaleString] = useState('Scale: 1 : --')
@@ -123,37 +144,27 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
         })
       }
 
-      const overlays = useGlobalStore.getState().overlays
-      const activeLayer = overlays.find((l) => l.visible)
-      if (activeLayer && point) {
-        const features = scientificRenderingEngine.queryRenderedFeatures(point, [activeLayer.id])
-        if (features && features.length > 0) {
-          const props = features[0].properties || {}
-          const smuId = props.smu_id ?? null
-          setHoverSmuId((prev) => (prev === smuId ? prev : smuId))
+      const visibleLayers = useGlobalStore.getState().overlays.filter((l) => l.visible)
+      if (visibleLayers.length > 0 && point) {
+        let matchedLabel: string | null = null
+        let matchedSmuId: number | null = null
 
-          const propName = activeLayer.styleRule?.property || 'value'
-          const val = props[propName]
-          let label: string | null = null
-          if (val !== undefined && val !== null) {
-            if (activeLayer.id === 'hwsd_texture') {
-              const labels = ['Sandy', 'Loamy', 'Clayey']
-              label = `Texture: ${labels[val - 1] || 'Unknown'}`
-            } else if (activeLayer.id === 'hwsd_drainage') {
-              const labels = ['Poorly', 'Moderately', 'Well']
-              label = `Drainage: ${labels[val - 1] || 'Unknown'}`
-            } else if (activeLayer.id === 'hwsd_wrb') {
-              const labels = ['Luvisol', 'Cambisol', 'Fluvisol']
-              label = `WRB Group: ${labels[val - 1] || 'Unknown'}`
-            } else {
-              label = `${activeLayer.title.replace('Soil ', '')}: ${val} ${activeLayer.units || ''}`
+        // Index 0 is visually on top, so evaluate visible layers in stack order
+        for (const layer of visibleLayers) {
+          const features = scientificRenderingEngine.queryRenderedFeatures(point, [layer.id])
+          if (features && features.length > 0) {
+            const props = features[0].properties || {}
+            const label = formatLayerHoverValue(layer, props)
+            if (label !== null) {
+              matchedLabel = label
+              matchedSmuId = props.smu_id ?? null
+              break
             }
           }
-          setHoverProperties((prev) => (prev === label ? prev : label))
-        } else {
-          setHoverProperties((prev) => (prev === null ? prev : null))
-          setHoverSmuId((prev) => (prev === null ? prev : null))
         }
+
+        setHoverProperties((prev) => (prev === matchedLabel ? prev : matchedLabel))
+        setHoverSmuId((prev) => (prev === matchedSmuId ? prev : matchedSmuId))
       } else {
         setHoverProperties((prev) => (prev === null ? prev : null))
         setHoverSmuId((prev) => (prev === null ? prev : null))
@@ -215,23 +226,27 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
     }
   }, [mapReadyGen])
 
+  const formattedCoord = hoverCoord
+    ? formatCoordinatePair(hoverCoord.latitude, hoverCoord.longitude, coordFormat, 4)
+    : null
+
   return (
     <>
       {/* Region 6: Unobtrusive single-line dynamic status bar in bottom-left corner */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-md border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec">
-        <span className="truncate max-w-[200px]">
-          {hoverCoord
-            ? `Cursor: ${hoverCoord.longitude.toFixed(6)}°E, ${hoverCoord.latitude.toFixed(6)}°N`
+        <span className="truncate max-w-[220px]">
+          {formattedCoord
+            ? `Cursor: ${formattedCoord.latText}, ${formattedCoord.lonText}`
             : 'Cursor: --, --'}
         </span>
-        <span className="text-theme-border">|</span>
-        <span>{scaleString}</span>
-        <span className="text-theme-border">|</span>
-        <span>{projection}</span>
+        <span className="hidden sm:inline text-theme-border">|</span>
+        <span className="hidden sm:inline">{scaleString}</span>
+        <span className="hidden sm:inline text-theme-border">|</span>
+        <span className="hidden sm:inline">{projection}</span>
         {hoverProperties && (
           <>
             <span className="text-theme-border">|</span>
-            <span className="text-teal-500 font-semibold">{hoverProperties}</span>
+            <span className="text-teal-800 dark:text-teal-300 font-semibold">{hoverProperties}</span>
           </>
         )}
       </div>
@@ -250,9 +265,13 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
           }}
           className="px-2.5 py-1.5 bg-theme-panel/95 backdrop-blur-md border border-theme-border/80 rounded-xl shadow-premium text-[11px] font-sans text-theme-text flex flex-col gap-0.5 select-none"
         >
-          <div className="font-extrabold text-[9px] text-teal-400 uppercase tracking-wider">Soil Property</div>
+          <div className="font-extrabold text-[9px] text-teal-800 dark:text-teal-300 uppercase tracking-wider">
+            Soil Property
+          </div>
           <div className="font-bold text-theme-text-sec">{hoverProperties}</div>
-          <div className="text-[9px] text-theme-text-muted">SMU ID: {hoverSmuId}</div>
+          {hoverSmuId !== null && (
+            <div className="text-[9px] text-theme-text-muted">SMU ID: {hoverSmuId}</div>
+          )}
         </div>
       )}
     </>

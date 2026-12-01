@@ -14,7 +14,7 @@
   --color-theme-btn-bg: var(--btn-inactive-bg);
   --color-theme-btn-border: var(--btn-inactive-border);
   --color-theme-btn-text: var(--btn-inactive-text);
-  
+
   --color-slate-850: #1a1e2a;
 }
 
@@ -22,19 +22,19 @@
   /* Warm natural Light Mode palette: comfortable stone canvas (no harsh pure white!) */
   --bg-primary: #f2f0e9;       /* Soft natural stone canvas */
   --bg-secondary: #e7e5dc;     /* Warm parchment panel background */
-  --bg-panel: rgba(231, 229, 220, 0.92); /* Translucent floating controls */
+  --bg-panel: rgba(231, 229, 220, 0.94); /* Translucent floating controls */
   --border-primary: #d6d3c7;   /* Crisp natural stone border */
   --border-secondary: #dfdcd2; /* Inner card divider border */
-  
-  /* Rich charcoal-stone typography for zero eye-strain and high contrast */
+
+  /* Rich charcoal-stone typography for zero eye-strain and WCAG AA >= 4.5:1 contrast */
   --text-primary: #1c1917;     /* Stone-900 black-charcoal */
   --text-secondary: #44403c;   /* Stone-700 secondary text */
-  --text-muted: #78716c;       /* Stone-500 muted text */
-  
+  --text-muted: #57534e;       /* Stone-600 muted text (>= 4.5:1 on light stone) */
+
   /* Soft tactile card & button variables */
   --card-bg: #eae8df;
   --card-border: #d6d3c7;
-  
+
   --btn-inactive-bg: #dfdcd2;
   --btn-inactive-border: #cdc9bb;
   --btn-inactive-text: #1c1917;
@@ -44,22 +44,77 @@
   /* Slate-blue dark mode to avoid harsh pure blacks */
   --bg-primary: #0f1219;
   --bg-secondary: #161923;
-  --bg-panel: rgba(15, 18, 25, 0.85);
-  --border-primary: rgba(255, 255, 255, 0.07);
-  --border-secondary: rgba(255, 255, 255, 0.04);
-  
+  --bg-panel: rgba(15, 18, 25, 0.88);
+  --border-primary: rgba(255, 255, 255, 0.09);
+  --border-secondary: rgba(255, 255, 255, 0.05);
+
   /* Crisp bright text values for dark mode visibility */
   --text-primary: #f8fafc;
   --text-secondary: #e2e8f0;
   --text-muted: #94a3b8;
-  
+
   /* Soft translucent card variables */
-  --card-bg: rgba(255, 255, 255, 0.015);
-  --card-border: rgba(255, 255, 255, 0.05);
-  
-  --btn-inactive-bg: rgba(255, 255, 255, 0.025);
-  --btn-inactive-border: rgba(255, 255, 255, 0.05);
+  --card-bg: rgba(255, 255, 255, 0.02);
+  --card-border: rgba(255, 255, 255, 0.07);
+
+  --btn-inactive-bg: rgba(255, 255, 255, 0.035);
+  --btn-inactive-border: rgba(255, 255, 255, 0.08);
   --btn-inactive-text: #e2e8f0;
+}
+
+.high-contrast {
+  --bg-primary: #000000;
+  --bg-secondary: #000000;
+  --bg-panel: #000000;
+  --border-primary: #fef08a;
+  --border-secondary: #38bdf8;
+
+  --text-primary: #ffffff;
+  --text-secondary: #fef08a;
+  --text-muted: #e2e8f0;
+
+  --card-bg: #000000;
+  --card-border: #fef08a;
+
+  --btn-inactive-bg: #000000;
+  --btn-inactive-border: #ffffff;
+  --btn-inactive-text: #ffffff;
+}
+
+.high-contrast .shadow-premium {
+  box-shadow: none;
+}
+
+.high-contrast aside,
+.high-contrast [role="region"],
+.high-contrast [role="status"],
+.high-contrast [role="alert"],
+.high-contrast .bg-theme-panel {
+  backdrop-filter: none;
+  border-color: #fef08a;
+  border-width: 1.5px;
+}
+
+.high-contrast button,
+.high-contrast select,
+.high-contrast input {
+  border-color: #ffffff;
+}
+
+/* Accessible focus outlines */
+:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.dark :focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 2px;
+}
+
+.high-contrast :focus-visible {
+  outline: 3px solid #38bdf8;
+  outline-offset: 2px;
 }
 
 /* High contrast text selection rules */
@@ -71,23 +126,28 @@
   background-color: #14b8a6;
   color: #0f172a;
 }
+.high-contrast ::selection {
+  background-color: #fef08a;
+  color: #000000;
+}
 
-/* Base layout resets */
+/* Base layout resets (100vh fallback before 100dvh for mobile browser bars) */
 html, body, #root {
   margin: 0;
   padding: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
 }
 
 /* Custom premium drop shadow */
 .shadow-premium {
-  box-shadow: 
-    0 4px 6px -1px rgba(0, 0, 0, 0.03), 
-    0 10px 30px -10px rgba(0, 0, 0, 0.08), 
-    0 0 1px 0 rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.04),
+    0 10px 30px -10px rgba(0, 0, 0, 0.09),
+    0 0 1px 0 rgba(0, 0, 0, 0.05);
 }
 
 .dark .shadow-premium {
@@ -121,6 +181,15 @@ html, body, #root {
   transform: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Custom premium scrollbar for high-density tables */
 ::-webkit-scrollbar {
   width: 5px;
@@ -130,17 +199,17 @@ html, body, #root {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(126, 135, 150, 0.2);
+  background: rgba(126, 135, 150, 0.25);
   border-radius: 99px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(126, 135, 150, 0.4);
+  background: rgba(126, 135, 150, 0.45);
 }
 
 /* Cross-browser Firefox & Mobile Touch Optimizations */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(126, 135, 150, 0.2) transparent;
+  scrollbar-color: rgba(126, 135, 150, 0.25) transparent;
 }
 
 button, input, select, a, [role="button"] {

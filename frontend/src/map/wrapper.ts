@@ -136,6 +136,13 @@ function createMockGridGeoJSON(bounds: [[number, number], [number, number]], sty
   }
 }
 
+function resolveTileUrl(rawUrl: string): string {
+  const config = configService.get()
+  return rawUrl.startsWith('http')
+    ? rawUrl
+    : `${config.apiBaseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`
+}
+
 function getMapLibreStyleExpression(styleRule: any, fallbackColor: string = '#06b6d4'): any {
   if (!styleRule) return fallbackColor
 
@@ -144,13 +151,18 @@ function getMapLibreStyleExpression(styleRule: any, fallbackColor: string = '#06
     const stops = styleRule.colorRamp.stops || []
     if (stops.length > 0 && colors.length > 0) {
       return [
-        'interpolate',
-        ['linear'],
-        ['get', styleRule.property],
-        ...stops.flatMap((stop: number, idx: number) => [
-          stop,
-          colors[idx] || fallbackColor
-        ])
+        'case',
+        ['has', styleRule.property],
+        [
+          'interpolate',
+          ['linear'],
+          ['get', styleRule.property],
+          ...stops.flatMap((stop: number, idx: number) => [
+            stop,
+            colors[idx] || fallbackColor
+          ])
+        ],
+        'rgba(0,0,0,0)'
       ]
     }
   }
@@ -160,13 +172,18 @@ function getMapLibreStyleExpression(styleRule: any, fallbackColor: string = '#06
     const values = styleRule.colorRamp.values || []
     if (values.length > 0 && colors.length > 0) {
       return [
-        'match',
-        ['get', styleRule.property],
-        ...values.flatMap((val: any, idx: number) => [
-          val,
-          colors[idx] || fallbackColor
-        ]),
-        fallbackColor
+        'case',
+        ['has', styleRule.property],
+        [
+          'match',
+          ['get', styleRule.property],
+          ...values.flatMap((val: any, idx: number) => [
+            val,
+            colors[idx] || fallbackColor
+          ]),
+          fallbackColor
+        ],
+        'rgba(0,0,0,0)'
       ]
     }
   }
@@ -257,12 +274,11 @@ export class MapLibreRenderer implements MapRenderer {
     try {
       const sourceId = `src-${layer.id}`
       const minSourceZoom = layer.minZoom !== undefined ? layer.minZoom : 0
-      const maxSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 18) : 18
+      const maxRasterSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 18) : 18
+      const maxVectorSourceZoom = Math.min(layer.maxZoom ?? 12, 12)
       const rawUrl = layer.sourceUrl || ''
       const config = configService.get()
-      const tileUrl = rawUrl.startsWith('http')
-        ? rawUrl
-        : `${config.apiBaseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`
+      const tileUrl = resolveTileUrl(rawUrl)
 
       const isOfflineMock = configService.isFeatureEnabled('FLAG_OFFLINE_MODE') && !rawUrl.startsWith('http')
 
@@ -281,7 +297,7 @@ export class MapLibreRenderer implements MapRenderer {
             tiles: [tileUrl],
             tileSize: 256,
             minzoom: minSourceZoom,
-            maxzoom: maxSourceZoom,
+            maxzoom: maxRasterSourceZoom,
           })
         } else {
           this.mapInstance.addSource(sourceId, {
@@ -290,7 +306,7 @@ export class MapLibreRenderer implements MapRenderer {
             tileSize: 256,
             scheme: 'xyz',
             minzoom: minSourceZoom,
-            maxzoom: maxSourceZoom,
+            maxzoom: maxVectorSourceZoom,
           } as any)
         }
       }
@@ -476,11 +492,15 @@ export class MapLibreRenderer implements MapRenderer {
 
   private applyLayerOrder(): void {
     if (!this.mapInstance || this.layerOrder.length === 0) return
-    for (const id of this.layerOrder) {
-      if (this.mapInstance.getLayer(id)) {
-        this.mapInstance.moveLayer(id)
-      }
+    if (typeof this.mapInstance.moveLayer !== 'function' || typeof this.mapInstance.getLayer !== 'function') {
+      return
     }
+    // Iterate in reverse so index 0 in the UI renders on top of lower overlays and basemaps
+    ;[...this.layerOrder].reverse().forEach((id) => {
+      if (this.mapInstance!.getLayer(id)) {
+        this.mapInstance!.moveLayer(id)
+      }
+    })
   }
 
   hasMapLayer(layerId: string): boolean {
@@ -551,6 +571,29 @@ export class MapLibreRenderer implements MapRenderer {
             merged?.legend?.colors?.[0] || '#06b6d4'
           )
           this.mapInstance.setPaintProperty(layerId, 'fill-color', fillColor)
+        }
+      }
+      if (updates.sourceUrl !== undefined && merged) {
+        const sourceId = `src-${layerId}`
+        const rawUrl = updates.sourceUrl || ''
+        const tileUrl = resolveTileUrl(rawUrl)
+        const isOfflineMock = configService.isFeatureEnabled('FLAG_OFFLINE_MODE') && !rawUrl.startsWith('http')
+        if (!isOfflineMock) {
+          const source = typeof this.mapInstance.getSource === 'function'
+            ? this.mapInstance.getSource(sourceId)
+            : undefined
+          if (source && typeof (source as any).setTiles === 'function') {
+            ;(source as any).setTiles([tileUrl])
+          } else {
+            if (typeof this.mapInstance.removeLayer === 'function') {
+              this.mapInstance.removeLayer(layerId)
+            }
+            if (source && typeof this.mapInstance.removeSource === 'function') {
+              this.mapInstance.removeSource(sourceId)
+            }
+            this.addLayerToMapInstance(merged)
+            this.applyLayerOrder()
+          }
         }
       }
     } catch (err) {

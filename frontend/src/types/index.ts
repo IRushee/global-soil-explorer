@@ -194,6 +194,7 @@ export interface OverlayLayer {
   styleRule: RenderingStyle
   supportedStudyAreas: string[]
   units: string
+  depthDependent?: boolean
   scientificMetadata?: Record<string, any>
 }
 

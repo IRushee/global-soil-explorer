@@ -42,11 +42,11 @@ const indiaStudyArea: StudyArea = {
     [68.1, 6.7],
     [97.4, 35.5],
   ],
-  availableDatasets: ['hwsd_v2', 'soilgrids'],
+  availableDatasets: ['hwsd'],
   defaultZoom: 5,
   maxZoom: 16,
   availableBasemaps: ['satellite', 'streets'],
-  tileEndpoint: '/tiles/india/{z}/{x}/{y}.mvt',
+  tileEndpoint: '/tiles/world/{z}/{x}/{y}.mvt',
   apiEndpoint: '/v1/soil',
   plugins: [],
   capabilities: {
@@ -56,7 +56,36 @@ const indiaStudyArea: StudyArea = {
     supportsChemistry: true,
     supportsHydrology: true,
     supportsRaster: true,
-    supportsVectorTiles: false,
+    supportsVectorTiles: true,
+    supportsOffline: true,
+    supportsSearch: true,
+    supportsExport: true,
+  },
+}
+
+const europeStudyArea: StudyArea = {
+  id: 'europe',
+  name: 'Central Europe Region',
+  projection: 'EPSG:4326',
+  bounds: [
+    [-10, 35],
+    [30, 70],
+  ],
+  availableDatasets: ['hwsd'],
+  defaultZoom: 4,
+  maxZoom: 18,
+  availableBasemaps: ['satellite', 'streets', 'terrain'],
+  tileEndpoint: '/tiles/world/{z}/{x}/{y}.mvt',
+  apiEndpoint: '/v1/soil',
+  plugins: [],
+  capabilities: {
+    supportsProfiles: true,
+    supportsLayers: true,
+    supportsTexture: true,
+    supportsChemistry: true,
+    supportsHydrology: true,
+    supportsRaster: true,
+    supportsVectorTiles: true,
     supportsOffline: true,
     supportsSearch: true,
     supportsExport: true,
@@ -66,7 +95,8 @@ const indiaStudyArea: StudyArea = {
 try {
   studyAreaRegistry.register('world', worldStudyArea)
   studyAreaRegistry.register('india', indiaStudyArea)
-  logger.info('Registered default study areas (world, india)')
+  studyAreaRegistry.register('europe', europeStudyArea)
+  logger.info('Registered default study areas (world, india, europe)')
 } catch (e) {
   logger.error('Failed to register default study areas:', e)
 }

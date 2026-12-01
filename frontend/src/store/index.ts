@@ -23,12 +23,14 @@ export interface MapSlice {
 export interface SelectionSlice {
   selectedCoordinate: Coordinate | null
   activeObservation: SoilObservation | null
+  pinnedObservation: SoilObservation | null
   loading: boolean
   error: string | null
   activeProfileIndex: number
   activeLayerIndex: number | null
   setSelectedCoordinate: (coord: Coordinate | null) => void
   setActiveObservation: (obs: SoilObservation | null) => void
+  setPinnedObservation: (obs: SoilObservation | null) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
   setActiveProfileIndex: (index: number) => void
@@ -50,10 +52,14 @@ export interface ConfigurationSlice {
   activeDatasetId: string
   activeRendererId: string
   activeDepthHorizon: string
+  depthUnits: 'cm' | 'in'
+  coordFormat: 'decimal' | 'dms'
   setActiveStudyArea: (studyArea: StudyArea) => void
   setActiveDatasetId: (datasetId: string) => void
   setActiveRendererId: (rendererId: string) => void
   setActiveDepthHorizon: (horizon: string) => void
+  setDepthUnits: (units: 'cm' | 'in') => void
+  setCoordFormat: (format: 'decimal' | 'dms') => void
 }
 
 export interface Bookmark extends Coordinate {
@@ -90,6 +96,35 @@ export type GlobalStoreState = ApplicationSlice &
 const defaultStudyArea = studyAreaRegistry.get('world')
 const config = configService.get()
 
+function readStoredValue<T>(key: string, fallback: T): T {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(key) : null
+    if (!raw) return fallback
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function readStoredString<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(key) : null
+    return raw && (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeStoredJson(key: string, value: unknown): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(key, JSON.stringify(value))
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export const useGlobalStore = create<GlobalStoreState>((set) => ({
   // ApplicationSlice
   isInitialized: false,
@@ -108,12 +143,14 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   // SelectionSlice
   selectedCoordinate: null,
   activeObservation: null,
+  pinnedObservation: null,
   loading: false,
   error: null,
   activeProfileIndex: 0,
   activeLayerIndex: null,
   setSelectedCoordinate: (selectedCoordinate) => set({ selectedCoordinate }),
   setActiveObservation: (activeObservation) => set({ activeObservation }),
+  setPinnedObservation: (pinnedObservation) => set({ pinnedObservation }),
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
   setActiveProfileIndex: (activeProfileIndex) => set({ activeProfileIndex }),
@@ -133,43 +170,67 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   activeDatasetId: config.activeDatasetId,
   activeRendererId: config.activeRendererId,
   activeDepthHorizon: 'D1',
+  depthUnits: readStoredString('gse_units', ['cm', 'in'] as const, 'cm'),
+  coordFormat: readStoredString('gse_coord_format', ['decimal', 'dms'] as const, 'decimal'),
   setActiveStudyArea: (activeStudyArea) => set({ activeStudyArea }),
   setActiveDatasetId: (activeDatasetId) => set({ activeDatasetId }),
   setActiveRendererId: (activeRendererId) => set({ activeRendererId }),
   setActiveDepthHorizon: (activeDepthHorizon) => set({ activeDepthHorizon }),
+  setDepthUnits: (depthUnits) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem('gse_units', depthUnits)
+    } catch {
+      // ignore storage errors
+    }
+    set({ depthUnits })
+  },
+  setCoordFormat: (coordFormat) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem('gse_coord_format', coordFormat)
+    } catch {
+      // ignore storage errors
+    }
+    set({ coordFormat })
+  },
 
   // WorkspaceSlice
   workspaceId: 'workspace_default',
-  bookmarks: [],
+  bookmarks: readStoredValue<Coordinate[]>('gse_bookmarks', []),
   savedProjects: [],
-  history: [],
+  history: readStoredValue<Coordinate[]>('gse_history', []),
   addBookmark: (coord) => set((state) => {
     const exists = state.bookmarks.some(b => b.latitude === coord.latitude && b.longitude === coord.longitude)
     if (exists) return {}
-    
+
     const newBookmark: Bookmark = {
       latitude: coord.latitude,
       longitude: coord.longitude,
       id: `bookmark-${Date.now()}`,
       name: (coord as any).name || `Location (${coord.latitude.toFixed(4)}, ${coord.longitude.toFixed(4)})`
     }
-    return { bookmarks: [...state.bookmarks, newBookmark] }
+    const next = [...state.bookmarks, newBookmark]
+    writeStoredJson('gse_bookmarks', next)
+    return { bookmarks: next }
   }),
   removeBookmark: (coord) =>
-    set((state) => ({
-      bookmarks: state.bookmarks.filter(
+    set((state) => {
+      const next = state.bookmarks.filter(
         (b) => b.latitude !== coord.latitude || b.longitude !== coord.longitude
-      ),
-    })),
+      )
+      writeStoredJson('gse_bookmarks', next)
+      return { bookmarks: next }
+    }),
   renameBookmark: (coord, newName) =>
-    set((state) => ({
-      bookmarks: state.bookmarks.map((b) => {
+    set((state) => {
+      const next = state.bookmarks.map((b) => {
         if (b.latitude === coord.latitude && b.longitude === coord.longitude) {
           return { ...b, name: newName }
         }
         return b
       })
-    })),
+      writeStoredJson('gse_bookmarks', next)
+      return { bookmarks: next }
+    }),
   addHistory: (coord) => set((state) => {
     const filteredHistory = state.history.filter(h => h.latitude !== coord.latitude || h.longitude !== coord.longitude)
     const newHistoryItem = {
@@ -178,9 +239,14 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
       id: `history-${Date.now()}`,
       name: (coord as any).name || `Search (${coord.latitude.toFixed(4)}, ${coord.longitude.toFixed(4)})`,
     }
-    return { history: [newHistoryItem, ...filteredHistory].slice(0, 50) }
+    const next = [newHistoryItem, ...filteredHistory].slice(0, 50)
+    writeStoredJson('gse_history', next)
+    return { history: next }
   }),
-  clearHistory: () => set({ history: [] }),
+  clearHistory: () => {
+    writeStoredJson('gse_history', [])
+    return set({ history: [] })
+  },
 
   // FeatureFlagsSlice
   flags: { ...config.featureFlags },

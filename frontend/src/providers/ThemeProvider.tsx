@@ -1,40 +1,55 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { logger } from '../utils/logger'
 
-export type Theme = 'dark' | 'light' | 'system'
+export type Theme = 'light' | 'dark' | 'high-contrast'
+
+const STORAGE_KEY = 'gse_theme'
+const VALID_THEMES: readonly Theme[] = ['light', 'dark', 'high-contrast']
 
 interface ThemeContextType {
   theme: Theme
-  setTheme: (theme: Theme) => void
+  setTheme: React.Dispatch<React.SetStateAction<Theme>>
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
 
+function readInitialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved && (VALID_THEMES as readonly string[]).includes(saved)) {
+      return saved as Theme
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'light'
+}
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    return (localStorage.getItem('gse-ui-theme') as Theme) || 'system'
-  })
+  const [theme, setThemeState] = useState<Theme>(readInitialTheme)
 
   useEffect(() => {
     const root = window.document.documentElement
-    root.classList.remove('light', 'dark')
+    root.classList.remove('light', 'dark', 'high-contrast')
 
-    if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-      root.classList.add(systemTheme)
-      logger.info(`System theme resolved to: ${systemTheme}`)
-      return
+    if (theme === 'dark') {
+      root.classList.add('dark')
+    } else if (theme === 'high-contrast') {
+      root.classList.add('dark', 'high-contrast')
+    } else {
+      root.classList.add('light')
     }
 
-    root.classList.add(theme)
+    try {
+      localStorage.setItem(STORAGE_KEY, theme)
+    } catch {
+      // ignore storage errors
+    }
     logger.info(`Theme applied: ${theme}`)
   }, [theme])
 
-  const setTheme = useCallback((newTheme: Theme) => {
-    localStorage.setItem('gse-ui-theme', newTheme)
-    setThemeState(newTheme)
+  const setTheme = useCallback<React.Dispatch<React.SetStateAction<Theme>>>((next) => {
+    setThemeState((prev) => (typeof next === 'function' ? next(prev) : next))
   }, [])
 
   const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme])

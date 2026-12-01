@@ -4,6 +4,7 @@ import { logger } from '../utils/logger'
 
 export class ScientificRenderingEngine {
   private activeLayers: Map<string, OverlayLayer> = new Map()
+  private layerOrder: string[] = []
   private initialized: boolean = false
 
   initialize(containerId: string, options: MapOptions): void {
@@ -19,6 +20,9 @@ export class ScientificRenderingEngine {
     this.activeLayers.forEach((layer) => {
       mapRenderer.addLayer(layer)
     })
+    if (this.layerOrder.length > 0) {
+      mapRenderer.setLayerOrder(this.layerOrder)
+    }
   }
 
   destroy(): void {
@@ -26,6 +30,7 @@ export class ScientificRenderingEngine {
     logger.info('Destroying scientific rendering engine')
     mapRenderer.destroy()
     this.activeLayers.clear()
+    this.layerOrder = []
     this.initialized = false
   }
 
@@ -145,6 +150,12 @@ export class ScientificRenderingEngine {
     if (updates.styleRule !== undefined) {
       this.setLayerStyle(layerId, updates.styleRule)
     }
+    if (updates.sourceUrl !== undefined) {
+      layer.sourceUrl = updates.sourceUrl
+      if (this.initialized) {
+        mapRenderer.updateLayer(layerId, { sourceUrl: updates.sourceUrl })
+      }
+    }
   }
 
   removeLayer(layerId: string): void {
@@ -182,6 +193,7 @@ export class ScientificRenderingEngine {
   }
 
   setLayerOrder(layersOrder: string[]): void {
+    this.layerOrder = [...layersOrder]
     if (this.initialized) {
       mapRenderer.setLayerOrder(layersOrder)
     }

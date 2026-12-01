@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useId, useMemo, useState } from 'react'
 import { SoilObservation, Coordinate, SoilProfile, SoilLayer, SoilProperty } from '../types'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, ArrowLeftRight, Pin, PinOff } from 'lucide-react'
+import { useGlobalStore } from '../store'
+import { formatCoordinatePair, formatDepthInterval } from '../utils/formatters'
 
 // Reusable Collapsible Section Wrapper
 interface CollapsibleSectionProps {
@@ -9,16 +11,18 @@ interface CollapsibleSectionProps {
   children: React.ReactNode
 }
 
+/** Accessible collapsible card section persisting collapse state in sessionStorage. */
 export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(({
   title,
   sessionKey,
   children
 }) => {
+  const contentId = useId()
   const [collapsed, setCollapsed] = useState(() => {
     return sessionStorage.getItem(sessionKey) === 'true'
   })
 
-  const toggleCollapse = (e: React.MouseEvent) => {
+  const toggleCollapse = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     setCollapsed((prev) => {
       const next = !prev
@@ -28,30 +32,40 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(
   }
 
   return (
-    <div 
+    <div
       className={`bg-theme-card border border-theme-border rounded-xl transition-all duration-200 hover-float flex flex-col ${
         collapsed ? 'p-2 px-3 gap-0' : 'p-3 gap-2.5 shadow-premium'
       }`}
     >
-      {/* Standardized Header - Height reduced when collapsed, title clearly visible */}
-      <div 
-        onClick={toggleCollapse}
-        className="flex items-center justify-between cursor-pointer select-none group py-0.5"
-      >
-        <h2 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider block group-hover:text-theme-text transition-colors">
-          {title}
-        </h2>
-        <span className="p-0.5 rounded text-theme-text-muted group-hover:text-theme-text transition-colors flex items-center justify-center shrink-0">
-          {collapsed ? (
-            <ChevronRight className="w-4 h-4 stroke-[2] text-stone-900 dark:text-slate-200 transition-transform" />
-          ) : (
-            <ChevronDown className="w-4 h-4 stroke-[2] text-stone-900 dark:text-slate-200 transition-transform" />
-          )}
-        </span>
-      </div>
+      <h2 className="m-0">
+        <button
+          type="button"
+          onClick={toggleCollapse}
+          aria-expanded={!collapsed}
+          aria-controls={contentId}
+          className="w-full flex items-center justify-between cursor-pointer select-none group py-0.5 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+        >
+          <span className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider block group-hover:text-theme-text transition-colors">
+            {title}
+          </span>
+          <span
+            aria-hidden="true"
+            className="p-0.5 rounded text-theme-text-muted group-hover:text-theme-text transition-colors flex items-center justify-center shrink-0"
+          >
+            {collapsed ? (
+              <ChevronRight className="w-4 h-4 stroke-[2] text-stone-900 dark:text-slate-200 transition-transform" />
+            ) : (
+              <ChevronDown className="w-4 h-4 stroke-[2] text-stone-900 dark:text-slate-200 transition-transform" />
+            )}
+          </span>
+        </button>
+      </h2>
 
-      {/* Content Area with smooth transition */}
-      <div className={`transition-all duration-200 ${collapsed ? 'max-h-0 overflow-hidden opacity-0' : 'max-h-[1500px] opacity-100'}`}>
+      <div
+        id={contentId}
+        hidden={collapsed}
+        className={`transition-all duration-200 ${collapsed ? 'max-h-0 overflow-hidden opacity-0' : 'opacity-100'}`}
+      >
         {children}
       </div>
     </div>
@@ -66,21 +80,18 @@ interface ObservationSummaryProps {
   datasetId: string
 }
 
-const formatLatitude = (lat: number) => {
-  const suffix = lat >= 0 ? 'N' : 'S'
-  return `${Math.abs(lat).toFixed(6)}° ${suffix}`
-}
-
-const formatLongitude = (lon: number) => {
-  const suffix = lon >= 0 ? 'E' : 'W'
-  return `${Math.abs(lon).toFixed(6)}° ${suffix}`
-}
-
+/** Displays active coordinates, Köppen climate zone, dataset metadata, and reference keys. */
 export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(({
   observation,
   selectedCoordinate,
   datasetId,
 }) => {
+  const coordFormat = useGlobalStore((s) => s.coordFormat)
+  const { latText, lonText } = useMemo(
+    () => formatCoordinatePair(selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat, 6),
+    [selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat]
+  )
+
   const profileCount = observation.profiles?.length || 0
   const metadata = observation.metadata
   const coverage = metadata?.coverage_description || 'Global Coverage'
@@ -88,6 +99,7 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   const source = metadata?.source || 'HWSD'
   const library = metadata?.library
   const coverageCode = metadata?.codes?.coverage
+  const koppenClimate = observation.environmental_context?.koppen_climate
 
   return (
     <CollapsibleSection title="Observation & Dataset Info" sessionKey="gse_collapse_obs">
@@ -96,11 +108,11 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
         <div className="flex gap-4 items-center">
           <div className="flex-1">
             <span className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Latitude</span>
-            <span className="font-mono text-[13px] font-bold text-theme-text">{formatLatitude(selectedCoordinate.latitude)}</span>
+            <span className="font-mono text-[13px] font-bold text-theme-text">{latText}</span>
           </div>
           <div className="flex-1 border-l border-theme-border pl-4">
             <span className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Longitude</span>
-            <span className="font-mono text-[13px] font-bold text-theme-text">{formatLongitude(selectedCoordinate.longitude)}</span>
+            <span className="font-mono text-[13px] font-bold text-theme-text">{lonText}</span>
           </div>
         </div>
 
@@ -110,12 +122,6 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
             <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Dataset</span>
             <span className="font-bold text-theme-text uppercase text-[13px]">{datasetId.replace('_', ' ')} (v{version})</span>
           </div>
-          {library && (
-            <div className="flex justify-between items-center py-0.5">
-              <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Methodology</span>
-              <span className="font-semibold text-theme-text text-[13px]">{library}</span>
-            </div>
-          )}
           <div className="flex justify-between items-center py-0.5">
             <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Source</span>
             <span className="font-semibold text-theme-text italic text-[13px]">{source}</span>
@@ -124,6 +130,14 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
             <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Profiles Found</span>
             <span className="font-bold text-theme-text text-[13px]">{profileCount} {profileCount === 1 ? 'profile' : 'profiles'}</span>
           </div>
+          {koppenClimate && (
+            <div className="flex justify-between items-center py-0.5 gap-2">
+              <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Köppen Climate</span>
+              <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[12px] text-right">
+                {koppenClimate}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Dynamic Scientific Metadata Tags */}
@@ -138,7 +152,7 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
               <span className="font-extrabold text-slate-900 dark:text-theme-text">{library}</span>
             </div>
           )}
-          {coverageCode && (
+          {coverageCode !== null && coverageCode !== undefined && (
             <div className="flex items-center justify-between text-[12px]">
               <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Spatial Coverage Code</span>
               <span className="font-mono font-black text-slate-900 dark:text-theme-text">{coverageCode}</span>
@@ -173,6 +187,7 @@ interface ProfileSelectorProps {
   onChange: (index: number) => void
 }
 
+/** Switches between soil components within a mapping unit. */
 export const ProfileSelector: React.FC<ProfileSelectorProps> = React.memo(({
   profiles,
   activeIndex,
@@ -195,14 +210,15 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = React.memo(({
             return (
               <button
                 key={idx}
+                type="button"
+                aria-pressed={isActive}
                 onClick={() => onChange(idx)}
-                className={`relative flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-200 cursor-pointer overflow-hidden group hover:scale-[1.01] active:scale-[0.99] ${
+                className={`relative flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-200 cursor-pointer overflow-hidden group hover:scale-[1.01] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                   isActive
                     ? 'bg-slate-900 text-white font-extrabold border border-slate-900 shadow-md dark:bg-teal-500/25 dark:text-teal-200 dark:border-teal-400'
                     : 'bg-theme-card border border-theme-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/70'
                 }`}
               >
-                {/* Background Composition Share Bar */}
                 {shareVal !== null && (
                   <div
                     style={{ width: `${shareVal}%` }}
@@ -306,10 +322,30 @@ export const PROPERTY_DEFINITIONS: Record<
     definition: 'The cation exchange capacity specifically of the clay mineral portion of the soil.',
     significance: 'Helps identify clay mineral types. High CEC clays swell and shrink; low CEC clays are stable but less fertile.',
   },
+  effectiveCec: {
+    label: 'Effective CEC (ECEC)',
+    definition: 'The sum of exchangeable bases plus exchangeable acidity measured at the actual soil pH.',
+    significance: 'Represents realistic cation retention in acidic and weathered tropical soils better than buffered CEC.',
+  },
+  teb: {
+    label: 'Total Exchangeable Bases (TEB)',
+    definition: 'The combined concentration of exchangeable basic cations (Ca²⁺, Mg²⁺, K⁺, Na⁺) bound to soil colloids.',
+    significance: 'Directly reflects mineral nutrient reserves available to plant roots.',
+  },
   bs: {
     label: 'Base Saturation',
     definition: 'The percentage of the soil exchange complex occupied by basic nutrients (Ca, Mg, K, Na) instead of acidic ions (H, Al).',
     significance: 'High base saturation (>50%) indicates highly fertile, non-acidic soil with abundant nutrients for plants.',
+  },
+  alSat: {
+    label: 'Aluminum Saturation',
+    definition: 'The percentage of effective cation exchange capacity (ECEC) occupied by exchangeable aluminum (Al³⁺).',
+    significance: 'Values >30–60% cause aluminum toxicity in sensitive crops, stunting root elongation in strongly acidic soils.',
+  },
+  esp: {
+    label: 'Exchangeable Sodium Percentage (ESP)',
+    definition: 'The proportion of the soil cation exchange capacity occupied by sodium ions (Na⁺).',
+    significance: 'High ESP (>15%) indicates sodic soil where clay disperses, sealing pores and severely degrading drainage and structure.',
   },
   ec: {
     label: 'Electrical Conductivity (EC)',
@@ -335,56 +371,51 @@ const formatVal = (v: number | null, unit: string) => {
 
 const formatPh = (v: number | null) => (v !== null ? v.toFixed(2) : 'N/A')
 
+function extractLayerValue(
+  layer: SoilLayer,
+  sectionKey: 'physical' | 'chemical' | 'hydraulic',
+  field: string
+): { value: number | null; unit: string } {
+  const section = layer.measurements?.[sectionKey] as Record<string, any> | undefined
+  const directVal = section?.[field]
+  const prop = layer.properties?.find((p: SoilProperty) => p.property_type.toLowerCase() === field)
+  if (directVal !== undefined && directVal !== null) {
+    return { value: directVal as number, unit: prop?.unit || '' }
+  }
+  if (prop) {
+    return { value: prop.value, unit: prop.unit }
+  }
+  return { value: null, unit: '' }
+}
+
+/** Interactive texture bar, physical/chemical/hydraulic property table, and glossary card. */
 export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = React.memo(({ layer }) => {
   const [selectedProp, setSelectedProp] = useState<string | null>(null)
 
   const { sand, silt, clay, rows } = useMemo(() => {
-    const propMap = new Map<string, SoilProperty>()
-    if (layer.properties) {
-      for (const p of layer.properties) {
-        propMap.set(p.property_type.toLowerCase(), p)
-      }
-    }
+    const sandVal = extractLayerValue(layer, 'physical', 'sand')
+    const siltVal = extractLayerValue(layer, 'physical', 'silt')
+    const clayVal = extractLayerValue(layer, 'physical', 'clay')
+    const coarse = extractLayerValue(layer, 'physical', 'coarse_fragments')
+    const bd = extractLayerValue(layer, 'physical', 'bulk_density')
+    const rbd = extractLayerValue(layer, 'physical', 'ref_bulk_density')
 
-    const getProp = (
-      section: Record<string, any> | null | undefined,
-      field: string,
-      fallbackName: string
-    ): { value: number | null; unit: string } => {
-      const directVal = section?.[field]
-      const prop = propMap.get(fallbackName)
-      if (directVal !== undefined && directVal !== null) {
-        return { value: directVal as number, unit: prop?.unit || '' }
-      }
-      if (prop) {
-        return { value: prop.value, unit: prop.unit }
-      }
-      return { value: null, unit: '' }
-    }
+    const ph = extractLayerValue(layer, 'chemical', 'ph')
+    const oc = extractLayerValue(layer, 'chemical', 'organic_carbon')
+    const tn = extractLayerValue(layer, 'chemical', 'total_nitrogen')
+    const cn = extractLayerValue(layer, 'chemical', 'cn_ratio')
+    const cecSoil = extractLayerValue(layer, 'chemical', 'cec_soil')
+    const cecClay = extractLayerValue(layer, 'chemical', 'cec_clay')
+    const effectiveCec = extractLayerValue(layer, 'chemical', 'effective_cec')
+    const teb = extractLayerValue(layer, 'chemical', 'teb')
+    const bs = extractLayerValue(layer, 'chemical', 'base_saturation')
+    const alSat = extractLayerValue(layer, 'chemical', 'aluminum_saturation')
+    const esp = extractLayerValue(layer, 'chemical', 'esp')
+    const ec = extractLayerValue(layer, 'chemical', 'electrical_conductivity')
+    const caco3 = extractLayerValue(layer, 'chemical', 'calcium_carbonate')
+    const gypsum = extractLayerValue(layer, 'chemical', 'gypsum')
 
-    const phys = layer.measurements?.physical
-    const chem = layer.measurements?.chemical
-    const hydr = layer.measurements?.hydraulic
-
-    const sandVal = getProp(phys, 'sand', 'sand')
-    const siltVal = getProp(phys, 'silt', 'silt')
-    const clayVal = getProp(phys, 'clay', 'clay')
-    const coarse = getProp(phys, 'coarse_fragments', 'coarse_fragments')
-    const bd = getProp(phys, 'bulk_density', 'bulk_density')
-    const rbd = getProp(phys, 'ref_bulk_density', 'ref_bulk_density')
-
-    const ph = getProp(chem, 'ph', 'ph')
-    const oc = getProp(chem, 'organic_carbon', 'organic_carbon')
-    const tn = getProp(chem, 'total_nitrogen', 'total_nitrogen')
-    const cn = getProp(chem, 'cn_ratio', 'cn_ratio')
-    const cecSoil = getProp(chem, 'cec_soil', 'cec_soil')
-    const cecClay = getProp(chem, 'cec_clay', 'cec_clay')
-    const bs = getProp(chem, 'base_saturation', 'base_saturation')
-    const ec = getProp(chem, 'electrical_conductivity', 'electrical_conductivity')
-    const caco3 = getProp(chem, 'calcium_carbonate', 'calcium_carbonate')
-    const gypsum = getProp(chem, 'gypsum', 'gypsum')
-
-    const awc = getProp(hydr, 'available_water_capacity', 'available_water_capacity')
+    const awc = extractLayerValue(layer, 'hydraulic', 'available_water_capacity')
 
     const tableRows: {
       key: string
@@ -396,14 +427,18 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
       { key: 'bd', label: 'Bulk Density', value: bd.value, unit: bd.unit || 'g/cm³' },
       { key: 'rbd', label: 'Reference Bulk Density', value: rbd.value, unit: rbd.unit || 'g/cm³' },
       { key: 'coarse', label: 'Coarse Fragments', value: coarse.value, unit: coarse.unit || '%' },
-      { key: 'awc', label: 'Available Water Capacity', value: awc.value, unit: awc.unit || '%' },
+      { key: 'awc', label: 'Available Water Capacity', value: awc.value, unit: awc.unit || 'mm' },
       { key: 'ph', label: 'pH (H₂O)', value: ph.value, unit: '', formatter: formatPh },
       { key: 'oc', label: 'Organic Carbon', value: oc.value, unit: oc.unit || '%' },
-      { key: 'tn', label: 'Total Nitrogen', value: tn.value, unit: tn.unit || '%' },
+      { key: 'tn', label: 'Total Nitrogen', value: tn.value, unit: tn.unit || 'g/kg' },
       { key: 'cn', label: 'C/N Ratio', value: cn.value, unit: cn.unit },
-      { key: 'cecSoil', label: 'CEC Soil', value: cecSoil.value, unit: cecSoil.unit || 'cmol/kg' },
-      { key: 'cecClay', label: 'CEC Clay', value: cecClay.value, unit: cecClay.unit || 'cmol/kg' },
+      { key: 'cecSoil', label: 'CEC Soil', value: cecSoil.value, unit: cecSoil.unit || 'cmolc/kg' },
+      { key: 'cecClay', label: 'CEC Clay', value: cecClay.value, unit: cecClay.unit || 'cmolc/kg' },
+      { key: 'effectiveCec', label: 'Effective CEC', value: effectiveCec.value, unit: effectiveCec.unit || 'cmolc/kg' },
+      { key: 'teb', label: 'Total Exchangeable Bases', value: teb.value, unit: teb.unit || 'cmolc/kg' },
       { key: 'bs', label: 'Base Saturation', value: bs.value, unit: bs.unit || '%' },
+      { key: 'alSat', label: 'Aluminum Saturation', value: alSat.value, unit: alSat.unit || '% ECEC' },
+      { key: 'esp', label: 'Exchangeable Sodium (ESP)', value: esp.value, unit: esp.unit || '%' },
       { key: 'ec', label: 'Electrical Conductivity (EC)', value: ec.value, unit: ec.unit || 'dS/m' },
       { key: 'caco3', label: 'Calcium Carbonate', value: caco3.value, unit: caco3.unit || '%' },
       { key: 'gypsum', label: 'Gypsum', value: gypsum.value, unit: gypsum.unit || '%' },
@@ -412,51 +447,83 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
     return { sand: sandVal, silt: siltVal, clay: clayVal, rows: tableRows }
   }, [layer])
 
+  const usdaTexture = layer.texture?.usda_texture_description
+  const soterTexture = layer.texture?.soter_texture_description
+  const hasTexturePercentages = sand.value !== null || silt.value !== null || clay.value !== null
+
   return (
     <div className="flex flex-col gap-3 select-none mt-1">
-      {/* Texture Display */}
-      {(sand.value !== null || silt.value !== null || clay.value !== null) && (
-        <div className="flex flex-col gap-1 pb-1.5 border-b border-theme-border-sec">
-          <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-theme-btn-bg border border-theme-btn-border">
-            {sand.value !== null && (
-              <div style={{ width: `${sand.value}%` }} className="bg-amber-500/80 h-full" title={`Sand: ${sand.value}%`} />
-            )}
-            {silt.value !== null && (
-              <div style={{ width: `${silt.value}%` }} className="bg-slate-400/80 h-full" title={`Silt: ${silt.value}%`} />
-            )}
-            {clay.value !== null && (
-              <div style={{ width: `${clay.value}%` }} className="bg-red-500/80 h-full" title={`Clay: ${clay.value}%`} />
-            )}
-          </div>
-          <div className="flex justify-between text-[12px] font-mono text-theme-text-muted">
-            <span
-              onClick={() => setSelectedProp(selectedProp === 'sand' ? null : 'sand')}
-              className={`flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors ${
-                selectedProp === 'sand' ? 'bg-amber-500/10 text-amber-500 font-bold' : ''
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>
-              Sand: {sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'}
-            </span>
-            <span
-              onClick={() => setSelectedProp(selectedProp === 'silt' ? null : 'silt')}
-              className={`flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors ${
-                selectedProp === 'silt' ? 'bg-slate-400/10 text-slate-650 dark:text-slate-300 font-bold' : ''
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block"></span>
-              Silt: {silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'}
-            </span>
-            <span
-              onClick={() => setSelectedProp(selectedProp === 'clay' ? null : 'clay')}
-              className={`flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors ${
-                selectedProp === 'clay' ? 'bg-red-500/10 text-red-500 font-bold' : ''
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block"></span>
-              Clay: {clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'}
-            </span>
-          </div>
+      {/* Texture Class Badges + Sand/Silt/Clay Display */}
+      {(usdaTexture || soterTexture || hasTexturePercentages) && (
+        <div className="flex flex-col gap-1.5 pb-1.5 border-b border-theme-border-sec">
+          {(usdaTexture || soterTexture) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {usdaTexture && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[11px] font-bold">
+                  <span className="uppercase tracking-wider opacity-75">USDA:</span> {usdaTexture}
+                </span>
+              )}
+              {soterTexture && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/25 text-[11px] font-bold">
+                  <span className="uppercase tracking-wider opacity-75">SOTER:</span> {soterTexture}
+                </span>
+              )}
+            </div>
+          )}
+
+          {hasTexturePercentages && (
+            <>
+              <div className="flex w-full h-1.5 rounded-full overflow-hidden bg-theme-btn-bg border border-theme-btn-border">
+                {sand.value !== null && (
+                  <div style={{ width: `${sand.value}%` }} className="bg-amber-500/80 h-full" title={`Sand: ${sand.value}%`} />
+                )}
+                {silt.value !== null && (
+                  <div style={{ width: `${silt.value}%` }} className="bg-slate-400/80 h-full" title={`Silt: ${silt.value}%`} />
+                )}
+                {clay.value !== null && (
+                  <div style={{ width: `${clay.value}%` }} className="bg-red-500/80 h-full" title={`Clay: ${clay.value}%`} />
+                )}
+              </div>
+              <div className="flex justify-between text-[12px] font-mono text-theme-text-muted">
+                <button
+                  type="button"
+                  aria-pressed={selectedProp === 'sand'}
+                  aria-label={`Explain Sand fraction (${sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'})`}
+                  onClick={() => setSelectedProp(selectedProp === 'sand' ? null : 'sand')}
+                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    selectedProp === 'sand' ? 'bg-amber-500/15 text-amber-800 dark:text-amber-400 font-bold' : 'text-theme-text-muted'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" aria-hidden="true"></span>
+                  Sand: {sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={selectedProp === 'silt'}
+                  aria-label={`Explain Silt fraction (${silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'})`}
+                  onClick={() => setSelectedProp(selectedProp === 'silt' ? null : 'silt')}
+                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    selectedProp === 'silt' ? 'bg-slate-400/15 text-slate-700 dark:text-slate-300 font-bold' : 'text-theme-text-muted'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block" aria-hidden="true"></span>
+                  Silt: {silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={selectedProp === 'clay'}
+                  aria-label={`Explain Clay fraction (${clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'})`}
+                  onClick={() => setSelectedProp(selectedProp === 'clay' ? null : 'clay')}
+                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    selectedProp === 'clay' ? 'bg-red-500/15 text-red-700 dark:text-red-400 font-bold' : 'text-theme-text-muted'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" aria-hidden="true"></span>
+                  Clay: {clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -464,11 +531,15 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
       <div className="flex flex-col gap-1 text-[13px] leading-relaxed">
         {rows.map((row) => {
           const isSelected = selectedProp === row.key
+          const displayValue = row.formatter ? row.formatter(row.value, row.unit) : formatVal(row.value, row.unit)
           return (
-            <div
+            <button
               key={row.key}
+              type="button"
+              aria-pressed={isSelected}
+              aria-label={`${row.label}: ${displayValue}. Click for scientific definition.`}
               onClick={() => setSelectedProp(isSelected ? null : row.key)}
-              className={`flex justify-between cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-all ${
+              className={`w-full flex justify-between items-center text-left cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                 isSelected
                   ? 'bg-slate-900 text-white font-extrabold border-l-4 border-teal-400 shadow-sm dark:bg-teal-500/25 dark:text-teal-200 dark:border-l-4 dark:border-teal-400'
                   : 'text-theme-text-sec'
@@ -479,9 +550,9 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                 {row.label}
               </span>
               <span className={`font-mono font-bold ${isSelected ? 'text-white dark:text-teal-200' : 'text-theme-text'}`}>
-                {row.formatter ? row.formatter(row.value, row.unit) : formatVal(row.value, row.unit)}
+                {displayValue}
               </span>
-            </div>
+            </button>
           )
         })}
       </div>
@@ -494,8 +565,10 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
               {PROPERTY_DEFINITIONS[selectedProp].label}
             </span>
             <button
+              type="button"
+              aria-label="Close property explanation"
               onClick={() => setSelectedProp(null)}
-              className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer font-bold"
+              className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer font-bold rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               Close
             </button>
@@ -512,7 +585,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
         </div>
       ) : (
         <div className="mt-0.5 text-center text-[13px] text-theme-text-muted italic select-none">
-          💡 Tip: Click any row or texture label to view its scientific explanation.
+          Tip: Click any row or texture label to view its scientific explanation.
         </div>
       )}
     </div>
@@ -527,11 +600,14 @@ interface LayerListProps {
   onLayerSelect: (index: number | null) => void
 }
 
+/** Horizon selector honoring cm/in depth units and property breakdown table. */
 export const LayerList: React.FC<LayerListProps> = React.memo(({
   layers,
   activeLayerIndex,
   onLayerSelect,
 }) => {
+  const depthUnits = useGlobalStore((s) => s.depthUnits)
+
   if (!layers || layers.length === 0) {
     return (
       <div className="bg-theme-card border border-theme-border p-3.5 rounded-xl select-none text-[13px] text-theme-text-muted italic">
@@ -558,18 +634,22 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
           <div className="flex flex-wrap justify-center items-center gap-1.5 w-full">
             {layers.map((layer: SoilLayer, idx: number) => {
               const isActive = idx === activeLayerIndex
+              const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
               return (
                 <button
                   key={idx}
+                  type="button"
+                  aria-pressed={isActive}
+                  aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
                   onClick={() => onLayerSelect(isActive ? null : idx)}
-                  className={`py-1.5 px-2.5 rounded-lg border text-center transition-all duration-200 cursor-pointer select-none font-mono text-[12px] whitespace-nowrap hover:scale-[1.02] active:scale-[0.98] ${
+                  className={`py-1.5 px-2.5 rounded-lg border text-center transition-all duration-200 cursor-pointer select-none font-mono text-[12px] whitespace-nowrap hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     isActive
                       ? 'bg-slate-900 text-white border-slate-900 font-extrabold shadow-md ring-1 ring-slate-900 dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200 dark:ring-teal-400/50'
                       : 'bg-theme-btn-bg border-theme-border text-theme-text hover:text-slate-900 dark:hover:text-teal-300 hover:bg-theme-btn-bg/80 font-semibold'
                   }`}
-                  title={`Horizon ${layer.top_depth_cm} to ${layer.bottom_depth_cm} cm`}
+                  title={`Horizon D${idx + 1}: ${intervalLabel}`}
                 >
-                  {layer.top_depth_cm}-{layer.bottom_depth_cm} <span className="text-[10px] font-sans font-normal opacity-85">cm</span>
+                  {intervalLabel}
                 </button>
               )
             })}
@@ -583,7 +663,7 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
           </div>
         ) : (
           <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
-            👆 Select a depth button above to explore scientific measurements.
+            Select a depth button above to explore scientific measurements.
           </div>
         )}
       </div>
@@ -597,6 +677,7 @@ interface ClassificationCardProps {
   profile: SoilProfile
 }
 
+/** Displays soil taxonomy standards (WRB, FAO90, national), hydrology, and land limitations. */
 export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(({ profile }) => {
   const classification = profile.classification
   const hydro = profile.hydrologic_context
@@ -607,7 +688,6 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(
       <div className="flex flex-col gap-3 mt-1.5">
         {/* Taxonomy Section */}
         <div className="flex flex-col gap-3">
-          {/* Main Taxonomic Name and Symbol Code with prominent emphasis */}
           <div className="flex items-start justify-between gap-3 pb-1.5 border-b border-theme-border-sec">
             <div className="flex flex-col gap-0.5">
               <span className="text-[12px] text-theme-text-muted font-bold uppercase tracking-wider">Taxonomic Name</span>
@@ -621,7 +701,6 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(
             )}
           </div>
 
-          {/* Sub-standards Justified list */}
           <div className="flex flex-col gap-1.5 text-[13px]">
             {classification.taxonomy_standard && (
               <div className="flex justify-between items-center py-0.5">
@@ -651,6 +730,12 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(
               <div className="flex justify-between items-center py-0.5">
                 <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB Phase</span>
                 <span className="font-semibold text-theme-text text-right">{classification.wrb_phase_name}</span>
+              </div>
+            )}
+            {classification.national_classification && (
+              <div className="flex justify-between items-center py-0.5">
+                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">National Class</span>
+                <span className="font-semibold text-theme-text text-right">{classification.national_classification}</span>
               </div>
             )}
           </div>
@@ -726,3 +811,676 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(
   )
 })
 ClassificationCard.displayName = 'ClassificationCard'
+
+// 6. SoilDepthProfileChart
+export type ProfileChartPropertyKey =
+  | 'organic_carbon'
+  | 'ph'
+  | 'clay'
+  | 'sand'
+  | 'cec_soil'
+  | 'total_nitrogen'
+  | 'electrical_conductivity'
+  | 'bulk_density'
+
+interface ProfileChartMetric {
+  key: ProfileChartPropertyKey
+  label: string
+  shortLabel: string
+  unit: string
+  section: 'physical' | 'chemical'
+  color: string
+}
+
+const PROFILE_CHART_METRICS: ProfileChartMetric[] = [
+  { key: 'organic_carbon', label: 'Organic Carbon %', shortLabel: 'OC', unit: '%', section: 'chemical', color: '#0d9488' },
+  { key: 'ph', label: 'Soil pH', shortLabel: 'pH', unit: '', section: 'chemical', color: '#2563eb' },
+  { key: 'clay', label: 'Clay %', shortLabel: 'Clay', unit: '%', section: 'physical', color: '#dc2626' },
+  { key: 'sand', label: 'Sand %', shortLabel: 'Sand', unit: '%', section: 'physical', color: '#d97706' },
+  { key: 'cec_soil', label: 'CEC', shortLabel: 'CEC', unit: 'cmolc/kg', section: 'chemical', color: '#7c3aed' },
+  { key: 'total_nitrogen', label: 'Total N', shortLabel: 'N', unit: 'g/kg', section: 'chemical', color: '#16a34a' },
+  { key: 'electrical_conductivity', label: 'EC dS/m', shortLabel: 'EC', unit: 'dS/m', section: 'chemical', color: '#db2777' },
+  { key: 'bulk_density', label: 'Bulk Density', shortLabel: 'BD', unit: 'g/cm³', section: 'physical', color: '#475569' },
+]
+
+const STRATIGRAPHIC_FILLS = [
+  '#5c4033',
+  '#6f4e37',
+  '#825c3d',
+  '#966d48',
+  '#a87f54',
+  '#b8926a',
+  '#c7a67f',
+]
+
+export interface SoilDepthProfileChartProps {
+  layers: SoilLayer[]
+  activeLayerIndex?: number | null
+  onSelectLayer: (index: number) => void
+}
+
+/** Pure-SVG interactive stratigraphic column (D1-D7) and depth property trend chart. */
+export const SoilDepthProfileChart: React.FC<SoilDepthProfileChartProps> = React.memo(({
+  layers,
+  activeLayerIndex = null,
+  onSelectLayer,
+}) => {
+  const [selectedMetricKey, setSelectedMetricKey] = useState<ProfileChartPropertyKey>('organic_carbon')
+  const depthUnits = useGlobalStore((s) => s.depthUnits)
+  const selectId = useId()
+
+  const metric = useMemo(
+    () => PROFILE_CHART_METRICS.find((m) => m.key === selectedMetricKey) || PROFILE_CHART_METRICS[0],
+    [selectedMetricKey]
+  )
+
+  const chartData = useMemo(() => {
+    if (!layers || layers.length === 0) {
+      return { maxDepth: 200, minVal: 0, maxVal: 1, points: [] as { idx: number; label: string; top: number; bottom: number; value: number | null }[] }
+    }
+
+    const maxDepth = Math.max(200, ...layers.map((l) => l.bottom_depth_cm))
+    const points = layers.map((layer, idx) => {
+      const { value } = extractLayerValue(layer, metric.section, metric.key)
+      return {
+        idx,
+        label: `D${idx + 1}`,
+        top: layer.top_depth_cm,
+        bottom: layer.bottom_depth_cm,
+        value,
+      }
+    })
+
+    const numericValues = points.map((p) => p.value).filter((v): v is number => v !== null)
+    let minVal = 0
+    let maxVal = 1
+    if (numericValues.length > 0) {
+      const rawMin = Math.min(...numericValues)
+      const rawMax = Math.max(...numericValues)
+      if (metric.key === 'ph') {
+        minVal = Math.max(0, Math.floor(rawMin - 0.5))
+        maxVal = Math.min(14, Math.ceil(rawMax + 0.5))
+      } else {
+        minVal = 0
+        maxVal = rawMax > 0 ? rawMax * 1.1 : 1
+      }
+      if (maxVal <= minVal) maxVal = minVal + 1
+    }
+
+    return { maxDepth, minVal, maxVal, points }
+  }, [layers, metric])
+
+  if (!layers || layers.length === 0) {
+    return (
+      <CollapsibleSection title="Depth Profile Visualization" sessionKey="gse_collapse_depth_chart">
+        <div className="py-4 text-center text-[12px] text-theme-text-muted italic">
+          No depth horizons available for profile chart.
+        </div>
+      </CollapsibleSection>
+    )
+  }
+
+  const svgWidth = 340
+  const svgHeight = 232
+  const topPad = 18
+  const bottomPad = 14
+  const plotHeight = svgHeight - topPad - bottomPad
+  const colX = 42
+  const colWidth = 46
+  const chartX = 104
+  const chartWidth = 192
+
+  const depthToY = (cm: number) => topPad + (cm / chartData.maxDepth) * plotHeight
+  const valToX = (val: number) => {
+    const ratio = Math.max(0, Math.min(1, (val - chartData.minVal) / (chartData.maxVal - chartData.minVal)))
+    return chartX + ratio * chartWidth
+  }
+
+  const validLinePoints = chartData.points
+    .filter((p): p is typeof p & { value: number } => p.value !== null)
+    .map((p) => {
+      const midY = depthToY((p.top + p.bottom) / 2)
+      const x = valToX(p.value)
+      return `${x.toFixed(1)},${midY.toFixed(1)}`
+    })
+    .join(' ')
+
+  const depthTicks = [0, 50, 100, 150, 200].filter((t) => t <= chartData.maxDepth)
+  const activePoint = activeLayerIndex !== null ? chartData.points[activeLayerIndex] : null
+
+  return (
+    <CollapsibleSection title="Depth Profile Visualization" sessionKey="gse_collapse_depth_chart">
+      <div className="flex flex-col gap-2.5 mt-1">
+        {/* Property Metric Selector */}
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={selectId} className="text-[11px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+            Property Trend
+          </label>
+          <select
+            id={selectId}
+            value={selectedMetricKey}
+            onChange={(e) => setSelectedMetricKey(e.target.value as ProfileChartPropertyKey)}
+            className="bg-theme-btn-bg border border-theme-border rounded-lg px-2 py-1 text-[12px] font-semibold text-theme-text outline-none focus-visible:ring-2 focus-visible:ring-teal-500 cursor-pointer"
+          >
+            {PROFILE_CHART_METRICS.map((m) => (
+              <option key={m.key} value={m.key} className="bg-theme-bg text-theme-text">
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Pure SVG Stratigraphic Column + Trend Chart */}
+        <div className="rounded-xl border border-theme-border bg-theme-panel/40 p-2">
+          <svg
+            viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+            role="img"
+            aria-label={`Soil depth profile chart showing ${metric.label} across ${layers.length} horizons`}
+            className="w-full h-auto select-none overflow-visible"
+          >
+            {/* Axis Headers */}
+            <text x={colX + colWidth / 2} y={11} textAnchor="middle" className="fill-current text-theme-text-muted text-[9px] font-bold uppercase">
+              Horizon
+            </text>
+            <text x={chartX} y={11} textAnchor="start" className="fill-current text-theme-text-muted text-[9px] font-mono">
+              {chartData.minVal.toFixed(metric.key === 'ph' ? 1 : 0)}
+            </text>
+            <text x={chartX + chartWidth / 2} y={11} textAnchor="middle" className="fill-current text-theme-text-muted text-[9px] font-bold">
+              {metric.shortLabel}{metric.unit ? ` (${metric.unit})` : ''}
+            </text>
+            <text x={chartX + chartWidth} y={11} textAnchor="end" className="fill-current text-theme-text-muted text-[9px] font-mono">
+              {chartData.maxVal.toFixed(metric.key === 'ph' ? 1 : 1)}
+            </text>
+
+            {/* Horizontal Depth Grid Lines & Ticks */}
+            {depthTicks.map((tickCm) => {
+              const y = depthToY(tickCm)
+              const tickLabel = depthUnits === 'in' ? `${(tickCm / 2.54).toFixed(0)}"` : `${tickCm}`
+              return (
+                <g key={tickCm}>
+                  <line
+                    x1={colX - 4}
+                    y1={y}
+                    x2={chartX + chartWidth}
+                    y2={y}
+                    stroke="currentColor"
+                    strokeOpacity={0.12}
+                    strokeDasharray="2 2"
+                  />
+                  <text
+                    x={colX - 7}
+                    y={y + 3}
+                    textAnchor="end"
+                    className="fill-current text-theme-text-muted text-[9px] font-mono"
+                  >
+                    {tickLabel}
+                  </text>
+                </g>
+              )
+            })}
+
+            {/* Stratigraphic Horizon Blocks + Trend Bars */}
+            {chartData.points.map((pt) => {
+              const yTop = depthToY(pt.top)
+              const yBot = depthToY(pt.bottom)
+              const h = Math.max(4, yBot - yTop)
+              const isActive = pt.idx === activeLayerIndex
+              const fill = STRATIGRAPHIC_FILLS[pt.idx % STRATIGRAPHIC_FILLS.length]
+              const intervalText = formatDepthInterval(pt.top, pt.bottom, depthUnits)
+              const valText = pt.value !== null ? `${pt.value.toFixed(2)}${metric.unit ? ` ${metric.unit}` : ''}` : 'N/A'
+
+              const barEndX = pt.value !== null ? valToX(pt.value) : chartX
+              const barW = Math.max(0, barEndX - chartX)
+
+              const handleKeyDown = (e: React.KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  onSelectLayer(pt.idx)
+                }
+              }
+
+              return (
+                <g
+                  key={pt.idx}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isActive}
+                  aria-label={`Select ${pt.label} (${intervalText}), ${metric.label}: ${valText}`}
+                  onClick={() => onSelectLayer(pt.idx)}
+                  onKeyDown={handleKeyDown}
+                  className="cursor-pointer focus:outline-none"
+                >
+                  {/* Stratigraphic column segment */}
+                  <rect
+                    x={colX}
+                    y={yTop + 0.5}
+                    width={colWidth}
+                    height={Math.max(3, h - 1)}
+                    rx={2}
+                    fill={fill}
+                    fillOpacity={isActive ? 1 : 0.82}
+                    stroke={isActive ? '#14b8a6' : 'rgba(255,255,255,0.35)'}
+                    strokeWidth={isActive ? 2 : 0.8}
+                  />
+                  {h >= 12 && (
+                    <text
+                      x={colX + colWidth / 2}
+                      y={yTop + h / 2 + 3}
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      className="text-[9px] font-mono font-bold pointer-events-none"
+                    >
+                      {pt.label}
+                    </text>
+                  )}
+
+                  {/* Clickable trend band background */}
+                  <rect
+                    x={chartX}
+                    y={yTop + 0.5}
+                    width={chartWidth}
+                    height={Math.max(3, h - 1)}
+                    rx={2}
+                    fill={isActive ? metric.color : 'transparent'}
+                    fillOpacity={isActive ? 0.12 : 0}
+                  />
+
+                  {/* Property trend bar */}
+                  {pt.value !== null && (
+                    <rect
+                      x={chartX}
+                      y={yTop + h * 0.22}
+                      width={Math.max(2, barW)}
+                      height={Math.max(3, h * 0.56)}
+                      rx={2}
+                      fill={metric.color}
+                      fillOpacity={isActive ? 0.85 : 0.35}
+                    />
+                  )}
+
+                  {/* Value readout on right */}
+                  <text
+                    x={chartX + chartWidth + 6}
+                    y={yTop + h / 2 + 3}
+                    textAnchor="start"
+                    className={`fill-current text-[9px] font-mono ${
+                      isActive ? 'text-teal-700 dark:text-teal-300 font-bold' : 'text-theme-text-muted'
+                    }`}
+                  >
+                    {pt.value !== null ? pt.value.toFixed(metric.key === 'ph' || metric.key === 'bulk_density' ? 2 : 1) : '—'}
+                  </text>
+                </g>
+              )
+            })}
+
+            {/* Trend Curve Polyline & Nodes */}
+            {validLinePoints && (
+              <polyline
+                fill="none"
+                stroke={metric.color}
+                strokeWidth={2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                points={validLinePoints}
+                className="pointer-events-none"
+              />
+            )}
+            {chartData.points.map((pt) => {
+              if (pt.value === null) return null
+              const cx = valToX(pt.value)
+              const cy = depthToY((pt.top + pt.bottom) / 2)
+              const isActive = pt.idx === activeLayerIndex
+              return (
+                <circle
+                  key={`pt-${pt.idx}`}
+                  cx={cx}
+                  cy={cy}
+                  r={isActive ? 4 : 2.8}
+                  fill={isActive ? '#ffffff' : metric.color}
+                  stroke={metric.color}
+                  strokeWidth={isActive ? 2 : 1}
+                  className="pointer-events-none"
+                />
+              )
+            })}
+          </svg>
+        </div>
+
+        {/* Active Horizon Readout */}
+        <div className="flex items-center justify-between text-[11px] px-1 text-theme-text-muted">
+          <span>
+            {activePoint ? (
+              <>
+                <strong className="text-theme-text">{activePoint.label}</strong> (
+                {formatDepthInterval(activePoint.top, activePoint.bottom, depthUnits)})
+              </>
+            ) : (
+              'Click any horizon bar to inspect'
+            )}
+          </span>
+          {activePoint && (
+            <span className="font-mono font-bold text-theme-text">
+              {activePoint.value !== null
+                ? `${activePoint.value.toFixed(2)}${metric.unit ? ` ${metric.unit}` : ''}`
+                : 'N/A'}
+            </span>
+          )}
+        </div>
+      </div>
+    </CollapsibleSection>
+  )
+})
+SoilDepthProfileChart.displayName = 'SoilDepthProfileChart'
+
+// 7. SiteComparisonCard
+export interface SiteComparisonCardProps {
+  pinnedObservation?: SoilObservation | null
+  activeObservation?: SoilObservation | null
+  onSwap?: () => void
+  onUnpin?: () => void
+  onPinActive?: () => void
+}
+
+function formatSignedDelta(delta: number, decimals = 2): string {
+  if (Math.abs(delta) < 1e-9) return '0.00'
+  const sign = delta > 0 ? '+' : ''
+  return `${sign}${delta.toFixed(decimals)}`
+}
+
+/** Side-by-side comparison of pinned Site A vs active Site B across key soil metrics. */
+export const SiteComparisonCard: React.FC<SiteComparisonCardProps> = React.memo(({
+  pinnedObservation: propPinned,
+  activeObservation: propActive,
+  onSwap,
+  onUnpin,
+  onPinActive,
+}) => {
+  const [horizonIdx, setHorizonIdx] = useState<0 | 1>(0)
+
+  const storePinned = useGlobalStore((s) => s.pinnedObservation)
+  const storeActive = useGlobalStore((s) => s.activeObservation)
+  const setPinnedObservation = useGlobalStore((s) => s.setPinnedObservation)
+  const setActiveObservation = useGlobalStore((s) => s.setActiveObservation)
+  const setSelectedCoordinate = useGlobalStore((s) => s.setSelectedCoordinate)
+  const coordFormat = useGlobalStore((s) => s.coordFormat)
+
+  const siteA = propPinned !== undefined ? propPinned : storePinned
+  const siteB = propActive !== undefined ? propActive : storeActive
+
+  const handlePinActive = () => {
+    if (onPinActive) {
+      onPinActive()
+      return
+    }
+    if (siteB) {
+      setPinnedObservation(siteB)
+    }
+  }
+
+  const handleUnpin = () => {
+    if (onUnpin) {
+      onUnpin()
+      return
+    }
+    setPinnedObservation(null)
+  }
+
+  const handleSwap = () => {
+    if (onSwap) {
+      onSwap()
+      return
+    }
+    if (siteA && siteB) {
+      setPinnedObservation(siteB)
+      setActiveObservation(siteA)
+      setSelectedCoordinate(siteA.coordinate)
+    }
+  }
+
+  const isSameCoordinate = Boolean(
+    siteA &&
+      siteB &&
+      Math.abs(siteA.coordinate.latitude - siteB.coordinate.latitude) < 1e-6 &&
+      Math.abs(siteA.coordinate.longitude - siteB.coordinate.longitude) < 1e-6
+  )
+
+  const profileA = siteA?.profiles?.[0]
+  const profileB = siteB?.profiles?.[0]
+  const layerA = profileA?.layers?.[horizonIdx] ?? profileA?.layers?.[0]
+  const layerB = profileB?.layers?.[horizonIdx] ?? profileB?.layers?.[0]
+  const hasSubsoil = Boolean((profileA?.layers?.length ?? 0) > 1 || (profileB?.layers?.length ?? 0) > 1)
+
+  const coordAStr = siteA
+    ? formatCoordinatePair(siteA.coordinate.latitude, siteA.coordinate.longitude, coordFormat, 3).combined
+    : ''
+  const coordBStr = siteB
+    ? formatCoordinatePair(siteB.coordinate.latitude, siteB.coordinate.longitude, coordFormat, 3).combined
+    : ''
+
+  if (!siteA) {
+    return (
+      <CollapsibleSection title="Site-to-Site Comparison" sessionKey="gse_collapse_compare">
+        <div className="flex flex-col items-center gap-2.5 py-3 px-2 text-center border border-dashed border-theme-border rounded-xl bg-theme-panel/40">
+          <p className="text-[12px] text-theme-text-muted leading-relaxed">
+            Pin a site as <strong className="text-theme-text">Site A</strong>, then click another map coordinate to compare soil metrics side by side.
+          </p>
+          {siteB && (
+            <button
+              type="button"
+              onClick={handlePinActive}
+              aria-label="Pin current site as Site A for comparison"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-teal-500/25 dark:text-teal-200 border border-slate-900 dark:border-teal-400 text-[12px] font-bold cursor-pointer hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              <Pin className="w-3.5 h-3.5" aria-hidden="true" />
+              Pin Active Site (Site A)
+            </button>
+          )}
+        </div>
+      </CollapsibleSection>
+    )
+  }
+
+  if (!siteB || isSameCoordinate) {
+    return (
+      <CollapsibleSection title="Site-to-Site Comparison" sessionKey="gse_collapse_compare">
+        <div className="flex flex-col gap-2.5 py-2.5 px-3 border border-dashed border-theme-border rounded-xl bg-theme-panel/40">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                Site A Pinned
+              </span>
+              <span className="text-[12px] font-bold text-theme-text truncate">
+                {profileA?.classification.class_name || 'Soil Site'}
+              </span>
+              <span className="text-[11px] font-mono text-theme-text-muted">{coordAStr}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleUnpin}
+              aria-label="Unpin Site A"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-[11px] font-semibold text-theme-text-muted hover:text-theme-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              <PinOff className="w-3.5 h-3.5" aria-hidden="true" />
+              Unpin
+            </button>
+          </div>
+          <p className="text-[12px] text-theme-text-muted italic">
+            Select another location on the map to compare against Site A.
+          </p>
+        </div>
+      </CollapsibleSection>
+    )
+  }
+
+  const numMetric = (
+    label: string,
+    valA: number | null | undefined,
+    valB: number | null | undefined,
+    unit = '',
+    decimals = 2
+  ) => {
+    const aOk = valA !== null && valA !== undefined
+    const bOk = valB !== null && valB !== undefined
+    const delta = aOk && bOk ? valB - valA : null
+    return {
+      label,
+      aText: aOk ? `${valA.toFixed(decimals)}${unit ? ` ${unit}` : ''}` : 'N/A',
+      bText: bOk ? `${valB.toFixed(decimals)}${unit ? ` ${unit}` : ''}` : 'N/A',
+      deltaText: delta !== null ? formatSignedDelta(delta, decimals) : '—',
+      deltaSign: delta === null ? 0 : delta > 0 ? 1 : delta < 0 ? -1 : 0,
+    }
+  }
+
+  const sandA = layerA?.measurements?.physical?.sand ?? null
+  const clayA = layerA?.measurements?.physical?.clay ?? null
+  const sandB = layerB?.measurements?.physical?.sand ?? null
+  const clayB = layerB?.measurements?.physical?.clay ?? null
+
+  const sandClayRow = {
+    label: 'Sand / Clay',
+    aText: sandA !== null || clayA !== null ? `${sandA !== null ? sandA.toFixed(0) : '—'}% / ${clayA !== null ? clayA.toFixed(0) : '—'}%` : 'N/A',
+    bText: sandB !== null || clayB !== null ? `${sandB !== null ? sandB.toFixed(0) : '—'}% / ${clayB !== null ? clayB.toFixed(0) : '—'}%` : 'N/A',
+    deltaText:
+      sandA !== null && sandB !== null && clayA !== null && clayB !== null
+        ? `${formatSignedDelta(sandB - sandA, 0)} / ${formatSignedDelta(clayB - clayA, 0)}`
+        : '—',
+    deltaSign: 0,
+  }
+
+  const rows = [
+    {
+      label: 'WRB Class',
+      aText: profileA?.classification.class_name || 'N/A',
+      bText: profileB?.classification.class_name || 'N/A',
+      deltaText: '—',
+      deltaSign: 0,
+    },
+    {
+      label: 'Texture',
+      aText: layerA?.texture?.usda_texture_description || 'N/A',
+      bText: layerB?.texture?.usda_texture_description || 'N/A',
+      deltaText: '—',
+      deltaSign: 0,
+    },
+    numMetric('pH', layerA?.measurements?.chemical?.ph, layerB?.measurements?.chemical?.ph, '', 2),
+    numMetric('Organic Carbon', layerA?.measurements?.chemical?.organic_carbon, layerB?.measurements?.chemical?.organic_carbon, '%', 2),
+    sandClayRow,
+    numMetric('CEC', layerA?.measurements?.chemical?.cec_soil, layerB?.measurements?.chemical?.cec_soil, 'cmolc/kg', 1),
+    numMetric('Base Saturation', layerA?.measurements?.chemical?.base_saturation, layerB?.measurements?.chemical?.base_saturation, '%', 0),
+    numMetric('AWC', layerA?.measurements?.hydraulic?.available_water_capacity, layerB?.measurements?.hydraulic?.available_water_capacity, 'mm', 0),
+    {
+      label: 'Drainage',
+      aText: profileA?.hydrologic_context?.drainage_description || 'N/A',
+      bText: profileB?.hydrologic_context?.drainage_description || 'N/A',
+      deltaText: '—',
+      deltaSign: 0,
+    },
+    {
+      label: 'Root Depth',
+      aText: profileA?.land_limitations?.root_depth_description || 'N/A',
+      bText: profileB?.land_limitations?.root_depth_description || 'N/A',
+      deltaText: '—',
+      deltaSign: 0,
+    },
+  ]
+
+  return (
+    <CollapsibleSection title="Site-to-Site Comparison" sessionKey="gse_collapse_compare">
+      <div className="flex flex-col gap-2.5 mt-1">
+        {/* Controls Header */}
+        <div className="flex items-center justify-between gap-2">
+          {hasSubsoil ? (
+            <div className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border">
+              <button
+                type="button"
+                aria-pressed={horizonIdx === 0}
+                onClick={() => setHorizonIdx(0)}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  horizonIdx === 0 ? 'bg-slate-900 text-white dark:bg-teal-500/25 dark:text-teal-200' : 'text-theme-text-muted'
+                }`}
+              >
+                Topsoil (D1)
+              </button>
+              <button
+                type="button"
+                aria-pressed={horizonIdx === 1}
+                onClick={() => setHorizonIdx(1)}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  horizonIdx === 1 ? 'bg-slate-900 text-white dark:bg-teal-500/25 dark:text-teal-200' : 'text-theme-text-muted'
+                }`}
+              >
+                Subsoil (D2)
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] font-bold uppercase tracking-wider text-theme-text-muted">
+              Topsoil (D1)
+            </span>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleSwap}
+              aria-label="Swap Site A and Site B"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-[11px] font-semibold text-theme-text hover:border-teal-500/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
+              Swap
+            </button>
+            <button
+              type="button"
+              onClick={handleUnpin}
+              aria-label="Unpin Site A"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-[11px] font-semibold text-theme-text-muted hover:text-red-600 dark:hover:text-red-400 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            >
+              <PinOff className="w-3 h-3" aria-hidden="true" />
+              Unpin
+            </button>
+          </div>
+        </div>
+
+        {/* Comparison Table */}
+        <div className="overflow-x-auto rounded-lg border border-theme-border">
+          <table className="w-full text-left border-collapse text-[11px]">
+            <thead>
+              <tr className="bg-theme-btn-bg/70 border-b border-theme-border text-theme-text-muted">
+                <th className="py-1.5 px-2 font-bold uppercase tracking-wider">Metric</th>
+                <th className="py-1.5 px-2 font-bold">
+                  <span className="block text-teal-700 dark:text-teal-300">Site A</span>
+                  <span className="font-mono text-[10px] font-normal">{coordAStr}</span>
+                </th>
+                <th className="py-1.5 px-2 font-bold">
+                  <span className="block text-sky-700 dark:text-sky-300">Site B</span>
+                  <span className="font-mono text-[10px] font-normal">{coordBStr}</span>
+                </th>
+                <th className="py-1.5 px-2 font-bold text-right">Δ (B−A)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.label} className="border-b border-theme-border-sec last:border-none">
+                  <td className="py-1.5 px-2 font-semibold text-theme-text-muted">{row.label}</td>
+                  <td className="py-1.5 px-2 font-mono text-theme-text">{row.aText}</td>
+                  <td className="py-1.5 px-2 font-mono text-theme-text">{row.bText}</td>
+                  <td
+                    className={`py-1.5 px-2 font-mono font-bold text-right ${
+                      row.deltaSign > 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : row.deltaSign < 0
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-theme-text-muted'
+                    }`}
+                  >
+                    {row.deltaText}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </CollapsibleSection>
+  )
+})
+SiteComparisonCard.displayName = 'SiteComparisonCard'

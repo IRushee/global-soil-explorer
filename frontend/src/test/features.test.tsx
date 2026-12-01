@@ -1,0 +1,288 @@
+import '@testing-library/jest-dom/vitest'
+import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { useGlobalStore } from '../store'
+import { PluginProvider } from '../providers/PluginProvider'
+import { studyAreaRegistry } from '../services/studyArea'
+import { apiClient } from '../api/client'
+import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
+import { ZonalStatsCard } from '../components/ZonalStatsCard'
+import { SoilDepthProfileChart, SiteComparisonCard } from '../components/ScientificPanelComponents'
+import {
+  formatCoordinatePair,
+  formatDepthInterval,
+  observationToCsv,
+  observationToGeoJson,
+  formatObservationCitation,
+} from '../utils/formatters'
+import { SoilObservation, OverlayLayer } from '../types'
+
+const SAMPLE_OBS: SoilObservation = {
+  coordinate: { latitude: 28.6139, longitude: 77.209 },
+  environmental_context: { koppen_climate: 'BSh - Hot semi-arid' },
+  metadata: {
+    source: 'HWSD v2.0',
+    dataset_version: '2.0',
+    library: 'WRB 2022',
+    coverage_description: 'National survey',
+    reference_identifiers: [['SMU_ID', '12345']],
+    codes: { coverage: 1 },
+  },
+  profiles: [
+    {
+      sequence_index: 1,
+      composition_share: 80,
+      classification: {
+        taxonomy_standard: 'WRB2',
+        class_name: 'Fluvisols',
+        codes: { class_symbol: 'FL', wrb2_code: 'FLc' },
+      },
+      hydrologic_context: {
+        drainage_description: 'Well drained',
+        codes: { drainage: 'W' },
+      },
+      land_limitations: {
+        root_depth_description: 'Deep (>100 cm)',
+        codes: { root_depth: 1 },
+      },
+      layers: [
+        {
+          top_depth_cm: 0,
+          bottom_depth_cm: 20,
+          properties: [],
+          texture: {
+            usda_texture_description: 'Loam',
+            soter_texture_description: 'Medium',
+            codes: { usda_texture: 9, soter_texture: 'M' },
+          },
+          measurements: {
+            physical: { sand: 42, silt: 38, clay: 20, bulk_density: 1.38, coarse_fragments: 4 },
+            chemical: { ph: 7.4, organic_carbon: 0.9, total_nitrogen: 0.85, cec_soil: 16, base_saturation: 88, electrical_conductivity: 0.6 },
+            hydraulic: { available_water_capacity: 150 },
+          },
+        },
+        {
+          top_depth_cm: 20,
+          bottom_depth_cm: 40,
+          properties: [],
+          texture: { usda_texture_description: 'Clay loam', codes: { usda_texture: 5 } },
+          measurements: {
+            physical: { sand: 34, silt: 36, clay: 30, bulk_density: 1.44, coarse_fragments: 5 },
+            chemical: { ph: 7.8, organic_carbon: 0.5, total_nitrogen: 0.45, cec_soil: 18, base_saturation: 92, electrical_conductivity: 0.9 },
+            hydraulic: {},
+          },
+        },
+      ],
+    },
+  ],
+}
+
+const COMPARE_OBS: SoilObservation = {
+  ...SAMPLE_OBS,
+  coordinate: { latitude: 48.8566, longitude: 2.3522 },
+  profiles: [
+    {
+      ...SAMPLE_OBS.profiles[0],
+      classification: {
+        taxonomy_standard: 'WRB2',
+        class_name: 'Luvisols',
+        codes: { class_symbol: 'LV', wrb2_code: 'LVh' },
+      },
+      layers: [
+        {
+          top_depth_cm: 0,
+          bottom_depth_cm: 20,
+          properties: [],
+          texture: { usda_texture_description: 'Silt loam', codes: { usda_texture: 7 } },
+          measurements: {
+            physical: { sand: 20, silt: 58, clay: 22, bulk_density: 1.3 },
+            chemical: { ph: 6.4, organic_carbon: 1.9, cec_soil: 19, base_saturation: 74 },
+            hydraulic: { available_water_capacity: 175 },
+          },
+        },
+      ],
+    },
+  ],
+}
+
+describe('Global Soil Explorer Feature & Layer Upgrades', () => {
+  beforeEach(() => {
+    useGlobalStore.setState({
+      overlays: [],
+      activeDepthHorizon: 'D1',
+      depthUnits: 'cm',
+      coordFormat: 'decimal',
+      sidebarOpen: false,
+      infoPanelOpen: true,
+      activeObservation: null,
+      pinnedObservation: null,
+    })
+  })
+
+  test('formatters accurately handle coordinates, units, CSV, GeoJSON, and citations', () => {
+    expect(formatCoordinatePair(-33.8688, -122.4194, 'decimal', 2)).toEqual({
+      latText: '33.87°S',
+      lonText: '122.42°W',
+      combined: '-33.87, -122.42',
+    })
+    const dms = formatCoordinatePair(28.5, -77.25, 'dms')
+    expect(dms.latText).toContain('N')
+    expect(dms.lonText).toContain('W')
+
+    expect(formatDepthInterval(0, 20, 'cm')).toBe('0–20 cm')
+    expect(formatDepthInterval(0, 25.4, 'in')).toBe('0.0–10.0 in')
+
+    const csv = observationToCsv(SAMPLE_OBS)
+    expect(csv).toContain('smu_id')
+    expect(csv).toContain('12345')
+    expect(csv).toContain('Fluvisols')
+
+    const geojson = JSON.parse(observationToGeoJson(SAMPLE_OBS))
+    expect(geojson.type).toBe('Feature')
+    expect(geojson.geometry.coordinates).toEqual([77.209, 28.6139])
+    expect(geojson.properties.dominant_wrb_code).toBe('FL')
+
+    expect(formatObservationCitation(SAMPLE_OBS)).toContain('SMU_ID: 12345')
+  })
+
+  test('PluginProvider registers 21 HWSD layers and studyAreaRegistry includes europe', () => {
+    render(
+      <PluginProvider>
+        <div>ready</div>
+      </PluginProvider>
+    )
+
+    const overlays = useGlobalStore.getState().overlays
+    expect(overlays.length).toBe(21)
+
+    const ids = new Set(overlays.map((l) => l.id))
+    for (const expectedId of [
+      'hwsd_texture',
+      'hwsd_texture_usda',
+      'hwsd_sand',
+      'hwsd_silt',
+      'hwsd_clay',
+      'hwsd_awc',
+      'hwsd_ph',
+      'hwsd_oc',
+      'hwsd_total_n',
+      'hwsd_ec',
+      'hwsd_caco3',
+      'hwsd_gypsum',
+      'hwsd_esp',
+      'hwsd_drainage',
+      'hwsd_wrb',
+      'hwsd_root_depth',
+      'hwsd_koppen',
+    ]) {
+      expect(ids.has(expectedId)).toBe(true)
+    }
+
+    const drainage = overlays.find((l) => l.id === 'hwsd_drainage')!
+    expect(drainage.legend.labels.length).toBe(7)
+
+    const wrb = overlays.find((l) => l.id === 'hwsd_wrb')!
+    expect(wrb.legend.labels.length).toBe(32)
+    expect(wrb.depthDependent).toBe(false)
+
+    expect(studyAreaRegistry.list().length).toBeGreaterThanOrEqual(3)
+    expect(studyAreaRegistry.get('world').id).toBe('world')
+    expect(studyAreaRegistry.get('india').id).toBe('india')
+    expect(studyAreaRegistry.get('europe').id).toBe('europe')
+  })
+
+  test('FloatingLayerLegend shows topmost visible overlay, switches depth horizon, and hides overlay', () => {
+    const baseLayer = (id: string, title: string, visible: boolean): OverlayLayer => ({
+      id,
+      title,
+      description: title,
+      dataset: 'HWSD v2.0',
+      category: 'chemical',
+      renderer: 'maplibre',
+      type: 'vector',
+      geometryType: 'fill',
+      sourceUrl: `/tiles/world/${id}/{z}/{x}/{y}.mvt`,
+      visible,
+      opacity: 0.75,
+      minZoom: 0,
+      maxZoom: 18,
+      queryable: true,
+      downloadable: false,
+      exportable: false,
+      cachePolicy: { maxAgeSeconds: 3600, persist: true },
+      refreshPolicy: 'never',
+      dependencies: [],
+      units: 'pH',
+      supportedStudyAreas: ['world'],
+      depthDependent: true,
+      legend: { type: 'continuous', title, unit: 'pH', colors: ['#ef4444', '#10b981'], labels: ['4', '8'] },
+      styleRule: { type: 'continuous', property: 'ph', colorRamp: { colors: ['#ef4444', '#10b981'], stops: [4, 8] } },
+    })
+
+    useGlobalStore.setState({
+      overlays: [baseLayer('hwsd_ph', 'Soil pH (H₂O)', true), baseLayer('hwsd_oc', 'Organic Carbon', true)],
+      sidebarOpen: false,
+    })
+
+    const openLayersSpy = vi.fn()
+    render(<FloatingLayerLegend onOpenLayers={openLayersSpy} />)
+
+    expect(screen.getByText('Soil pH (H₂O)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Horizon D3/i }))
+    expect(useGlobalStore.getState().activeDepthHorizon).toBe('D3')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Soil pH (H₂O)' }))
+    expect(useGlobalStore.getState().overlays[0].visible).toBe(false)
+  })
+
+  test('ZonalStatsCard posts to /study-area/zonal-statistics and displays returned metrics', async () => {
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        data: {
+          property_name: 'ph',
+          depth_layer: 'D1',
+          mean: 6.72,
+          min: 4.5,
+          max: 8.6,
+          std_dev: 0.91,
+          count: 412,
+          dominant_soil_class: 'Cambisols',
+        },
+      },
+    } as any)
+
+    render(<ZonalStatsCard />)
+    fireEvent.click(screen.getByRole('button', { name: /Compute Zonal Summary/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText('6.72')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/n\s*=\s*412/)).toBeInTheDocument()
+    expect(screen.getByText('Cambisols')).toBeInTheDocument()
+    expect(postSpy).toHaveBeenCalledWith(
+      '/study-area/zonal-statistics',
+      expect.objectContaining({ study_area_id: 'world', property_name: 'ph', depth_layer: 'D1' })
+    )
+    postSpy.mockRestore()
+  })
+
+  test('SoilDepthProfileChart selects horizons and SiteComparisonCard computes metric deltas', () => {
+    const selectSpy = vi.fn()
+    render(
+      <SoilDepthProfileChart
+        layers={SAMPLE_OBS.profiles[0].layers}
+        activeLayerIndex={0}
+        onSelectLayer={selectSpy}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /20–40 cm/i }))
+    expect(selectSpy).toHaveBeenCalledWith(1)
+
+    render(<SiteComparisonCard pinnedObservation={SAMPLE_OBS} activeObservation={COMPARE_OBS} />)
+    expect(screen.getByText(/Fluvisols/)).toBeInTheDocument()
+    expect(screen.getByText(/Luvisols/)).toBeInTheDocument()
+    // pH delta: 6.4 - 7.4 = -1.00
+    expect(screen.getByText('-1.00')).toBeInTheDocument()
+  })
+})
