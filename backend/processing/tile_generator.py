@@ -19,13 +19,16 @@ from typing import Any
 import mapbox_vector_tile  # type: ignore[import-untyped]
 import shapely  # type: ignore[import-untyped]
 
-from backend.spatial.compressed_raster import BILZReader
+from backend.spatial.compressed_raster import BILZReader, parse_hdr_file
 
 # Precomputed MVT extent constants
 TILE_EXTENT = 4096
 GRID_SIZE = 256
 CELL_SIZE = TILE_EXTENT / GRID_SIZE
 _VALID_HORIZONS = frozenset({"D1", "D2", "D3", "D4", "D5", "D6", "D7"})
+_NON_SOIL_WRB2 = frozenset({"WR", "GG", "ND", "IS"})
+_NON_SOIL_FAO90 = frozenset({"RK", "DS", "ST", "UR", "FP", "HD"})
+_NON_SOIL_FILTERED_LAYERS = frozenset({"hwsd_awc", "hwsd_root_depth", "hwsd_share"})
 _PROP_CACHE_MAPPING: tuple[tuple[str, str], ...] = (
     ("texture_class", "hwsd_texture"),
     ("usda_texture", "hwsd_texture_usda"),
@@ -48,8 +51,10 @@ _PROP_CACHE_MAPPING: tuple[tuple[str, str], ...] = (
     ("esp_pct", "hwsd_esp"),
     ("root_depth_class", "hwsd_root_depth"),
     ("koppen_class", "hwsd_koppen"),
+    ("share_pct", "hwsd_share"),
+    ("mask_code", "hwsd_mask"),
 )
-_PROFILE_LEVEL_LAYERS = frozenset({"hwsd_awc", "hwsd_root_depth"})
+_PROFILE_LEVEL_LAYERS = frozenset({"hwsd_awc", "hwsd_root_depth", "hwsd_share"})
 _SMU_TABLE_LAYERS = frozenset({"hwsd_koppen"})
 _MVT_OPTIONS = {
     "extents": TILE_EXTENT,
@@ -351,6 +356,62 @@ def _map_float(val: Any) -> float | None:
     return parsed
 
 
+def _classify_mask_code(  # noqa: PLR0913
+    wrb2_raw: Any,
+    fao90_raw: Any,
+    wrb4_raw: Any,
+    ph_raw: Any,
+    has_ph_col: bool,
+    horizon: str,
+) -> int | None:
+    """Return mask code (1..6) for non-soil/bedrock horizons, or None for valid soil."""
+    wrb2 = str(wrb2_raw).strip().upper() if wrb2_raw is not None else ""
+    fao90 = str(fao90_raw).strip().upper() if fao90_raw is not None else ""
+    wrb4_upper = str(wrb4_raw).strip().upper() if wrb4_raw is not None else ""
+    ph_valid = (not has_ph_col) or (_map_float(ph_raw) is not None)
+
+    code: int | None
+    if (
+        wrb2 not in _NON_SOIL_WRB2
+        and fao90 not in _NON_SOIL_FAO90
+        and ph_valid
+    ):
+        code = None
+    elif fao90 == "RK" or wrb4_upper.startswith("LPNT"):
+        code = 2
+    elif fao90 == "DS":
+        code = 3
+    elif wrb2 == "WR" or fao90 == "ST":
+        code = 4
+    elif wrb2 == "GG":
+        code = 5
+    elif wrb2 in ("ND", "IS") or fao90 in ("UR", "FP", "HD"):
+        code = 6
+    elif horizon != "D1":
+        code = 1
+    else:
+        code = 6
+    return code
+
+
+def _is_non_soil_row(
+    row: tuple[Any, ...],
+    wrb2_idx: int | None,
+    fao90_idx: int | None,
+    ph_idx: int | None,
+) -> bool:
+    """Return True if a queried HWSD2_LAYERS row represents a non-soil unit."""
+    if wrb2_idx is not None:
+        raw_wrb2 = row[wrb2_idx]
+        if raw_wrb2 is not None and str(raw_wrb2).strip().upper() in _NON_SOIL_WRB2:
+            return True
+    if fao90_idx is not None:
+        raw_fao90 = row[fao90_idx]
+        if raw_fao90 is not None and str(raw_fao90).strip().upper() in _NON_SOIL_FAO90:
+            return True
+    return ph_idx is not None and _map_float(row[ph_idx]) is None
+
+
 _LAYER_MAPPERS: dict[str, Callable[[Any], int | float | None]] = {
     "hwsd_texture": _map_texture,
     "hwsd_texture_usda": _map_texture_usda,
@@ -393,13 +454,23 @@ class TileGenerator:
             self.min_lon = reader.min_lon
             self.max_lat = reader.max_lat
         else:
-            self.ncols = 43200
-            self.nrows = 21600
-            self.xdim = 0.00833333333333333
-            self.ydim = 0.00833333333333333
-            self.nodata = 65535
-            self.min_lon = -180.0
-            self.max_lat = 90.0
+            hdr_path = self.bil_path.with_suffix(".hdr")
+            meta = parse_hdr_file(hdr_path) if hdr_path.exists() else {}
+            self.ncols = int(meta.get("ncols", 43200))
+            self.nrows = int(meta.get("nrows", 21600))
+            self.xdim = float(meta.get("xdim", 0.00833333333333333))
+            self.ydim = float(meta.get("ydim", 0.00833333333333333))
+            self.nodata = int(meta.get("nodata", 65535))
+            self.min_lon = (
+                float(meta["ulxmap"]) - (self.xdim / 2.0)
+                if "ulxmap" in meta
+                else -180.0
+            )
+            self.max_lat = (
+                float(meta["ulymap"]) + (self.ydim / 2.0)
+                if "ulymap" in meta
+                else 90.0
+            )
             self._bil_file = open(self.bil_path, "rb")
             if hasattr(os, "pread"):
                 try:
@@ -430,6 +501,8 @@ class TileGenerator:
             "hwsd_esp": "ESP",
             "hwsd_root_depth": "ROOT_DEPTH",
             "hwsd_koppen": "KOPPEN",
+            "hwsd_share": "SHARE",
+            "hwsd_mask": "WRB2",
         }
 
     def _get_connection(self) -> sqlite3.Connection:
@@ -489,6 +562,13 @@ class TileGenerator:
         col_exprs = ", ".join(f'"{self.columns[lid]}"' for lid in present_ids)
         mappers = [_LAYER_MAPPERS.get(lid, _map_float) for lid in present_ids]
         target_dicts = [result[lid] for lid in present_ids]
+        is_filtered = [lid in _NON_SOIL_FILTERED_LAYERS for lid in present_ids]
+        extra_cols: list[str] = []
+        if horizon is not None and any(is_filtered):
+            extra_cols = [c for c in ("WRB2", "FAO90", "PH_WATER") if c in available]
+            if extra_cols:
+                extra_sql = ", ".join(f'"{c}"' for c in extra_cols)
+                col_exprs = f"{col_exprs}, {extra_sql}"
 
         if horizon is None:
             cursor.execute(f'SELECT "HWSD2_SMU_ID", {col_exprs} FROM "HWSD2_SMU"')
@@ -499,16 +579,75 @@ class TileGenerator:
                 (horizon,),
             )
 
+        n_present = len(present_ids)
+        wrb2_idx = (
+            n_present + 1 + extra_cols.index("WRB2") if "WRB2" in extra_cols else None
+        )
+        fao90_idx = (
+            n_present + 1 + extra_cols.index("FAO90") if "FAO90" in extra_cols else None
+        )
+        ph_idx = (
+            n_present + 1 + extra_cols.index("PH_WATER")
+            if "PH_WATER" in extra_cols
+            else None
+        )
+
         for row in cursor:
             smu_id = row[0]
             if smu_id is None:
                 continue
-            for idx, val in enumerate(row[1:]):
-                if val is None:
+            row_non_soil = bool(extra_cols) and _is_non_soil_row(
+                row, wrb2_idx, fao90_idx, ph_idx
+            )
+
+            for idx, val in enumerate(row[1 : 1 + n_present]):
+                if val is None or (row_non_soil and is_filtered[idx]):
                     continue
                 mapped = mappers[idx](val)
                 if mapped is not None:
                     target_dicts[idx][smu_id] = mapped
+
+    def _load_mask_cache(
+        self, cursor: sqlite3.Cursor, horizon: str
+    ) -> dict[int, int]:
+        """Compute HWSD mask codes (1..6) for non-soil or bedrock horizons."""
+        available = self._get_table_columns(cursor, "HWSD2_LAYERS")
+        if "HWSD2_SMU_ID" not in available:
+            return {}
+        select_cols = [
+            c for c in ("WRB2", "FAO90", "WRB4", "PH_WATER") if c in available
+        ]
+        if not select_cols:
+            return {}
+
+        col_exprs = ", ".join(f'"{c}"' for c in select_cols)
+        cursor.execute(
+            f'SELECT "HWSD2_SMU_ID", {col_exprs} FROM "HWSD2_LAYERS" '
+            'WHERE "SEQUENCE" = 1 AND "LAYER" = ?',
+            (horizon,),
+        )
+        col_pos = {c: idx + 1 for idx, c in enumerate(select_cols)}
+        wrb2_pos = col_pos.get("WRB2")
+        fao90_pos = col_pos.get("FAO90")
+        wrb4_pos = col_pos.get("WRB4")
+        ph_pos = col_pos.get("PH_WATER")
+
+        mask_cache: dict[int, int] = {}
+        for row in cursor:
+            smu_id = row[0]
+            if smu_id is None:
+                continue
+            code = _classify_mask_code(
+                wrb2_raw=row[wrb2_pos] if wrb2_pos is not None else None,
+                fao90_raw=row[fao90_pos] if fao90_pos is not None else None,
+                wrb4_raw=row[wrb4_pos] if wrb4_pos is not None else None,
+                ph_raw=row[ph_pos] if ph_pos is not None else None,
+                has_ph_col=ph_pos is not None,
+                horizon=horizon,
+            )
+            if code is not None:
+                mask_cache[smu_id] = code
+        return mask_cache
 
     def load_layer_cache(self, layer_id: str, horizon: str = "D1") -> dict[int, Any]:
         """Query SQLite and build mapping unit cache for a layer and depth horizon."""
@@ -531,10 +670,12 @@ class TileGenerator:
         target_horizon = (
             horizon_upper if horizon_upper in _VALID_HORIZONS else "D1"
         )
-        smu_ids = [lid for lid in valid_ids if lid in _SMU_TABLE_LAYERS]
+        has_mask = "hwsd_mask" in valid_ids
+        standard_ids = [lid for lid in valid_ids if lid != "hwsd_mask"]
+        smu_ids = [lid for lid in standard_ids if lid in _SMU_TABLE_LAYERS]
         d1_ids = [
             lid
-            for lid in valid_ids
+            for lid in standard_ids
             if lid in _PROFILE_LEVEL_LAYERS
             or (lid not in _SMU_TABLE_LAYERS and target_horizon == "D1")
         ]
@@ -543,7 +684,7 @@ class TileGenerator:
             if target_horizon == "D1"
             else [
                 lid
-                for lid in valid_ids
+                for lid in standard_ids
                 if lid not in _SMU_TABLE_LAYERS and lid not in _PROFILE_LEVEL_LAYERS
             ]
         )
@@ -558,6 +699,8 @@ class TileGenerator:
                 self._query_layer_group(
                     cursor, horizon_ids, result, horizon=target_horizon
                 )
+            if has_mask:
+                result["hwsd_mask"] = self._load_mask_cache(cursor, target_horizon)
         except Exception:
             pass
         return result

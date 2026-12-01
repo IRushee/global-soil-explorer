@@ -131,6 +131,27 @@ def _clean_str(val: Any) -> str | None:
     return s_val
 
 
+_EMPTY_TEXTURE = SoilTexture()
+_EMPTY_PHYSICAL = PhysicalProperties()
+_EMPTY_CHEMICAL = ChemicalProperties()
+_EMPTY_HYDRAULIC = HydraulicProperties()
+_SUBSOIL_MIN_TOP_DEPTH_CM = 20.0
+
+
+def _is_empty_horizon(layer: SoilLayer) -> bool:
+    """Return True if a horizon has neither texture nor any measurements."""
+    if layer.texture is not None and layer.texture != _EMPTY_TEXTURE:
+        return False
+    meas = layer.measurements
+    if meas is None:
+        return True
+    return (
+        meas.physical == _EMPTY_PHYSICAL
+        and meas.chemical == _EMPTY_CHEMICAL
+        and meas.hydraulic == _EMPTY_HYDRAULIC
+    )
+
+
 class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
     """Retrieves fully constructed domain objects from the SQLite database."""
 
@@ -357,6 +378,11 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             std = "Unknown"
             code = "UN"
             name = "Unclassified"
+
+        if not name and wrb2_code:
+            name = self._wrb2_lookup.get(wrb2_code.upper())
+        if not name and fao90_code:
+            name = self._fao90_lookup.get(fao90_code.upper())
 
         if not name:
             name = f"Unresolved classification {code}"
@@ -587,6 +613,13 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             ):
                 layers.sort(key=lambda layer: layer.top_depth_cm)
 
+            while (
+                len(layers) > 1
+                and layers[-1].top_depth_cm >= _SUBSOIL_MIN_TOP_DEPTH_CM
+                and _is_empty_horizon(layers[-1])
+            ):
+                layers.pop()
+
             profiles.append(
                 SoilProfile(
                     layers=tuple(layers),
@@ -603,9 +636,13 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         )
 
         lib_name = (
-            self._library_lookup.get(wrb2_library_code)
-            if wrb2_library_code is not None
-            else None
+            (
+                self._library_lookup.get(wrb2_library_code)
+                if wrb2_library_code is not None
+                else None
+            )
+            or self._library_lookup.get(1)
+            or "HWSD"
         )
         cov_name = (
             self._coverage_lookup.get(str(coverage_code).upper())

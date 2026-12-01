@@ -25,6 +25,14 @@ PROPERTY_ALIASES: dict[str, str] = {
     "awc": "available_water_capacity",
 }
 
+_CORE_MEASUREMENT_KEYS: tuple[tuple[str, str], ...] = (
+    ("ph_water", "ph"),
+    ("organic_carbon", "organic_carbon"),
+    ("sand", "sand"),
+    ("clay", "clay"),
+    ("bulk_density", "bulk_density"),
+)
+
 
 class ZonalStatisticsService:
     """Service executing zonal statistics calculations over StudyArea bounds."""
@@ -70,7 +78,7 @@ class ZonalStatisticsService:
         Returns:
             Dictionary containing zonal statistics summary.
         """
-        values: list[float] = []
+        weighted_values: list[tuple[float, float]] = []
         soil_class_counts: dict[str, float] = {}
         target_bounds = HORIZON_DEPTH_BOUNDS.get(depth_layer.upper())
         prop_raw = property_name.lower()
@@ -80,7 +88,7 @@ class ZonalStatisticsService:
         repository = getattr(self.application_service, "_repository", None)
         smu_cache: dict[int, Any] = {}
         smu_summary_cache: dict[
-            int, tuple[list[tuple[str, float]], list[float]]
+            int, tuple[list[tuple[str, float]], list[tuple[float, float]]]
         ] = {}
         use_fast_smu_cache = spatial_lookup is not None and repository is not None
 
@@ -101,12 +109,15 @@ class ZonalStatisticsService:
                 if summary is None:
                     continue
                 class_shares, smu_vals = summary
+                area_weight = max(1e-6, math.cos(math.radians(coord.latitude)))
                 for class_name, share in class_shares:
                     soil_class_counts[class_name] = (
-                        soil_class_counts.get(class_name, 0.0) + share
+                        soil_class_counts.get(class_name, 0.0) + share * area_weight
                     )
                 if smu_vals:
-                    values.extend(smu_vals)
+                    weighted_values.extend(
+                        (val, share * area_weight) for val, share in smu_vals
+                    )
             except Exception:
                 continue
 
@@ -114,7 +125,7 @@ class ZonalStatisticsService:
             study_area.id,
             property_name,
             depth_layer,
-            values,
+            weighted_values,
             soil_class_counts,
         )
 
@@ -125,13 +136,14 @@ class ZonalStatisticsService:
         repository: Any,
         smu_cache: dict[int, Any],
         smu_summary_cache: dict[
-            int, tuple[list[tuple[str, float]], list[float]]
-        ] | None,
+            int, tuple[list[tuple[str, float]], list[tuple[float, float]]]
+        ]
+        | None,
         target_bounds: tuple[float, float] | None,
         prop_raw: str,
         prop_clean: str,
-    ) -> tuple[list[tuple[str, float]], list[float]] | None:
-        """Resolve a grid point to its cached (class_shares, values) summary."""
+    ) -> tuple[list[tuple[str, float]], list[tuple[float, float]]] | None:
+        """Resolve a grid point to its cached (class_shares, weighted_vals) summary."""
         if smu_summary_cache is not None:
             smu_id = spatial_lookup.resolve(coord)
             if smu_id is None:
@@ -165,16 +177,16 @@ class ZonalStatisticsService:
         study_area_id: str,
         property_name: str,
         depth_layer: str,
-        values: list[float],
+        weighted_values: list[tuple[float, float]],
         soil_class_counts: dict[str, float],
     ) -> dict[str, Any]:
-        """Compute summary statistics dictionary from accumulated zone values."""
+        """Compute weighted summary statistics dictionary from zone values."""
         dominant_class = (
             max(soil_class_counts, key=lambda k: soil_class_counts[k])
             if soil_class_counts
             else None
         )
-        if not values:
+        if not weighted_values:
             return {
                 "study_area_id": study_area_id,
                 "property_name": property_name,
@@ -187,11 +199,23 @@ class ZonalStatisticsService:
                 "dominant_soil_class": dominant_class,
             }
 
-        n = len(values)
-        mean_val = sum(values) / n
-        min_val = min(values)
-        max_val = max(values)
-        variance = sum((x - mean_val) ** 2 for x in values) / n if n > 1 else 0.0
+        n = len(weighted_values)
+        raw_vals = [v for v, _ in weighted_values]
+        min_val = min(raw_vals)
+        max_val = max(raw_vals)
+        total_weight = sum(w for _, w in weighted_values)
+        if total_weight > 0.0:
+            mean_val = sum(w * v for v, w in weighted_values) / total_weight
+            variance = (
+                sum(w * (v - mean_val) ** 2 for v, w in weighted_values) / total_weight
+                if n > 1
+                else 0.0
+            )
+        else:
+            mean_val = sum(raw_vals) / n
+            variance = (
+                sum((v - mean_val) ** 2 for v in raw_vals) / n if n > 1 else 0.0
+            )
         std_dev = math.sqrt(variance)
 
         return {
@@ -206,36 +230,72 @@ class ZonalStatisticsService:
             "dominant_soil_class": dominant_class,
         }
 
+    def _has_core_measurements(self, layer: Any) -> bool:
+        """Return True if layer contains at least one core soil measurement."""
+        return any(
+            self._extract_property_value_normalized(layer, raw, clean) is not None
+            for raw, clean in _CORE_MEASUREMENT_KEYS
+        )
+
+    def _extract_valid_layer_value(
+        self, layer: Any, prop_raw: str, prop_clean: str
+    ) -> float | None:
+        """Extract finite property value, skipping non-soil AWC=0 rows."""
+        val = self._extract_property_value_normalized(layer, prop_raw, prop_clean)
+        if val is None or not math.isfinite(val):
+            return None
+        if (
+            prop_clean == "available_water_capacity"
+            and val == 0.0
+            and not self._has_core_measurements(layer)
+        ):
+            return None
+        return val
+
     def _summarize_observation(
         self,
         obs: Any,
         target_bounds: tuple[float, float] | None,
         prop_raw: str,
         prop_clean: str,
-    ) -> tuple[list[tuple[str, float]], list[float]]:
-        """Extract class shares and matching horizon property values for an SMU."""
+    ) -> tuple[list[tuple[str, float]], list[tuple[float, float]]]:
+        """Extract class shares and weighted (value, share) pairs for an SMU."""
         class_shares: list[tuple[str, float]] = []
-        vals: list[float] = []
+        weighted_vals: list[tuple[float, float]] = []
         for profile in obs.profiles:
             share = (
-                profile.composition_share
+                float(profile.composition_share)
                 if profile.composition_share is not None
-                else 1.0
+                else 100.0
             )
             class_shares.append((profile.classification.class_name, share))
 
+            profile_vals: list[tuple[float, float]] = []
             for layer in profile.layers:
                 if target_bounds is not None and (
                     layer.top_depth_cm != target_bounds[0]
                     or layer.bottom_depth_cm != target_bounds[1]
                 ):
                     continue
-                val = self._extract_property_value_normalized(
-                    layer, prop_raw, prop_clean
-                )
-                if val is not None and math.isfinite(val):
-                    vals.append(val)
-        return class_shares, vals
+                val = self._extract_valid_layer_value(layer, prop_raw, prop_clean)
+                if val is not None:
+                    profile_vals.append((val, share))
+
+            if (
+                prop_clean == "available_water_capacity"
+                and not profile_vals
+                and target_bounds is not None
+                and target_bounds != (0.0, 20.0)
+            ):
+                for layer in profile.layers:
+                    if layer.top_depth_cm != 0.0:
+                        continue
+                    val = self._extract_valid_layer_value(layer, prop_raw, prop_clean)
+                    if val is not None:
+                        profile_vals.append((val, share))
+
+            weighted_vals.extend(profile_vals)
+        return class_shares, weighted_vals
 
     def _extract_property_value(self, layer: Any, property_name: str) -> float | None:
         """Extract numeric soil property value from a SoilLayer."""

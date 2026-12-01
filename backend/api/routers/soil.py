@@ -47,13 +47,29 @@ _SOIL_JSON_CACHE_LOCK = threading.Lock()
 _SOIL_JSON_SUFFIX_CACHE: WeakKeyDictionary[Any, OrderedDict[Any, str]] = (
     WeakKeyDictionary()
 )
+_UNRESOLVED_ADD_PROP_1 = (
+    "Additional property modifier (code 1 \u2014 unresolved HWSD2 lookup)"
+)
 
 
 def _lookup_desc(lookup: dict[str, str], raw_code: Any) -> str | None:
     """Resolve an optional code against a repository lookup table."""
     if raw_code is None:
         return None
-    return lookup.get(str(raw_code).upper())
+    val = lookup.get(str(raw_code).upper())
+    if val in (None, "", "-", "None"):
+        return None
+    return val
+
+
+def _format_koppen(
+    koppen_climate: str | None, repository: SQLiteSoilObservationRepository
+) -> str | None:
+    """Format Koppen climate code with description when available."""
+    if not koppen_climate:
+        return None
+    desc = _lookup_desc(repository._koppen_lookup, koppen_climate)
+    return f"{koppen_climate} \u2014 {desc}" if desc else koppen_climate
 
 
 def _build_soil_schema(
@@ -69,7 +85,9 @@ def _build_soil_schema(
             longitude=observation.coordinate.longitude,
         ),
         environmental_context=(
-            EnvironmentalContextSchema(koppen_climate=obs_env.koppen_climate)
+            EnvironmentalContextSchema(
+                koppen_climate=_format_koppen(obs_env.koppen_climate, repository)
+            )
             if obs_env
             else None
         ),
@@ -160,9 +178,16 @@ def _build_soil_schema(
                             repository._phase_lookup,
                             profile.land_limitations.phase2,
                         ),
-                        additional_property_description=_lookup_desc(
-                            repository._add_prop_lookup,
-                            profile.land_limitations.additional_property,
+                        additional_property_description=(
+                            _lookup_desc(
+                                repository._add_prop_lookup,
+                                profile.land_limitations.additional_property,
+                            )
+                            or (
+                                _UNRESOLVED_ADD_PROP_1
+                                if profile.land_limitations.additional_property == 1
+                                else None
+                            )
                         ),
                         codes=LandLimitationsCodes(
                             root_depth=profile.land_limitations.root_depth,
