@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useGlobalStore } from '../store'
 import {
@@ -393,6 +393,21 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Soil pH \(H₂O\)/i })[0])
     expect(useGlobalStore.getState().overlays[0].visible).toBe(true)
     expect(screen.getByText(/Active on Map \(1\)/i)).toBeInTheDocument()
+
+    // Test multi-layer stacking reorder & Solo inside Active on Map
+    act(() => {
+      useGlobalStore.setState({
+        overlays: [
+          { ...vectorLayer, id: 'hwsd_ph', title: 'Soil pH (H₂O)', visible: true },
+          { ...vectorLayer, id: 'hwsd_oc', title: 'Organic Carbon', visible: true },
+        ],
+      })
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Move Soil pH \(H₂O\) down/i }))
+    expect(useGlobalStore.getState().overlays.map((l) => l.id)).toEqual(['hwsd_oc', 'hwsd_ph'])
+
+    fireEvent.click(screen.getByRole('button', { name: /Solo Organic Carbon/i }))
+    expect(useGlobalStore.getState().overlays.filter((l) => l.visible).map((l) => l.id)).toEqual(['hwsd_oc'])
   })
 
   test('MapLibreRenderer toggles Globe/Mercator projection and study areas report EPSG:3857', () => {

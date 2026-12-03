@@ -1326,47 +1326,35 @@ export const AppShell: React.FC = () => {
     switch (activeTab) {
       case 'data': {
         return (
-          <div className="flex flex-col gap-4 text-[13px] text-theme-text-sec font-sans select-none">
-            {/* Study Area Selection Selector */}
-            <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card">
-              <div className="flex items-center justify-between border-b border-theme-border/40 pb-1">
-                <span className="font-bold text-theme-text uppercase tracking-wider text-[12px]">
-                  Study Area Selection
-                </span>
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg text-theme-text-muted">
-                  HWSD v2.0
-                </span>
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="study-area-select" className="text-[12px] text-theme-text-muted font-medium">
-                  Select Active Region:
-                </label>
-                <select
-                  id="study-area-select"
-                  value={activeStudyArea.id}
-                  onChange={handleStudyAreaChange}
-                  className="w-full bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1.5 rounded-lg text-theme-text text-[13px] outline-none transition-all cursor-pointer font-sans"
-                >
-                  {studyAreaIds.map((areaId) => {
-                    const area = studyAreaRegistry.get(areaId)
-                    return (
-                      <option key={areaId} value={areaId} className="bg-theme-bg text-theme-text">
-                        {area.name}
-                      </option>
-                    )
-                  })}
-                </select>
-              </div>
+          <div className="flex flex-col gap-3 text-[13px] text-theme-text-sec font-sans select-none">
+            {/* Compact Study Region Selector */}
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-theme-border bg-theme-card">
+              <label htmlFor="study-area-select" className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider shrink-0">
+                Region
+              </label>
+              <select
+                id="study-area-select"
+                value={activeStudyArea.id}
+                onChange={handleStudyAreaChange}
+                className="flex-1 min-w-0 bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1 rounded-lg text-theme-text text-[12.5px] font-medium outline-none transition-all cursor-pointer font-sans"
+              >
+                {studyAreaIds.map((areaId) => {
+                  const area = studyAreaRegistry.get(areaId)
+                  return (
+                    <option key={areaId} value={areaId} className="bg-theme-bg text-theme-text">
+                      {area.name}
+                    </option>
+                  )
+                })}
+              </select>
             </div>
 
-            {/* Thematic Overlays & Legends */}
-            <div className="border border-theme-border bg-theme-card p-3.5 rounded-xl shadow-premium">
-              <Suspense fallback={PanelLazyFallback}>
-                <LayerLegendPanel />
-              </Suspense>
-            </div>
+            {/* Layer Manager & Legends */}
+            <Suspense fallback={PanelLazyFallback}>
+              <LayerLegendPanel />
+            </Suspense>
 
-            {/* Regional Zonal Statistics */}
+            {/* Zonal Statistics */}
             <ZonalStatsCard />
           </div>
         )
@@ -1417,7 +1405,7 @@ export const AppShell: React.FC = () => {
                 </ul>
               ) : (
                 <div className="text-theme-text-muted italic text-[12px] text-center p-1 select-none">
-                  No views saved. Click capture to save active zoom and basemap configuration.
+                  No saved views yet.
                 </div>
               )}
             </div>
@@ -1426,14 +1414,14 @@ export const AppShell: React.FC = () => {
 
       case 'settings':
         return (
-          <div className="flex flex-col gap-3.5 text-[13px] text-theme-text-sec font-sans select-none">
-            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1">
-                Measurement Units
+          <div className="flex flex-col gap-3 text-[13px] text-theme-text-sec font-sans select-none">
+            <div className="flex flex-col gap-2.5 p-3 border border-theme-border bg-theme-card rounded-xl">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[12px] border-b border-theme-border/40 pb-1">
+                Display Preferences
               </span>
-              <div className="flex items-center justify-between gap-2 mt-0.5">
+              <div className="flex items-center justify-between gap-2">
                 <label htmlFor="settings-depth-units" className="text-theme-text-muted text-[12px]">
-                  Depth Dimension:
+                  Depth Units
                 </label>
                 <div
                   id="settings-depth-units"
@@ -1445,37 +1433,31 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={depthUnits === 'cm'}
                     onClick={() => setDepthUnits('cm')}
-                    className={`px-2 py-0.5 rounded-md text-[12px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
                       depthUnits === 'cm'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
-                    Metric (cm)
+                    cm
                   </button>
                   <button
                     type="button"
                     aria-pressed={depthUnits === 'in'}
                     onClick={() => setDepthUnits('in')}
-                    className={`px-2 py-0.5 rounded-md text-[12px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
                       depthUnits === 'in'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
-                    Imperial (in)
+                    in
                   </button>
                 </div>
               </div>
-            </div>
-
-            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1">
-                Coordinates Display
-              </span>
-              <div className="flex items-center justify-between gap-2 mt-0.5">
+              <div className="flex items-center justify-between gap-2">
                 <label htmlFor="settings-coord-format" className="text-theme-text-muted text-[12px]">
-                  Format:
+                  Coordinates
                 </label>
                 <div
                   id="settings-coord-format"
@@ -1487,7 +1469,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={coordFormat === 'decimal'}
                     onClick={() => setCoordFormat('decimal')}
-                    className={`px-2 py-0.5 rounded-md text-[12px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
                       coordFormat === 'decimal'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -1499,13 +1481,13 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={coordFormat === 'dms'}
                     onClick={() => setCoordFormat('dms')}
-                    className={`px-2 py-0.5 rounded-md text-[12px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
                       coordFormat === 'dms'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
                     }`}
                   >
-                    DMS Format
+                    DMS
                   </button>
                 </div>
               </div>
@@ -1637,9 +1619,9 @@ export const AppShell: React.FC = () => {
               ? { width: sidebarOpen ? `min(${leftPanelWidth}px, calc(100vw - 5rem))` : 0 }
               : undefined
           }
-          className={`absolute top-16 left-16 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-5.5rem)] md:max-h-[calc(100dvh-6.5rem)] pointer-events-auto z-15 flex flex-col ${
+          className={`absolute top-16 left-[68px] border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-5rem)] pointer-events-auto z-15 flex flex-col ${
             sidebarOpen
-              ? 'right-3 md:right-auto p-3.5 gap-3'
+              ? 'right-3 md:right-auto p-3 gap-2.5'
               : 'w-0 overflow-hidden border-none pointer-events-none'
           } ${isResizingLeft ? '' : 'transition-all duration-300'}`}
         >
@@ -1649,9 +1631,9 @@ export const AppShell: React.FC = () => {
                 onMouseDown={handleLeftPanelMouseDown}
                 className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
               />
-              <div className="flex flex-col h-full w-full select-none justify-between gap-3 min-h-0">
+              <div className="flex flex-col h-full w-full select-none justify-between gap-2.5 min-h-0">
                 <div className="flex flex-col gap-2.5 flex-1 min-h-0">
-                  <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
+                  <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
                     <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
                       {activeTab === 'data' && 'Explorer'}
                       {activeTab === 'workspace' && 'Workspace'}
@@ -1673,9 +1655,9 @@ export const AppShell: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[12px] text-theme-text-muted font-bold tracking-wide uppercase">
-                  <span>🌍 Global Soil Explorer</span>
-                  <span>v2.0</span>
+                <div className="pt-1.5 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[11px] text-theme-text-muted font-semibold tracking-wide">
+                  <span>Global Soil Explorer</span>
+                  <span className="font-mono">HWSD v2.0</span>
                 </div>
               </div>
             </>

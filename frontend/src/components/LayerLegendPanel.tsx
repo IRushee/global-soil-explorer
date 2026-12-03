@@ -35,8 +35,8 @@ const PALETTE_PRESETS: Record<string, string[]> = {
 }
 
 const CATEGORIES_META: Record<string, string> = {
-  physical: 'Physical Soil Layers',
-  chemical: 'Chemical Soil Layers',
+  physical: 'Physical',
+  chemical: 'Chemical',
   taxonomy: 'Hydrology & Taxonomy',
 }
 
@@ -220,11 +220,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
       .filter((cat) => cat.layerIds.length > 0)
   }, [filteredOverlays])
 
-  const layerIndexById = useMemo(() => {
-    const map = new Map<string, number>()
-    overlays.forEach((l, idx) => map.set(l.id, idx))
-    return map
-  }, [overlays])
+  const visibleOverlays = useMemo(() => overlays.filter((l) => l.visible), [overlays])
 
   const activeHorizonInfo = useMemo(
     () => DEPTH_HORIZONS.find((h) => h.id === activeDepthHorizon),
@@ -288,7 +284,15 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
       const index = currentOverlays.findIndex((l) => l.id === layerId)
       if (index === -1) return
 
-      const nextIndex = direction === 'up' ? index - 1 : index + 1
+      // Swap with the nearest visible neighbor so 1 click changes map draw order immediately
+      const step = direction === 'up' ? -1 : 1
+      let nextIndex = index + step
+      while (nextIndex >= 0 && nextIndex < currentOverlays.length && !currentOverlays[nextIndex].visible) {
+        nextIndex += step
+      }
+      if (nextIndex < 0 || nextIndex >= currentOverlays.length) {
+        nextIndex = index + step
+      }
       if (nextIndex < 0 || nextIndex >= currentOverlays.length) return
 
       const updated = [...currentOverlays]
@@ -302,6 +306,27 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         logger.warn('Failed to update layer order in renderer:', err)
       }
 
+      setOverlays(updated)
+    },
+    [setOverlays]
+  )
+
+  const soloLayer = useCallback(
+    (layerId: string, e: React.MouseEvent) => {
+      e.stopPropagation()
+      const currentOverlays = useGlobalStore.getState().overlays
+      const updated = currentOverlays.map((layer) => {
+        const targetVisible = layer.id === layerId
+        if (layer.visible !== targetVisible) {
+          try {
+            scientificRenderingEngine.setLayerVisibility(layer.id, targetVisible)
+          } catch (err) {
+            logger.warn('Failed to solo layer in renderer:', err)
+          }
+        }
+        return { ...layer, visible: targetVisible }
+      })
+      setActiveLayerId(layerId)
       setOverlays(updated)
     },
     [setOverlays]
@@ -329,22 +354,22 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
   )
 
   return (
-    <div className="flex flex-col gap-3.5 select-none font-sans">
-      <div className="flex flex-col gap-1.5 pb-2 border-b border-theme-border/40">
-        <div className="flex items-center justify-between">
-          <h3 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider">
-            Soil Horizon Depth
+    <div className="flex flex-col gap-3 select-none font-sans">
+      {/* Horizon Depth Selector Card */}
+      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
+            Horizon Depth
           </h3>
           <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400">
-            {activeHorizonInfo?.range} ({activeHorizonInfo?.label})
+            {activeHorizonInfo?.range} · {activeHorizonInfo?.label}
           </span>
         </div>
 
-        {/* Depth Horizon Segment Chips */}
         <div
           role="group"
           aria-label="Soil horizon depth selector"
-          className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/40"
+          className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/50"
         >
           {DEPTH_HORIZONS.map((h) => {
             const isActive = activeDepthHorizon === h.id
@@ -369,17 +394,116 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between border-b border-theme-border/30 pb-1.5">
-          <h3 className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider">
-            Thematic Overlays & Legends
+      {/* Active Layer Stack Manager */}
+      {visibleCount > 0 && (
+        <div className="p-2.5 rounded-xl border border-teal-600/35 dark:border-teal-500/30 bg-teal-500/10 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300">
+              Active on Map ({visibleCount})
+            </span>
+            <button
+              type="button"
+              onClick={(e) =>
+                batchToggleGroup(
+                  visibleOverlays.map((l) => l.id),
+                  false,
+                  e
+                )
+              }
+              className="text-[11px] font-bold text-teal-900 hover:underline dark:text-teal-300 cursor-pointer"
+            >
+              Clear All
+            </button>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {visibleOverlays.map((vl, vIdx) => (
+              <div
+                key={`active-chip-${vl.id}`}
+                className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-theme-card border border-theme-border text-[11.5px] font-semibold text-theme-text"
+              >
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                    style={{ backgroundColor: vl.legend?.colors?.[0] || '#14b8a6' }}
+                  />
+                  <span className="truncate">{vl.title}</span>
+                  {vIdx === 0 && visibleCount > 1 && (
+                    <span className="text-[9.5px] font-mono uppercase px-1 rounded bg-theme-btn-bg text-theme-text-muted shrink-0">
+                      Top
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {visibleCount > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={vIdx === 0}
+                        onClick={(e) => moveLayerOrder(vl.id, 'up', e)}
+                        aria-label={`Move ${vl.title} up`}
+                        className={`p-0.5 rounded border text-theme-text-muted ${
+                          vIdx === 0
+                            ? 'opacity-30 cursor-not-allowed border-transparent'
+                            : 'bg-theme-btn-bg border-theme-btn-border hover:text-theme-text cursor-pointer'
+                        }`}
+                        title="Move Layer Up"
+                      >
+                        <ArrowUp className="w-3 h-3 stroke-[2]" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={vIdx === visibleCount - 1}
+                        onClick={(e) => moveLayerOrder(vl.id, 'down', e)}
+                        aria-label={`Move ${vl.title} down`}
+                        className={`p-0.5 rounded border text-theme-text-muted ${
+                          vIdx === visibleCount - 1
+                            ? 'opacity-30 cursor-not-allowed border-transparent'
+                            : 'bg-theme-btn-bg border-theme-btn-border hover:text-theme-text cursor-pointer'
+                        }`}
+                        title="Move Layer Down"
+                      >
+                        <ArrowDown className="w-3 h-3 stroke-[2]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => soloLayer(vl.id, e)}
+                        aria-label={`Solo ${vl.title}`}
+                        className="px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer"
+                        title={`Show only ${vl.title}`}
+                      >
+                        Solo
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => toggleLayerVisibility(vl.id, e)}
+                    aria-label={`Hide ${vl.title}`}
+                    className="p-0.5 rounded hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer"
+                    title={`Hide ${vl.title}`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Soil Layers Catalog Card */}
+      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2.5">
+        <div className="flex items-center justify-between border-b border-theme-border/35 pb-1.5">
+          <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
+            Soil Layers
           </h3>
           <span className="text-[11px] font-mono text-theme-text-muted">
-            {visibleCount}/{overlays.length} active
+            {visibleCount}/{overlays.length}
           </span>
         </div>
 
-        {/* Search & Active-only Filter Controls */}
+        {/* Filter & Active-only Controls */}
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 text-theme-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -387,9 +511,9 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter soil layers..."
+              placeholder="Filter layers..."
               aria-label="Filter soil layers"
-              className="w-full pl-8 pr-7 py-1.5 text-[12px] bg-theme-btn-bg border border-theme-border rounded-lg text-theme-text placeholder:text-theme-text-muted outline-none focus:border-stone-800 dark:focus:border-teal-400"
+              className="w-full pl-8 pr-7 py-1 text-[12px] bg-theme-btn-bg border border-theme-border rounded-lg text-theme-text placeholder:text-theme-text-muted outline-none focus:border-stone-800 dark:focus:border-teal-400"
             />
             {searchQuery && (
               <button
@@ -408,317 +532,211 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
             onClick={() => setShowActiveOnly((prev) => !prev)}
             aria-pressed={showActiveOnly}
             aria-label="Show active layers only"
-            className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+            className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
               showActiveOnly
                 ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/25 dark:border-teal-400/50 dark:text-teal-300'
                 : 'bg-theme-btn-bg border-theme-border text-theme-text-muted hover:text-theme-text'
             }`}
           >
-            Active only
+            Active
           </button>
         </div>
-      </div>
 
-      {visibleCount > 0 && (
-        <div className="p-2.5 rounded-xl border border-teal-500/30 bg-teal-500/10 dark:bg-teal-500/10 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300">
-              Active on Map ({visibleCount})
-            </span>
-            <button
-              type="button"
-              onClick={(e) =>
-                batchToggleGroup(
-                  overlays.filter((l) => l.visible).map((l) => l.id),
-                  false,
-                  e
-                )
-              }
-              className="text-[11px] font-bold text-teal-900 hover:underline dark:text-teal-300 cursor-pointer"
-            >
-              Clear All
-            </button>
+        {categories.length === 0 ? (
+          <div className="p-3 rounded-xl border border-theme-border/60 bg-theme-btn-bg/30 text-[12px] text-theme-text-muted flex flex-col items-center gap-2 text-center">
+            <span>No matching layers.</span>
+            {(searchQuery || showActiveOnly) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('')
+                  setShowActiveOnly(false)
+                }}
+                className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-theme-text text-[11px] font-semibold cursor-pointer hover:border-stone-800 dark:hover:border-teal-400"
+              >
+                Reset
+              </button>
+            )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {overlays
-              .filter((l) => l.visible)
-              .map((vl, vIdx) => (
-                <div
-                  key={`active-chip-${vl.id}`}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-card border border-theme-border text-[11px] font-bold text-theme-text shadow-sm"
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
-                    style={{ backgroundColor: vl.legend?.colors?.[0] || '#14b8a6' }}
-                  />
-                  <span className="truncate max-w-[130px]">{vl.title}</span>
-                  {vIdx === 0 && visibleCount > 1 && (
-                    <span className="text-[9px] font-mono uppercase px-1 rounded bg-theme-btn-bg text-theme-text-muted">
-                      Top
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => toggleLayerVisibility(vl.id, e)}
-                    aria-label={`Hide ${vl.title}`}
-                    className="p-0.5 rounded hover:bg-theme-btn-bg text-theme-text-muted hover:text-theme-text cursor-pointer"
-                    title={`Hide ${vl.title}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-          </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {categories.map((category) => {
+              const isExpanded = expandedGroups[category.id] ?? true
 
-      {categories.length === 0 ? (
-        <div className="p-3 rounded-xl border border-theme-border/60 bg-theme-btn-bg/30 text-[12px] text-theme-text-muted flex flex-col items-center gap-2 text-center">
-          <span>No soil layers match the current filter.</span>
-          {(searchQuery || showActiveOnly) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('')
-                setShowActiveOnly(false)
-              }}
-              className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-theme-text text-[11px] font-semibold cursor-pointer hover:border-stone-800 dark:hover:border-teal-400"
-            >
-              Reset filters
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {categories.map((category) => {
-            const isExpanded = expandedGroups[category.id] ?? true
-
-            return (
-              <div key={category.id} className="flex flex-col gap-2">
-                {/* Category Header */}
-                <div className="flex items-center justify-between py-1 border-b border-theme-border/30">
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(category.id)}
-                    aria-expanded={isExpanded}
-                    className="flex items-center gap-1.5 cursor-pointer hover:text-theme-text transition-colors text-theme-text-sec text-left flex-1 min-w-0"
-                  >
-                    {isExpanded ? (
-                      <ChevronDown className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
-                    )}
-                    <span className="text-[13px] font-black uppercase tracking-wider text-theme-text truncate">
-                      {category.name}
-                    </span>
-                    <span className="text-[11px] font-mono text-theme-text-muted">
-                      ({category.layers.length})
-                    </span>
-                  </button>
-
-                  {/* Batch toggles */}
-                  <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+              return (
+                <div key={category.id} className="flex flex-col gap-1.5">
+                  {/* Category Header */}
+                  <div className="flex items-center justify-between py-1 border-b border-theme-border/30">
                     <button
                       type="button"
-                      onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
-                      aria-label={`Turn all ${category.name} on`}
-                      className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
+                      onClick={() => toggleGroup(category.id)}
+                      aria-expanded={isExpanded}
+                      className="flex items-center gap-1.5 cursor-pointer hover:text-theme-text transition-colors text-theme-text-sec text-left flex-1 min-w-0"
                     >
-                      All On
+                      {isExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
+                      )}
+                      <span className="text-[11.5px] font-black uppercase tracking-wider text-theme-text truncate">
+                        {category.name}
+                      </span>
+                      <span className="text-[10.5px] font-mono text-theme-text-muted">
+                        ({category.layers.length})
+                      </span>
                     </button>
-                    <span className="text-theme-border/50">|</span>
-                    <button
-                      type="button"
-                      onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
-                      aria-label={`Turn all ${category.name} off`}
-                      className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
-                    >
-                      All Off
-                    </button>
+
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
+                        aria-label={`Turn all ${category.name} on`}
+                        className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
+                      >
+                        On
+                      </button>
+                      <span className="text-theme-border">/</span>
+                      <button
+                        type="button"
+                        onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
+                        aria-label={`Turn all ${category.name} off`}
+                        className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
+                      >
+                        Off
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                {/* Group Layers */}
-                {isExpanded && (
-                  <div className="flex flex-col gap-2 pl-1">
-                    {category.layers.map((layer) => {
-                      const isSelected = activeLayerId === layer.id
-                      const isMetaExpanded = !!expandedMetadata[layer.id]
-                      const rawIdx = layerIndexById.get(layer.id) ?? -1
-                      const canMoveUp = rawIdx > 0
-                      const canMoveDown = rawIdx < overlays.length - 1
-                      const activePreset = activePalettes[layer.id] || 'Default'
-                      const isCategorical = layer.legend?.type === 'categorical'
-                      const isStaticDepth = layer.depthDependent === false
+                  {/* Group Layers */}
+                  {isExpanded && (
+                    <div className="flex flex-col gap-1.5">
+                      {category.layers.map((layer) => {
+                        const isSelected = activeLayerId === layer.id
+                        const isMetaExpanded = !!expandedMetadata[layer.id]
+                        const activePreset = activePalettes[layer.id] || 'Default'
+                        const isCategorical = layer.legend?.type === 'categorical'
+                        const isStaticDepth = layer.depthDependent === false
 
-                      return (
-                        <div
-                          key={layer.id}
-                          className={`border rounded-xl p-2.5 hover-float bg-theme-card/30 flex flex-col gap-2 transition-all duration-180 shadow-premium dark:shadow-none ${
-                            isSelected
-                              ? 'border-stone-800 ring-1 ring-stone-800 dark:border-teal-500/40 dark:ring-1 dark:ring-teal-500/10'
-                              : 'border-theme-border hover:border-theme-border/80'
-                          }`}
-                        >
-                          {/* Title Bar */}
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                setActiveLayerId(layer.id)
-                                toggleLayerVisibility(layer.id, e)
-                              }}
-                              aria-pressed={layer.visible}
-                              className="flex flex-col gap-0.5 flex-1 min-w-0 text-left cursor-pointer group"
-                              title={layer.visible ? `Hide ${layer.title} on map` : `Show ${layer.title} on map`}
-                            >
-                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        return (
+                          <div
+                            key={layer.id}
+                            className={`border rounded-xl p-2 bg-theme-bg/35 flex flex-col gap-2 transition-all duration-150 ${
+                              layer.visible || isSelected
+                                ? 'border-stone-800/70 dark:border-teal-500/40'
+                                : 'border-theme-border hover:border-theme-border/80'
+                            }`}
+                          >
+                            {/* Compact Aligned Layer Row */}
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  setActiveLayerId(layer.id)
+                                  toggleLayerVisibility(layer.id, e)
+                                }}
+                                aria-pressed={layer.visible}
+                                className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
+                                title={layer.description}
+                              >
                                 <span
-                                  className={`text-[13px] font-extrabold truncate leading-tight ${
-                                    layer.visible || isSelected ? 'text-stone-900 dark:text-teal-200' : 'text-theme-text-sec'
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                                  style={{ backgroundColor: layer.legend?.colors?.[0] || '#14b8a6' }}
+                                />
+                                <span
+                                  className={`text-[12.5px] truncate leading-tight ${
+                                    layer.visible || isSelected
+                                      ? 'font-bold text-stone-900 dark:text-teal-200'
+                                      : 'font-semibold text-theme-text-sec'
                                   }`}
                                 >
                                   {layer.title}
                                 </span>
-                                {layer.visible && (
-                                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 bg-stone-900 text-white dark:bg-teal-500/20 dark:text-teal-300 rounded-md shadow-sm">
-                                    ON
-                                  </span>
-                                )}
                                 {isStaticDepth && (
-                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-border text-theme-text-muted">
-                                    Static across depths
+                                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-border text-theme-text-muted shrink-0">
+                                    Static
                                   </span>
                                 )}
+                              </button>
+
+                              {/* Clean 2-Button Control Pair */}
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => toggleMetadata(layer.id, e)}
+                                  aria-label={`Metadata for ${layer.title}`}
+                                  aria-expanded={isMetaExpanded}
+                                  className={`p-1 rounded-lg border transition-all cursor-pointer ${
+                                    isMetaExpanded
+                                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/15 dark:border-teal-400/40 dark:text-teal-300'
+                                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                                  }`}
+                                  title="Layer Info"
+                                >
+                                  <Info className="w-3.5 h-3.5 stroke-[2]" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => toggleLayerVisibility(layer.id, e)}
+                                  aria-label={layer.visible ? `Hide ${layer.title}` : `Show ${layer.title}`}
+                                  aria-pressed={layer.visible}
+                                  className={`p-1 rounded-lg border transition-all duration-150 cursor-pointer ${
+                                    layer.visible
+                                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/15 dark:border-teal-400/40 dark:text-teal-300'
+                                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                                  }`}
+                                  title={layer.visible ? 'Hide Layer' : 'Show Layer'}
+                                >
+                                  {layer.visible ? (
+                                    <Eye className="w-3.5 h-3.5 stroke-[2]" />
+                                  ) : (
+                                    <EyeOff className="w-3.5 h-3.5 stroke-[2]" />
+                                  )}
+                                </button>
                               </div>
-                              <span className="text-[12px] text-theme-text-muted leading-tight truncate w-full">
-                                {layer.description}
-                              </span>
-                            </button>
+                            </div>
 
-                            {/* Controls Row */}
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={!canMoveUp}
-                                onClick={(e) => moveLayerOrder(layer.id, 'up', e)}
-                                aria-label={`Move ${layer.title} up`}
-                                className={`p-1 rounded-lg border transition-all cursor-pointer ${
-                                  canMoveUp
-                                    ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
-                                    : 'opacity-30 cursor-not-allowed text-theme-text-muted'
-                                }`}
-                                title="Move Layer Up"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5 stroke-[2]" />
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={!canMoveDown}
-                                onClick={(e) => moveLayerOrder(layer.id, 'down', e)}
-                                aria-label={`Move ${layer.title} down`}
-                                className={`p-1 rounded-lg border transition-all cursor-pointer ${
-                                  canMoveDown
-                                    ? 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:text-stone-900 dark:hover:text-teal-300'
-                                    : 'opacity-30 cursor-not-allowed text-theme-text-muted'
-                                }`}
-                                title="Move Layer Down"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5 stroke-[2]" />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => toggleMetadata(layer.id, e)}
-                                aria-label={`Metadata for ${layer.title}`}
-                                aria-expanded={isMetaExpanded}
-                                className={`p-1 rounded-lg border transition-all cursor-pointer ${
-                                  isMetaExpanded
-                                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
-                                    : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
-                                }`}
-                                title="Show Layer Metadata"
-                              >
-                                <Info className="w-3.5 h-3.5 stroke-[2]" />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={(e) => toggleLayerVisibility(layer.id, e)}
-                                aria-label={layer.visible ? `Hide ${layer.title}` : `Show ${layer.title}`}
-                                aria-pressed={layer.visible}
-                                className={`p-1 rounded-lg border transition-all duration-180 cursor-pointer ${
-                                  layer.visible
-                                    ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/10 dark:border-teal-500/20 dark:text-teal-300'
-                                    : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
-                                }`}
-                                title={layer.visible ? 'Hide Layer' : 'Show Layer'}
-                              >
-                                {layer.visible ? (
-                                  <Eye className="w-3.5 h-3.5 stroke-[2]" />
-                                ) : (
-                                  <EyeOff className="w-3.5 h-3.5 stroke-[2]" />
+                            {/* Metadata Expanded Card */}
+                            {isMetaExpanded && (
+                              <div className="text-[11.5px] p-2 bg-theme-btn-bg/30 border border-theme-border-sec rounded-lg flex flex-col gap-1 text-theme-text-sec animate-fade-in font-sans">
+                                <div className="flex justify-between gap-2">
+                                  <span className="text-theme-text-muted">Dataset:</span>
+                                  <span className="font-medium text-right">{layer.dataset}</span>
+                                </div>
+                                {layer.scientificMetadata?.classificationStandard && (
+                                  <div className="flex justify-between gap-2">
+                                    <span className="text-theme-text-muted">Standard:</span>
+                                    <span className="font-medium text-right">
+                                      {layer.scientificMetadata.classificationStandard}
+                                    </span>
+                                  </div>
                                 )}
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Metadata Expanded Card */}
-                          {isMetaExpanded && (
-                            <div className="text-[12px] p-2.5 bg-theme-btn-bg/20 border border-theme-border-sec rounded-xl flex flex-col gap-1 text-theme-text-sec animate-fade-in font-sans">
-                              <div className="flex justify-between gap-2">
-                                <span className="text-theme-text-muted">Dataset:</span>
-                                <span className="font-medium text-right">{layer.dataset}</span>
-                              </div>
-                              {layer.scientificMetadata?.classificationStandard && (
+                                {layer.scientificMetadata?.sourceColumn && (
+                                  <div className="flex justify-between gap-2">
+                                    <span className="text-theme-text-muted">Column:</span>
+                                    <span className="font-mono text-right">
+                                      {layer.scientificMetadata.sourceColumn}
+                                    </span>
+                                  </div>
+                                )}
                                 <div className="flex justify-between gap-2">
-                                  <span className="text-theme-text-muted">Standard:</span>
-                                  <span className="font-medium text-right">
-                                    {layer.scientificMetadata.classificationStandard}
+                                  <span className="text-theme-text-muted">Depth:</span>
+                                  <span className="text-right">
+                                    {layer.scientificMetadata?.depthBasis ||
+                                      (isStaticDepth ? 'Profile-level' : 'Horizon (D1–D7)')}
                                   </span>
                                 </div>
-                              )}
-                              {layer.scientificMetadata?.sourceColumn && (
-                                <div className="flex justify-between gap-2">
-                                  <span className="text-theme-text-muted">Source Column:</span>
-                                  <span className="font-mono text-right">
-                                    {layer.scientificMetadata.sourceColumn}
-                                  </span>
-                                </div>
-                              )}
-                              <div className="flex justify-between gap-2">
-                                <span className="text-theme-text-muted">Depth Basis:</span>
-                                <span className="text-right">
-                                  {layer.scientificMetadata?.depthBasis ||
-                                    (isStaticDepth ? 'Profile-level (SMU)' : 'Horizon-dependent (D1–D7)')}
-                                </span>
+                                {(layer.scientificMetadata?.description || layer.description) && (
+                                  <p className="pt-1 mt-0.5 border-t border-theme-border/30 text-[11px] text-theme-text-muted leading-snug">
+                                    {layer.scientificMetadata?.description || layer.description}
+                                  </p>
+                                )}
                               </div>
-                              <div className="flex justify-between gap-2">
-                                <span className="text-theme-text-muted">Type:</span>
-                                <span className="font-mono text-right">
-                                  {layer.type.toUpperCase()} ({layer.renderer})
-                                </span>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <span className="text-theme-text-muted">Resolution:</span>
-                                <span className="text-right">30 arc-seconds (~1 km)</span>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <span className="text-theme-text-muted">Attribution:</span>
-                                <span className="italic text-right">FAO / IIASA / ISRIC</span>
-                              </div>
-                              {layer.scientificMetadata?.description && (
-                                <p className="pt-1 mt-1 border-t border-theme-border/30 text-[11px] text-theme-text-muted leading-snug">
-                                  {layer.scientificMetadata.description}
-                                </p>
-                              )}
-                            </div>
-                          )}
+                            )}
 
-                          {/* Opacity and Legends */}
-                          {layer.visible && (
-                            <div className="flex flex-col gap-2.5 pt-2 border-t border-theme-border-sec animate-fade-in">
+                            {/* Opacity and Legends */}
+                            {layer.visible && (
+                              <div className="flex flex-col gap-2 pt-2 border-t border-theme-border-sec animate-fade-in">
                               {/* Opacity Control */}
                               <div className="flex flex-col gap-1.5 text-[12px] text-theme-text-sec">
                                 <div className="flex items-center justify-between gap-3">
@@ -859,6 +877,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
           })}
         </div>
       )}
+      </div>
     </div>
   )
 })
