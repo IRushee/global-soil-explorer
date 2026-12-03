@@ -46,6 +46,7 @@ interface MapHoverOverlayProps {
  */
 export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ mapReadyGen }) => {
   const projection = useGlobalStore((s) => s.activeStudyArea.projection)
+  const mapProjection = useGlobalStore((s) => s.mapProjection)
   const coordFormat = useGlobalStore((s) => s.coordFormat)
 
   const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null)
@@ -242,7 +243,9 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
         <span className="hidden sm:inline text-theme-border">|</span>
         <span className="hidden sm:inline">{scaleString}</span>
         <span className="hidden sm:inline text-theme-border">|</span>
-        <span className="hidden sm:inline">{projection}</span>
+        <span className="hidden sm:inline" title={`Canvas: ${mapProjection === 'globe' ? '3D Globe (WGS84)' : projection} · Source grid: EPSG:4326`}>
+          {mapProjection === 'globe' ? '3D Globe (WGS84)' : `${projection} (Mercator)`}
+        </span>
         {hoverProperties && (
           <>
             <span className="text-theme-border">|</span>

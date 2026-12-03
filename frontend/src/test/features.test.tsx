@@ -382,4 +382,21 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(useGlobalStore.getState().overlays[0].visible).toBe(true)
     expect(screen.getByText(/Active on Map \(1\)/i)).toBeInTheDocument()
   })
+
+  test('MapLibreRenderer toggles Globe/Mercator projection and study areas report EPSG:3857', () => {
+    expect(studyAreaRegistry.get('world').projection).toBe('EPSG:3857')
+    expect(studyAreaRegistry.get('india').projection).toBe('EPSG:3857')
+    expect(studyAreaRegistry.get('europe').projection).toBe('EPSG:3857')
+
+    const renderer = new MapLibreRenderer()
+    const setProjection = vi.fn()
+    ;(renderer as any).mapInstance = { setProjection, remove: vi.fn() }
+    ;(renderer as any).isMapReady = true
+
+    renderer.setProjection('globe')
+    expect(setProjection).toHaveBeenCalledWith({ type: 'globe' })
+    renderer.setProjection('mercator')
+    expect(setProjection).toHaveBeenCalledWith({ type: 'mercator' })
+    renderer.destroy()
+  })
 })

@@ -108,6 +108,12 @@ export class ScientificRenderingEngine {
     }
   }
 
+  setProjection(projection: 'globe' | 'mercator'): void {
+    if (this.initialized) {
+      mapRenderer.setProjection?.(projection)
+    }
+  }
+
   // --- Layer Management & Lifecycle API ---
 
   registerLayer(layer: OverlayLayer): void {

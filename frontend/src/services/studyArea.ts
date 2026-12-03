@@ -8,7 +8,7 @@ export const studyAreaRegistry = new ExtensionRegistry<string, StudyArea>()
 const worldStudyArea: StudyArea = {
   id: 'world',
   name: 'Global HWSD Grid',
-  projection: 'EPSG:4326',
+  projection: 'EPSG:3857',
   bounds: [
     [-180, -90],
     [180, 90],
@@ -37,7 +37,7 @@ const worldStudyArea: StudyArea = {
 const indiaStudyArea: StudyArea = {
   id: 'india',
   name: 'India Regional Grid',
-  projection: 'EPSG:4326',
+  projection: 'EPSG:3857',
   bounds: [
     [68.1, 6.7],
     [97.4, 35.5],
@@ -66,7 +66,7 @@ const indiaStudyArea: StudyArea = {
 const europeStudyArea: StudyArea = {
   id: 'europe',
   name: 'Central Europe Region',
-  projection: 'EPSG:4326',
+  projection: 'EPSG:3857',
   bounds: [
     [-10, 35],
     [30, 70],

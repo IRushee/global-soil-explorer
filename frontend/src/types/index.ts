@@ -246,6 +246,7 @@ export interface MapOptions {
   center: [number, number]
   zoom: number
   maxBounds?: [[number, number], [number, number]]
+  projection?: 'globe' | 'mercator'
 }
 
 export type MapRendererEvent =
@@ -267,6 +268,7 @@ export interface MapRenderer {
   getZoom(): number | null
   setMaxBounds(bounds: [[number, number], [number, number]]): void
   setBasemapStyle(basemap: string): void
+  setProjection?(projection: 'globe' | 'mercator'): void
   setCursor(cursorType: string): void
   setSelectionMarker(lat: number | null, lon: number | null): void
   flyTo(lat: number, lon: number, zoom?: number): void

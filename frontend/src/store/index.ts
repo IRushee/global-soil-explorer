@@ -13,10 +13,12 @@ export interface MapSlice {
   center: [number, number]
   zoom: number
   basemap: string
+  mapProjection: 'globe' | 'mercator'
   overlays: OverlayLayer[]
   setCenter: (center: [number, number]) => void
   setZoom: (zoom: number) => void
   setBasemap: (basemap: string) => void
+  setMapProjection: (projection: 'globe' | 'mercator') => void
   setOverlays: (overlays: OverlayLayer[]) => void
 }
 
@@ -134,10 +136,19 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   center: [worldStudyAreaCenterLongitude(defaultStudyArea), worldStudyAreaCenterLatitude(defaultStudyArea)],
   zoom: defaultStudyArea.defaultZoom,
   basemap: defaultStudyArea.availableBasemaps[0] || 'satellite',
+  mapProjection: readStoredString('gse_projection', ['globe', 'mercator'] as const, 'globe'),
   overlays: [],
   setCenter: (center) => set({ center }),
   setZoom: (zoom) => set({ zoom }),
   setBasemap: (basemap) => set({ basemap }),
+  setMapProjection: (mapProjection) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem('gse_projection', mapProjection)
+    } catch {
+      // ignore storage errors
+    }
+    set({ mapProjection })
+  },
   setOverlays: (overlays) => set({ overlays }),
 
   // SelectionSlice

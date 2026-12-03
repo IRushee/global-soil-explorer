@@ -198,6 +198,7 @@ export class MapLibreRenderer implements MapRenderer {
   private queue: (() => void)[] = []
   private addedLayers: Map<string, OverlayLayer> = new Map()
   private layerOrder: string[] = []
+  private projection: 'globe' | 'mercator' = 'globe'
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
 
   initialize(containerId: string, options: MapOptions): void {
@@ -206,6 +207,7 @@ export class MapLibreRenderer implements MapRenderer {
       return
     }
 
+    this.projection = options.projection || 'globe'
     logger.info(`Initializing MapLibre GL on container: ${containerId}`, options)
 
     // Test runner or headless fallback safety
@@ -254,6 +256,14 @@ export class MapLibreRenderer implements MapRenderer {
       this.mapInstance.on('style.load', () => {
         logger.info('MapLibre GL Style load complete')
         this.isMapReady = true
+
+        if (typeof (this.mapInstance as any)?.setProjection === 'function') {
+          try {
+            ;(this.mapInstance as any).setProjection({ type: this.projection })
+          } catch (err) {
+            logger.warn('Failed to apply projection on style.load:', err)
+          }
+        }
 
         // Re-add only visible registered layers since style changes wipe them
         this.addedLayers.forEach((layer) => {
@@ -425,6 +435,23 @@ export class MapLibreRenderer implements MapRenderer {
         )
       }
     })
+  }
+
+  setProjection(projection: 'globe' | 'mercator'): void {
+    this.projection = projection
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setProjection(projection))
+      return
+    }
+    if (typeof (this.mapInstance as any).setProjection === 'function') {
+      try {
+        logger.info(`Setting map projection: ${projection}`)
+        ;(this.mapInstance as any).setProjection({ type: projection })
+      } catch (err) {
+        logger.warn(`Failed to set map projection ${projection}:`, err)
+      }
+    }
   }
 
   setSelectionMarker(lat: number | null, lon: number | null): void {

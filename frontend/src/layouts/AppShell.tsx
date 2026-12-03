@@ -46,6 +46,7 @@ import {
   Redo2,
   Compass,
   FileText,
+  Globe,
 } from 'lucide-react'
 
 const ObservationSummary = lazy(() =>
@@ -229,6 +230,7 @@ export const AppShell: React.FC = () => {
     loading,
     error,
     basemap,
+    mapProjection,
     activeProfileIndex,
     activeLayerIndex,
     activeDepthHorizon,
@@ -236,6 +238,7 @@ export const AppShell: React.FC = () => {
     coordFormat,
     setDepthUnits,
     setCoordFormat,
+    setMapProjection,
     setPinnedObservation,
     setActiveDepthHorizon,
   } = useGlobalStore(
@@ -251,6 +254,7 @@ export const AppShell: React.FC = () => {
       loading: s.loading,
       error: s.error,
       basemap: s.basemap,
+      mapProjection: s.mapProjection,
       activeProfileIndex: s.activeProfileIndex,
       activeLayerIndex: s.activeLayerIndex,
       activeDepthHorizon: s.activeDepthHorizon,
@@ -258,6 +262,7 @@ export const AppShell: React.FC = () => {
       coordFormat: s.coordFormat,
       setDepthUnits: s.setDepthUnits,
       setCoordFormat: s.setCoordFormat,
+      setMapProjection: s.setMapProjection,
       setPinnedObservation: s.setPinnedObservation,
       setActiveDepthHorizon: s.setActiveDepthHorizon,
     }))
@@ -678,6 +683,7 @@ export const AppShell: React.FC = () => {
           center: initial.center,
           zoom: initial.zoom,
           maxBounds: initial.activeStudyArea.bounds,
+          projection: initial.mapProjection,
         })
         initial.setInitialized(true)
         setMapReadyGen((g) => g + 1)
@@ -2028,6 +2034,37 @@ export const AppShell: React.FC = () => {
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const nextProj = mapProjection === 'globe' ? 'mercator' : 'globe'
+              setMapProjection(nextProj)
+              scientificRenderingEngine.setProjection(nextProj)
+              showToast(
+                nextProj === 'globe' ? 'Switched to 3D Globe (WGS84)' : 'Switched to Mercator (EPSG:3857)',
+                'info'
+              )
+            }}
+            aria-label={
+              mapProjection === 'globe'
+                ? 'Switch to Flat Mercator (EPSG:3857)'
+                : 'Switch to 3D Globe (WGS84)'
+            }
+            aria-pressed={mapProjection === 'globe'}
+            className={`p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:hover:text-teal-300 transition-all cursor-pointer flex items-center justify-center h-10 w-10 shadow-premium ${
+              mapProjection === 'globe'
+                ? 'border-stone-900 bg-stone-200 text-stone-950 dark:border-teal-500/60 dark:bg-teal-500/15 dark:text-teal-300'
+                : 'border-theme-border'
+            }`}
+            title={
+              mapProjection === 'globe'
+                ? 'Projection: 3D Globe (Click for Flat EPSG:3857)'
+                : 'Projection: EPSG:3857 (Click for 3D Globe)'
+            }
+          >
+            <Globe className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
+          </button>
         </div>
 
         {/* Persistent edge tab toggle */}
