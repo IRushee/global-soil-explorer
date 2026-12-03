@@ -22,33 +22,33 @@ const InfoPageLayout: React.FC<InfoPageLayoutProps> = ({
   }, [metaTitle])
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
-      <header className="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
+    <div className="h-dvh overflow-y-auto bg-theme-bg text-theme-text font-sans">
+      <header className="border-b border-theme-border bg-theme-bg-sec/90 backdrop-blur sticky top-0 z-10">
         <div className="max-w-4xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-teal-400 hover:text-teal-300 transition-colors"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-teal-800 dark:text-teal-400 hover:text-teal-950 dark:hover:text-teal-300 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Explorer</span>
           </Link>
-          <nav aria-label="Site documentation" className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
-            <Link to="/history" className="hover:text-teal-400 transition-colors">
+          <nav aria-label="Site documentation" className="flex flex-wrap items-center gap-4 text-xs text-theme-text-sec">
+            <Link to="/history" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors">
               History
             </Link>
-            <Link to="/acknowledgements" className="hover:text-teal-400 transition-colors">
+            <Link to="/acknowledgements" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors">
               Acknowledgements &amp; License
             </Link>
-            <Link to="/contributions" className="hover:text-teal-400 transition-colors">
+            <Link to="/contributions" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors">
               Contributions
             </Link>
-            <Link to="/privacy" className="hover:text-teal-400 transition-colors">
+            <Link to="/privacy" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors">
               Privacy Policy
             </Link>
-            <Link to="/security" className="hover:text-teal-400 transition-colors">
+            <Link to="/security" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors">
               Security Policy
             </Link>
-            <a href="/llms.txt" className="hover:text-teal-400 transition-colors inline-flex items-center gap-1">
+            <a href="/llms.txt" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors inline-flex items-center gap-1">
               <Bot className="w-3.5 h-3.5" />
               <span>llms.txt</span>
             </a>
@@ -57,19 +57,19 @@ const InfoPageLayout: React.FC<InfoPageLayoutProps> = ({
       </header>
 
       <main className="max-w-4xl mx-auto px-4 py-8 flex flex-col gap-6">
-        <div className="flex items-start gap-3 border-b border-slate-800 pb-5">
-          <div className="p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/30 text-teal-400 shrink-0">
+        <div className="flex items-start gap-3 border-b border-theme-border pb-5">
+          <div className="p-2.5 rounded-xl bg-teal-500/15 border border-teal-700/25 dark:border-teal-500/30 text-teal-800 dark:text-teal-400 shrink-0">
             {icon}
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">{title}</h1>
-            <p className="text-sm text-slate-400 mt-1">{subtitle}</p>
+            <h1 className="text-2xl font-bold tracking-tight text-theme-text">{title}</h1>
+            <p className="text-sm text-theme-text-muted mt-1">{subtitle}</p>
           </div>
         </div>
 
-        <div className="flex flex-col gap-5 text-sm leading-relaxed text-slate-300">{children}</div>
+        <div className="flex flex-col gap-5 text-sm leading-relaxed text-theme-text-sec">{children}</div>
 
-        <footer className="border-t border-slate-800 pt-5 mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+        <footer className="border-t border-theme-border pt-5 mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-theme-text-muted">
           <span>
             Global Soil Explorer (<code>gsoil.vercel.app</code>) — MIT License
           </span>
@@ -78,12 +78,12 @@ const InfoPageLayout: React.FC<InfoPageLayoutProps> = ({
               href="https://github.com/IRushee/global-soil-explorer"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-teal-400 transition-colors inline-flex items-center gap-1"
+              className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors inline-flex items-center gap-1"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>GitHub Repository</span>
             </a>
-            <a href="/sitemap.xml" className="hover:text-teal-400 transition-colors">
+            <a href="/sitemap.xml" className="hover:text-teal-800 dark:hover:text-teal-400 transition-colors">
               Sitemap
             </a>
           </div>
@@ -100,8 +100,8 @@ export const HistoryPage: React.FC = () => (
     subtitle="Release milestones, scientific dataset lineage, and platform architecture evolution."
     icon={<History className="w-6 h-6" />}
   >
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Scientific Dataset Lineage</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Scientific Dataset Lineage</h2>
       <p>
         Global Soil Explorer serves spatial and tabular observations derived directly from the{' '}
         <strong>FAO / IIASA Harmonized World Soil Database v2.0 (HWSD v2.0)</strong> at 30
@@ -114,8 +114,8 @@ export const HistoryPage: React.FC = () => (
       </p>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-3">
-      <h2 className="text-base font-semibold text-white">Platform Milestones</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-3">
+      <h2 className="text-base font-semibold text-theme-text">Platform Milestones</h2>
       <ul className="list-disc pl-5 flex flex-col gap-2">
         <li>
           <strong>Foundation &amp; Data Pipeline</strong>: Indexed HWSD v2.0 SQLite/spatial grid and
@@ -147,32 +147,32 @@ export const PrivacyPage: React.FC = () => (
     subtitle="Zero tracking cookies, local browser storage, and transparent third-party tile/geocoding requests."
     icon={<Lock className="w-6 h-6" />}
   >
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">No Accounts, Cookies, or Analytics</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">No Accounts, Cookies, or Analytics</h2>
       <p>
         Global Soil Explorer does not require sign-in, does not set tracking or advertising cookies,
         and does not collect personal profiles or sell user data.
       </p>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Data Stored Locally in Your Browser</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Data Stored Locally in Your Browser</h2>
       <p>
         Preferences and convenience state are stored exclusively in your browser{' '}
         <code>localStorage</code> and never uploaded automatically:
       </p>
-      <ul className="list-disc pl-5 flex flex-col gap-1 text-slate-300">
+      <ul className="list-disc pl-5 flex flex-col gap-1 text-theme-text-sec">
         <li>Theme, sidebar/panel widths, map projection, coordinate format, and depth unit preferences</li>
         <li>Pinned site bookmarks, saved map views, and recent place search history</li>
         <li>Active study area, basemap, and dataset selection</li>
       </ul>
-      <p className="text-slate-400">
+      <p className="text-theme-text-muted">
         You can erase all locally stored data at any time by clearing site storage in your browser.
       </p>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">External Service Requests</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">External Service Requests</h2>
       <p>
         When you inspect locations, search place names, or pan the map, your browser sends standard
         HTTPS requests (including IP address and requested coordinates/queries) to:
@@ -203,8 +203,8 @@ export const SecurityPage: React.FC = () => (
     subtitle="Vulnerability disclosure process, security headers, and read-only service scope."
     icon={<ShieldCheck className="w-6 h-6" />}
   >
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Reporting Vulnerabilities</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Reporting Vulnerabilities</h2>
       <p>
         If you discover a security vulnerability in <code>gsoil.vercel.app</code> or its backend
         services, please report it privately rather than opening a public issue:
@@ -216,22 +216,25 @@ export const SecurityPage: React.FC = () => (
             href="https://github.com/IRushee/global-soil-explorer/security/advisories/new"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-teal-400 underline hover:text-teal-300"
+            className="text-teal-800 dark:text-teal-400 underline hover:text-teal-950 dark:hover:text-teal-300"
           >
             Submit Private Advisory
           </a>
         </li>
         <li>
           RFC 9116 Contact File:{' '}
-          <a href="/.well-known/security.txt" className="text-teal-400 underline hover:text-teal-300">
+          <a
+            href="/.well-known/security.txt"
+            className="text-teal-800 dark:text-teal-400 underline hover:text-teal-950 dark:hover:text-teal-300"
+          >
             /.well-known/security.txt
           </a>
         </li>
       </ul>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Security Posture &amp; Scope</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Security Posture &amp; Scope</h2>
       <ul className="list-disc pl-5 flex flex-col gap-1">
         <li>Strict HTTPS (HSTS preload), Content-Security-Policy (no inline script execution), COOP isolation, and <code>X-Content-Type-Options: nosniff</code></li>
         <li>Read-only public FAO HWSD v2.0 spatial queries with no server-side session state or PII database</li>
@@ -248,24 +251,24 @@ export const ContributionsPage: React.FC = () => (
     subtitle="How soil scientists, GIS developers, and open-source contributors can participate."
     icon={<GitPullRequest className="w-6 h-6" />}
   >
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Contribution Principles</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Contribution Principles</h2>
       <ul className="list-disc pl-5 flex flex-col gap-1">
         <li>Preserve scientific fidelity: never fabricate soil attributes or interpolate ocean/no-data pixels.</li>
         <li>Keep <code>data/raw/</code> unmodified and maintain full type hints + test coverage.</li>
-        <li>Report security bugs privately via <Link to="/security" className="text-teal-400 underline">Security Policy</Link>.</li>
+        <li>Report security bugs privately via <Link to="/security" className="text-teal-800 dark:text-teal-400 underline">Security Policy</Link>.</li>
       </ul>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Workflow &amp; Repository Guide</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Workflow &amp; Repository Guide</h2>
       <p>
         Fork{' '}
         <a
           href="https://github.com/IRushee/global-soil-explorer"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-teal-400 underline hover:text-teal-300"
+          className="text-teal-800 dark:text-teal-400 underline hover:text-teal-950 dark:hover:text-teal-300"
         >
           IRushee/global-soil-explorer
         </a>
@@ -282,8 +285,8 @@ export const AcknowledgementsPage: React.FC = () => (
     subtitle="Scientific dataset citations, open-source software credits, and MIT License."
     icon={<Award className="w-6 h-6" />}
   >
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Scientific Data &amp; Geodata Credits</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Scientific Data &amp; Geodata Credits</h2>
       <ul className="list-disc pl-5 flex flex-col gap-1.5">
         <li>
           <strong>FAO &amp; IIASA</strong>: Harmonized World Soil Database v2.0 (HWSD v2.0), WRB 2022 taxonomy, Köppen-Geiger context, and USDA texture standards.
@@ -297,16 +300,16 @@ export const AcknowledgementsPage: React.FC = () => (
       </ul>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">Open-Source Software Stack</h2>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">Open-Source Software Stack</h2>
       <p>
         Built with <strong>MapLibre GL JS</strong>, <strong>React</strong>, <strong>TypeScript</strong>, <strong>Vite</strong>, <strong>Tailwind CSS</strong>, <strong>Zustand</strong>, <strong>TanStack Query</strong>, <strong>FastAPI</strong>, <strong>Shapely</strong>, <code>mapbox-vector-tile</code>, and <strong>SQLite</strong>.
       </p>
     </section>
 
-    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
-      <h2 className="text-base font-semibold text-white">MIT License</h2>
-      <p className="text-slate-400 text-xs">Copyright (c) 2026 Rushee Inapakurthi</p>
+    <section className="p-4 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-theme-text">MIT License</h2>
+      <p className="text-theme-text-muted text-xs">Copyright (c) 2026 Rushee Inapakurthi</p>
       <p>
         Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the Software without restriction (including use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies), subject to including the above copyright notice and this permission notice. Provided &ldquo;as is&rdquo;, without warranty of any kind.
       </p>
