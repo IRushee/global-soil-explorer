@@ -92,107 +92,163 @@ function formatTerminalDepth(cm: number, units: 'cm' | 'in'): string {
   return units === 'in' ? `${(cm / 2.54).toFixed(1)} in` : `${cm} cm`
 }
 
-// 1. ObservationSummary
+function MetaRow({ label, value, mono = false }: { label: string; value?: string | number | null; mono?: boolean }) {
+  if (value === null || value === undefined || value === '') return null
+  return (
+    <div className="flex justify-between items-center gap-3 py-0.5 text-[12.5px]">
+      <span className="text-theme-text-muted text-[11.5px] uppercase font-bold tracking-wider shrink-0">{label}</span>
+      <span className={`${mono ? 'font-mono' : 'font-semibold'} text-theme-text text-right`}>{value}</span>
+    </div>
+  )
+}
+
+function formatComponentShare(share?: number | null): number | null {
+  if (share === null || share === undefined) return null
+  return share <= 1 ? Math.round(share * 100) : Math.round(share)
+}
+
+// 1. ObservationSummary (unified Site Overview + Mapping Unit Components)
 interface ObservationSummaryProps {
   observation: SoilObservation
   selectedCoordinate: Coordinate
   datasetId: string
+  profiles?: SoilProfile[]
+  activeProfileIndex?: number
+  onProfileChange?: (index: number) => void
 }
 
-/** Displays active coordinates, Köppen climate zone, dataset metadata, and reference keys. */
+/** Displays active coordinates, Köppen climate, deduplicated metadata, and mapping unit switcher. */
 export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(({
   observation,
   selectedCoordinate,
   datasetId,
+  profiles,
+  activeProfileIndex = 0,
+  onProfileChange,
 }) => {
   const coordFormat = useGlobalStore((s) => s.coordFormat)
   const { latText, lonText } = useMemo(
-    () => formatCoordinatePair(selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat, 6),
+    () => formatCoordinatePair(selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat, 5),
     [selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat]
   )
 
-  const profileCount = observation.profiles?.length || 0
+  const unitProfiles = profiles ?? observation.profiles ?? []
   const metadata = observation.metadata
   const coverage = metadata?.coverage_description || 'Global Coverage'
-  const version = metadata?.dataset_version || 'v2.0'
-  const source = metadata?.source || 'HWSD'
-  const library = metadata?.library
-  const coverageCode = metadata?.codes?.coverage
+  const rawVersion = (metadata?.dataset_version || '2.0').replace(/^v/i, '')
+  const sourceLabel = metadata?.source || `${datasetId.replace(/_/g, ' ').toUpperCase()} v${rawVersion}`
   const koppenDisplay = formatKoppenDisplay(observation.environmental_context?.koppen_climate)
 
-  return (
-    <CollapsibleSection title="Observation & Dataset Info" sessionKey="gse_collapse_obs">
-      <div className="flex flex-col gap-3.5 mt-1">
-        {/* Coordinates Row */}
-        <div className="flex gap-4 items-center">
-          <div className="flex-1">
-            <span className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Latitude</span>
-            <span className="font-mono text-[13px] font-bold text-theme-text">{latText}</span>
-          </div>
-          <div className="flex-1 border-l border-theme-border pl-4">
-            <span className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider block mb-0.5">Longitude</span>
-            <span className="font-mono text-[13px] font-bold text-theme-text">{lonText}</span>
-          </div>
-        </div>
+  const uniqueRefs = useMemo(() => {
+    const refs = metadata?.reference_identifiers || []
+    const seen = new Set<string>()
+    return refs.filter(([k, val]) => {
+      const normalized = `${k === 'HWSD2_SMU_ID' ? 'SMU_ID' : k}:${val}`
+      if (seen.has(normalized)) return false
+      seen.add(normalized)
+      return true
+    })
+  }, [metadata?.reference_identifiers])
 
-        {/* Dataset Info List */}
-        <div className="flex flex-col gap-1.5 text-[13px] pt-2 border-t border-theme-border">
-          <div className="flex justify-between items-center py-0.5">
-            <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Dataset</span>
-            <span className="font-bold text-theme-text uppercase text-[13px]">{datasetId.replace('_', ' ')} (v{version})</span>
-          </div>
-          <div className="flex justify-between items-center py-0.5">
-            <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Source</span>
-            <span className="font-semibold text-theme-text italic text-[13px]">{source}</span>
-          </div>
-          <div className="flex justify-between items-center py-0.5">
-            <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Profiles Found</span>
-            <span className="font-bold text-theme-text text-[13px]">{profileCount} {profileCount === 1 ? 'profile' : 'profiles'}</span>
+  return (
+    <CollapsibleSection title="Site Overview & Soil Units" sessionKey="gse_collapse_obs">
+      <div className="flex flex-col gap-3 mt-1">
+        {/* Compact Coordinates + Climate Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-theme-border-sec">
+          <div className="flex items-center gap-3 font-mono text-[12.5px] font-bold text-theme-text">
+            <span>{latText}</span>
+            <span className="text-theme-text-muted">/</span>
+            <span>{lonText}</span>
           </div>
           {koppenDisplay && (
-            <div className="flex justify-between items-center py-0.5 gap-2">
-              <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Köppen Climate</span>
-              <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[12px] text-right">
-                {koppenDisplay}
+            <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[11px]">
+              {koppenDisplay}
+            </span>
+          )}
+        </div>
+
+        {/* Compact Source & Reference Strip */}
+        <div className="flex flex-col gap-1">
+          <MetaRow label="Dataset & Coverage" value={`${sourceLabel} · ${coverage}`} />
+          {uniqueRefs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {uniqueRefs.map(([key, val], idx) => (
+                <span
+                  key={idx}
+                  className="px-2 py-0.5 bg-theme-btn-bg border border-theme-border rounded-md text-[11px] font-mono inline-flex gap-1 items-center select-all"
+                >
+                  <span className="text-theme-text-muted uppercase font-sans font-bold">{key}:</span>
+                  <span className="text-theme-text font-bold">{val}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Integrated Mapping Unit Component Switcher */}
+        {unitProfiles.length > 0 && (
+          <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold text-theme-text-muted uppercase tracking-wider">
+                {unitProfiles.length > 1 ? `Soil Unit Components (${unitProfiles.length})` : 'Dominant Soil Unit'}
               </span>
             </div>
-          )}
-        </div>
-
-        {/* Dynamic Scientific Metadata Tags */}
-        <div className="flex flex-col gap-1.5 pt-1">
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Coverage Region</span>
-            <span className="font-extrabold text-slate-900 dark:text-theme-text">{coverage}</span>
+            <div className="flex flex-col gap-1.5">
+              {unitProfiles.map((profile, idx) => {
+                const shareVal = formatComponentShare(profile.composition_share)
+                const isActive = idx === activeProfileIndex
+                const interactive = Boolean(onProfileChange) && unitProfiles.length > 1
+                const Wrapper = interactive ? 'button' : 'div'
+                return (
+                  <Wrapper
+                    key={idx}
+                    {...(interactive
+                      ? {
+                          type: 'button' as const,
+                          'aria-pressed': isActive,
+                          onClick: () => onProfileChange?.(idx),
+                        }
+                      : {})}
+                    className={`relative flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-left transition-all overflow-hidden ${
+                      interactive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500' : ''
+                    } ${
+                      isActive
+                        ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/60'
+                        : 'bg-theme-btn-bg/50 border-theme-border text-theme-btn-text hover:bg-theme-btn-bg'
+                    }`}
+                  >
+                    {shareVal !== null && (
+                      <div
+                        style={{ width: `${shareVal}%` }}
+                        className={`absolute left-0 top-0 bottom-0 pointer-events-none opacity-15 ${
+                          isActive ? 'bg-teal-400' : 'bg-stone-400 dark:bg-slate-400'
+                        }`}
+                      />
+                    )}
+                    <div className="flex items-center gap-2 z-10 min-w-0">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-teal-400' : 'bg-stone-400/60 dark:bg-slate-400/50'}`} />
+                      <span className="text-[12.5px] font-bold truncate">{profile.classification.class_name}</span>
+                      {profile.classification.codes.class_symbol && (
+                        <span className={`text-[10.5px] font-mono font-bold px-1.5 py-0.2 rounded shrink-0 ${
+                          isActive ? 'bg-white/15 text-white dark:bg-teal-400/20 dark:text-teal-200' : 'bg-theme-btn-bg text-theme-text-muted'
+                        }`}>
+                          {profile.classification.codes.class_symbol}
+                        </span>
+                      )}
+                    </div>
+                    {shareVal !== null && (
+                      <span className={`text-[11.5px] font-mono font-extrabold z-10 ml-2 shrink-0 ${
+                        isActive ? 'text-white dark:text-teal-200' : 'text-theme-text-muted'
+                      }`}>
+                        {shareVal}%
+                      </span>
+                    )}
+                  </Wrapper>
+                )
+              })}
+            </div>
           </div>
-          {library && (
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Taxonomic Library</span>
-              <span className="font-extrabold text-slate-900 dark:text-theme-text">{library}</span>
-            </div>
-          )}
-          {coverageCode !== null && coverageCode !== undefined && (
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Spatial Coverage Code</span>
-              <span className="font-mono font-black text-slate-900 dark:text-theme-text">{coverageCode}</span>
-            </div>
-          )}
-
-          {/* Reference Identifiers */}
-          {metadata?.reference_identifiers && metadata.reference_identifiers.length > 0 && (
-            <div className="flex flex-col gap-1 mt-1">
-              <span className="text-[12px] font-bold text-slate-800 dark:text-theme-text-muted uppercase tracking-wider">Reference Keys</span>
-              <div className="flex flex-wrap gap-1">
-                {metadata.reference_identifiers.map(([key, val], idx) => (
-                  <div key={idx} className="px-1.5 py-0.5 bg-slate-100 dark:bg-theme-btn-bg border border-slate-200 dark:border-theme-border rounded-lg text-[12px] font-mono flex gap-1 items-center select-all">
-                    <span className="text-slate-800 dark:text-theme-text-muted text-[12px] uppercase font-sans font-extrabold">{key}:</span>
-                    <span className="text-slate-900 dark:text-teal-300 font-bold">{val}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </CollapsibleSection>
   )
@@ -612,20 +668,21 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
 })
 ScientificPropertyTable.displayName = 'ScientificPropertyTable'
 
-// 4. LayerList
+// 4. LayerList (unified Horizon Table + Embedded Depth Chart)
 interface LayerListProps {
   layers: SoilLayer[]
   activeLayerIndex: number | null
   onLayerSelect: (index: number | null) => void
 }
 
-/** Horizon selector honoring cm/in depth units and property breakdown table. */
+/** Unified depth horizon card combining horizon measurements, snapshot KPIs, and depth profile chart. */
 export const LayerList: React.FC<LayerListProps> = React.memo(({
   layers,
   activeLayerIndex,
   onLayerSelect,
 }) => {
   const depthUnits = useGlobalStore((s) => s.depthUnits)
+  const [horizonView, setHorizonView] = useState<'table' | 'chart'>('table')
 
   if (!layers || layers.length === 0) {
     return (
@@ -638,58 +695,114 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
   const selectedLayer = activeLayerIndex !== null ? layers[activeLayerIndex] : null
   const terminalDepthCm = layers[layers.length - 1].bottom_depth_cm
   const isShallowProfile = terminalDepthCm < 200
+  const quickPh = selectedLayer?.measurements?.chemical?.ph
+  const quickOc = selectedLayer?.measurements?.chemical?.organic_carbon
+  const quickAwc = selectedLayer?.measurements?.hydraulic?.available_water_capacity
 
   return (
-    <CollapsibleSection title="Soil Profile & Depth Horizons" sessionKey="gse_collapse_layers">
-      <div className="flex flex-col gap-3 mt-1.5">
-        {/* Depth Horizon Single-Row Selector */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex justify-between items-center">
-            <span className="text-[12px] font-black text-theme-text-muted uppercase tracking-wider block">
-              Select Horizon Depth
-            </span>
-            <span className="text-[11px] font-mono text-slate-900 dark:text-teal-300 font-extrabold uppercase tracking-wider">
-              {layers.length} Horizons
-            </span>
+    <CollapsibleSection title="Depth Horizons & Measurements" sessionKey="gse_collapse_layers">
+      <div className="flex flex-col gap-3 mt-1">
+        {/* View Mode Switcher + Horizon Count */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-mono text-theme-text-muted font-bold uppercase tracking-wider">
+            {layers.length} {layers.length === 1 ? 'Horizon' : 'Horizons'} (D1–D{layers.length})
+          </span>
+          <div className="inline-flex p-0.5 rounded-lg bg-theme-btn-bg border border-theme-border" role="tablist" aria-label="Horizon view mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={horizonView === 'table'}
+              onClick={() => setHorizonView('table')}
+              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                horizonView === 'table'
+                  ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200'
+                  : 'text-theme-text-muted hover:text-theme-text'
+              }`}
+            >
+              Measurements
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={horizonView === 'chart'}
+              onClick={() => setHorizonView('chart')}
+              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                horizonView === 'chart'
+                  ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200'
+                  : 'text-theme-text-muted hover:text-theme-text'
+              }`}
+            >
+              Depth Chart
+            </button>
           </div>
-          <div className="flex flex-wrap justify-center items-center gap-1.5 w-full">
-            {layers.map((layer: SoilLayer, idx: number) => {
-              const isActive = idx === activeLayerIndex
-              const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  aria-pressed={isActive}
-                  aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
-                  onClick={() => onLayerSelect(isActive ? null : idx)}
-                  className={`py-1.5 px-2.5 rounded-lg border text-center transition-all duration-200 cursor-pointer select-none font-mono text-[12px] whitespace-nowrap hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                    isActive
-                      ? 'bg-slate-900 text-white border-slate-900 font-extrabold shadow-md ring-1 ring-slate-900 dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200 dark:ring-teal-400/50'
-                      : 'bg-theme-btn-bg border-theme-border text-theme-text hover:text-slate-900 dark:hover:text-teal-300 hover:bg-theme-btn-bg/80 font-semibold'
-                  }`}
-                  title={`Horizon D${idx + 1}: ${intervalLabel}`}
-                >
-                  {intervalLabel}
-                </button>
-              )
-            })}
-          </div>
-          {isShallowProfile && (
-            <div className="mt-1 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-300 text-[11px] font-semibold text-center">
-              Profile terminates at {formatTerminalDepth(terminalDepthCm, depthUnits)} (shallow / bedrock limit)
-            </div>
-          )}
         </div>
 
-        {/* Property Table */}
-        {selectedLayer ? (
-          <div className="transition-all duration-200 ease-in-out">
+        {/* Depth Horizon Single-Row Selector */}
+        <div className="flex flex-wrap items-center gap-1.5 w-full">
+          {layers.map((layer: SoilLayer, idx: number) => {
+            const isActive = idx === activeLayerIndex
+            const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
+            return (
+              <button
+                key={idx}
+                type="button"
+                aria-pressed={isActive}
+                aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
+                onClick={() => onLayerSelect(isActive ? null : idx)}
+                className={`py-1 px-2 rounded-lg border text-center transition-all duration-150 cursor-pointer select-none font-mono text-[11.5px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  isActive
+                    ? 'bg-stone-900 text-white border-stone-900 font-extrabold shadow-sm dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
+                    : 'bg-theme-btn-bg border-theme-border text-theme-text hover:bg-theme-btn-bg/80 font-semibold'
+                }`}
+                title={`Horizon D${idx + 1}: ${intervalLabel}`}
+              >
+                {intervalLabel}
+              </button>
+            )
+          })}
+        </div>
+
+        {isShallowProfile && (
+          <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-300 text-[11px] font-semibold text-center">
+            Profile terminates at {formatTerminalDepth(terminalDepthCm, depthUnits)} (shallow / bedrock limit)
+          </div>
+        )}
+
+        {horizonView === 'chart' ? (
+          <SoilDepthProfileChart
+            layers={layers}
+            activeLayerIndex={activeLayerIndex}
+            onSelectLayer={(idx) => onLayerSelect(idx)}
+            embedded
+          />
+        ) : selectedLayer ? (
+          <div className="flex flex-col gap-2.5">
+            {/* Compact 3-Metric Quick Snapshot Strip */}
+            <div className="grid grid-cols-3 gap-1.5">
+              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">pH (H₂O)</div>
+                <div className="font-mono text-[13px] font-extrabold text-theme-text">
+                  {typeof quickPh === 'number' ? quickPh.toFixed(1) : '—'}
+                </div>
+              </div>
+              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">Org. C</div>
+                <div className="font-mono text-[13px] font-extrabold text-theme-text">
+                  {typeof quickOc === 'number' ? `${quickOc.toFixed(2)}%` : '—'}
+                </div>
+              </div>
+              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">AWC</div>
+                <div className="font-mono text-[13px] font-extrabold text-theme-text">
+                  {typeof quickAwc === 'number' ? `${Math.round(quickAwc)} mm` : '—'}
+                </div>
+              </div>
+            </div>
             <ScientificPropertyTable layer={selectedLayer} />
           </div>
         ) : (
           <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
-            Select a depth button above to explore scientific measurements.
+            Select a depth horizon above to inspect measurements.
           </div>
         )}
       </div>
@@ -703,133 +816,82 @@ interface ClassificationCardProps {
   profile: SoilProfile
 }
 
-/** Displays soil taxonomy standards (WRB, FAO90, national), hydrology, and land limitations. */
+/** Displays deduplicated soil taxonomy standards, hydrologic context, and land limitations. */
 export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(({ profile }) => {
   const classification = profile.classification
   const hydro = profile.hydrologic_context
   const limitations = profile.land_limitations
 
-  return (
-    <CollapsibleSection title="Soil Classification & Context" sessionKey="gse_collapse_class">
-      <div className="flex flex-col gap-3 mt-1.5">
-        {/* Taxonomy Section */}
-        <div className="flex flex-col gap-3">
-          <div className="flex items-start justify-between gap-3 pb-1.5 border-b border-theme-border-sec">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[12px] text-theme-text-muted font-bold uppercase tracking-wider">Taxonomic Name</span>
-              <div className="text-theme-text font-black text-[13px] select-all leading-normal">{classification.class_name}</div>
-            </div>
-            {classification.codes.class_symbol && (
-              <div className="flex flex-col items-end gap-0.5">
-                <span className="text-[12px] text-theme-text-muted font-bold uppercase tracking-wider">Symbol</span>
-                <span className="px-2 py-0.5 bg-slate-100 dark:bg-teal-500/10 text-slate-900 dark:text-teal-300 font-mono font-bold text-[12px] rounded-lg border border-slate-300 dark:border-teal-500/25">{classification.codes.class_symbol}</span>
-              </div>
-            )}
-          </div>
+  const taxonomyRows = [
+    classification.wrb4_name && classification.wrb4_name !== classification.class_name
+      ? { label: 'WRB 2022 (4th Ed)', value: classification.wrb4_name }
+      : { label: 'WRB 2022 (4th Ed)', value: undefined },
+    { label: 'WRB 2006 (2nd Ed)', value: classification.wrb2_name },
+    { label: 'FAO 1990', value: classification.fao90_name },
+    { label: 'WRB Phase', value: classification.wrb_phase_name },
+    { label: 'National Class', value: classification.national_classification },
+  ].filter((r): r is { label: string; value: string } => Boolean(r.value))
 
-          <div className="flex flex-col gap-1.5 text-[13px]">
-            {classification.taxonomy_standard && (
-              <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Standard</span>
-                <span className="font-semibold text-theme-text text-right">{classification.taxonomy_standard}</span>
-              </div>
-            )}
-            {classification.wrb4_name && (
-              <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB 2022 (4th Ed)</span>
-                <span className="font-semibold text-theme-text text-right">{classification.wrb4_name}</span>
-              </div>
-            )}
-            {classification.wrb2_name && (
-              <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB 2006 (2nd Ed)</span>
-                <span className="font-semibold text-theme-text text-right">{classification.wrb2_name}</span>
-              </div>
-            )}
-            {classification.fao90_name && (
-              <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">FAO 1990</span>
-                <span className="font-semibold text-theme-text text-right">{classification.fao90_name}</span>
-              </div>
-            )}
-            {classification.wrb_phase_name && (
-              <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">WRB Phase</span>
-                <span className="font-semibold text-theme-text text-right">{classification.wrb_phase_name}</span>
-              </div>
-            )}
-            {classification.national_classification && (
-              <div className="flex justify-between items-center py-0.5">
-                <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">National Class</span>
-                <span className="font-semibold text-theme-text text-right">{classification.national_classification}</span>
-              </div>
-            )}
+  const hydroRows = [
+    { label: 'Drainage Class', value: hydro?.drainage_description },
+    { label: 'Water Regime', value: hydro?.water_regime_description },
+    { label: 'Impermeable Horizon', value: hydro?.impermeable_layer_description },
+  ].filter((r) => Boolean(r.value))
+
+  const limitRows = [
+    { label: 'Root Depth Limit', value: limitations?.root_depth_description },
+    { label: 'Root Obstacles', value: limitations?.root_obstacles_description },
+    { label: 'Phase 1', value: limitations?.phase1_description },
+    { label: 'Phase 2', value: limitations?.phase2_description },
+    { label: 'Additional Limitation', value: limitations?.additional_property_description },
+  ].filter((r) => Boolean(r.value))
+
+  return (
+    <CollapsibleSection title="Classification, Hydrology & Limits" sessionKey="gse_collapse_class">
+      <div className="flex flex-col gap-3 mt-1">
+        <div className="flex items-start justify-between gap-3 pb-1.5 border-b border-theme-border-sec">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[11px] text-theme-text-muted font-bold uppercase tracking-wider">
+              {classification.taxonomy_standard || 'Taxonomy'}
+            </span>
+            <div className="text-theme-text font-extrabold text-[13.5px] select-all leading-snug">
+              {classification.class_name}
+            </div>
           </div>
+          {classification.codes.class_symbol && (
+            <span className="px-2 py-0.5 bg-theme-btn-bg text-theme-text font-mono font-bold text-[12px] rounded-lg border border-theme-border shrink-0">
+              {classification.codes.class_symbol}
+            </span>
+          )}
         </div>
 
-        {/* Hydrology Section */}
-        {hydro && (
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
-            <h3 className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">Hydrologic Context</h3>
-            <div className="flex flex-col gap-1 text-[13px]">
-              {hydro.drainage_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Drainage Class</span>
-                  <span className="font-semibold text-theme-text text-right">{hydro.drainage_description}</span>
-                </div>
-              )}
-              {hydro.water_regime_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Water Regime</span>
-                  <span className="font-semibold text-theme-text text-right">{hydro.water_regime_description}</span>
-                </div>
-              )}
-              {hydro.impermeable_layer_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Impermeable Horizon</span>
-                  <span className="font-semibold text-theme-text text-right">{hydro.impermeable_layer_description}</span>
-                </div>
-              )}
-            </div>
+        {taxonomyRows.length > 0 && (
+          <div className="flex flex-col gap-1">
+            {taxonomyRows.map((row) => (
+              <MetaRow key={row.label} label={row.label} value={row.value} />
+            ))}
           </div>
         )}
 
-        {/* Land Limitations Section */}
-        {limitations && (
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
-            <h3 className="text-[12px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">Limiting Factors</h3>
-            <div className="flex flex-col gap-1 text-[13px]">
-              {limitations.root_depth_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Root Depth Limit</span>
-                  <span className="font-semibold text-theme-text text-right">{limitations.root_depth_description}</span>
-                </div>
-              )}
-              {limitations.root_obstacles_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Root Obstacles</span>
-                  <span className="font-semibold text-theme-text text-right">{limitations.root_obstacles_description}</span>
-                </div>
-              )}
-              {limitations.phase1_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Phase 1</span>
-                  <span className="font-semibold text-theme-text text-right">{limitations.phase1_description}</span>
-                </div>
-              )}
-              {limitations.phase2_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Phase 2</span>
-                  <span className="font-semibold text-theme-text text-right">{limitations.phase2_description}</span>
-                </div>
-              )}
-              {limitations.additional_property_description && (
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-theme-text-muted text-[12px] uppercase font-bold tracking-wider">Additional limitation</span>
-                  <span className="font-semibold text-theme-text text-right">{limitations.additional_property_description}</span>
-                </div>
-              )}
-            </div>
+        {hydroRows.length > 0 && (
+          <div className="flex flex-col gap-1 pt-2 border-t border-theme-border-sec">
+            <h3 className="text-[11px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">
+              Hydrologic Context
+            </h3>
+            {hydroRows.map((row) => (
+              <MetaRow key={row.label} label={row.label} value={row.value} />
+            ))}
+          </div>
+        )}
+
+        {limitRows.length > 0 && (
+          <div className="flex flex-col gap-1 pt-2 border-t border-theme-border-sec">
+            <h3 className="text-[11px] text-theme-text-muted font-extrabold uppercase tracking-wider mb-0.5">
+              Limiting Factors
+            </h3>
+            {limitRows.map((row) => (
+              <MetaRow key={row.label} label={row.label} value={row.value} />
+            ))}
           </div>
         )}
       </div>
@@ -883,6 +945,7 @@ export interface SoilDepthProfileChartProps {
   layers: SoilLayer[]
   activeLayerIndex?: number | null
   onSelectLayer: (index: number) => void
+  embedded?: boolean
 }
 
 /** Pure-SVG interactive stratigraphic column (D1-D7) and depth property trend chart. */
@@ -890,6 +953,7 @@ export const SoilDepthProfileChart: React.FC<SoilDepthProfileChartProps> = React
   layers,
   activeLayerIndex = null,
   onSelectLayer,
+  embedded = false,
 }) => {
   const [selectedMetricKey, setSelectedMetricKey] = useState<ProfileChartPropertyKey>('organic_carbon')
   const depthUnits = useGlobalStore((s) => s.depthUnits)
@@ -976,9 +1040,8 @@ export const SoilDepthProfileChart: React.FC<SoilDepthProfileChartProps> = React
   const terminalDepthCm = layers[layers.length - 1].bottom_depth_cm
   const isShallowProfile = terminalDepthCm < 200
 
-  return (
-    <CollapsibleSection title="Depth Profile Visualization" sessionKey="gse_collapse_depth_chart">
-      <div className="flex flex-col gap-2.5 mt-1">
+  const content = (
+    <div className="flex flex-col gap-2.5 mt-1">
         {/* Property Metric Selector */}
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={selectId} className="text-[11px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
@@ -1195,12 +1258,19 @@ export const SoilDepthProfileChart: React.FC<SoilDepthProfileChartProps> = React
           )}
         </div>
 
-        {isShallowProfile && (
+        {isShallowProfile && !embedded && (
           <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-300 text-[11px] font-semibold text-center">
             Profile terminates at {formatTerminalDepth(terminalDepthCm, depthUnits)} (shallow / bedrock limit)
           </div>
         )}
-      </div>
+    </div>
+  )
+
+  if (embedded) return content
+
+  return (
+    <CollapsibleSection title="Depth Profile Visualization" sessionKey="gse_collapse_depth_chart">
+      {content}
     </CollapsibleSection>
   )
 })

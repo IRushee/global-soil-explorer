@@ -53,17 +53,11 @@ import {
 const ObservationSummary = lazy(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.ObservationSummary }))
 )
-const ProfileSelector = lazy(() =>
-  import('../components/ScientificPanelComponents').then((m) => ({ default: m.ProfileSelector }))
-)
 const LayerList = lazy(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.LayerList }))
 )
 const ClassificationCard = lazy(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.ClassificationCard }))
-)
-const SoilDepthProfileChart = lazy(() =>
-  import('../components/ScientificPanelComponents').then((m) => ({ default: m.SoilDepthProfileChart }))
 )
 const SiteComparisonCard = lazy(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.SiteComparisonCard }))
@@ -1269,7 +1263,7 @@ export const AppShell: React.FC = () => {
     const activeProfile = profiles[activeProfileIndex] || profiles[0]
 
     return (
-      <div className="flex-1 p-5 text-theme-text-sec text-[15px] flex flex-col gap-5 overflow-y-auto select-none relative">
+      <div className="flex-1 p-4 text-theme-text-sec text-[14px] flex flex-col gap-3.5 overflow-y-auto select-none relative">
         {error && activeObservation && (
           <div
             role="alert"
@@ -1293,6 +1287,9 @@ export const AppShell: React.FC = () => {
               observation={activeObservation}
               selectedCoordinate={selectedCoordinate}
               datasetId={activeDatasetId}
+              profiles={profiles}
+              activeProfileIndex={activeProfileIndex}
+              onProfileChange={handleProfileChange}
             />
           )}
 
@@ -1307,31 +1304,15 @@ export const AppShell: React.FC = () => {
             />
           )}
 
-          {profiles.length > 0 && (
-            <ProfileSelector
-              profiles={profiles}
-              activeIndex={activeProfileIndex}
-              onChange={handleProfileChange}
-            />
-          )}
-
           {activeProfile ? (
-            <div className="flex flex-col gap-4">
-              <ClassificationCard profile={activeProfile} />
-
+            <div className="flex flex-col gap-3.5">
               <LayerList
                 layers={activeProfile.layers || []}
                 activeLayerIndex={activeLayerIndex}
                 onLayerSelect={handleLayerSelect}
               />
 
-              {activeProfile.layers && activeProfile.layers.length > 0 && (
-                <SoilDepthProfileChart
-                  layers={activeProfile.layers}
-                  activeLayerIndex={activeLayerIndex}
-                  onSelectLayer={(idx) => handleLayerSelect(idx)}
-                />
-              )}
+              <ClassificationCard profile={activeProfile} />
             </div>
           ) : (
             !loading && <div className="text-[13px] text-theme-text-muted italic">No profile data available.</div>

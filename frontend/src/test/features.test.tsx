@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useGlobalStore } from '../store'
 import {
@@ -324,16 +324,18 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     )
     expect(screen.getAllByText('C — Temperate').length).toBe(2)
 
-    render(<SiteComparisonCard pinnedObservation={SAMPLE_OBS} activeObservation={COMPARE_OBS} />)
-    expect(screen.getByText(/Fluvisols/)).toBeInTheDocument()
-    expect(screen.getByText(/Luvisols/)).toBeInTheDocument()
+    const comparisonView = render(
+      <SiteComparisonCard pinnedObservation={SAMPLE_OBS} activeObservation={COMPARE_OBS} />
+    )
+    expect(within(comparisonView.container).getByText(/Fluvisols/)).toBeInTheDocument()
+    expect(within(comparisonView.container).getByText(/^Luvisols/)).toBeInTheDocument()
     // pH delta: 6.4 - 7.4 = -1.00
-    expect(screen.getByText('-1.00')).toBeInTheDocument()
+    expect(within(comparisonView.container).getByText('-1.00')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Subsoil \(D2\)/i }))
-    expect(screen.getByText('AWC (Rootable)')).toBeInTheDocument()
-    expect(screen.getByText('150 mm')).toBeInTheDocument()
-    expect(screen.getByText('175 mm')).toBeInTheDocument()
+    fireEvent.click(within(comparisonView.container).getByRole('button', { name: /Subsoil \(D2\)/i }))
+    expect(within(comparisonView.container).getByText('AWC (Rootable)')).toBeInTheDocument()
+    expect(within(comparisonView.container).getByText('150 mm')).toBeInTheDocument()
+    expect(within(comparisonView.container).getByText('175 mm')).toBeInTheDocument()
   })
 
   test('MapLibreRenderer creates valid vector sources (no invalid tileSize: 256) and LayerLegendPanel toggles on row click', () => {
@@ -521,5 +523,55 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(csv).toContain("-3.119,-60.0217")
     expect(csv).toContain("'=cmd|'/C calc'!A0")
     expect(csv).toContain("'+MALICIOUS")
+  })
+
+  test('Consolidated ObservationSummary & LayerList switch components and Depth Chart cleanly without duplicates', () => {
+    const profileChangeSpy = vi.fn()
+    const multiObs: SoilObservation = {
+      ...SAMPLE_OBS,
+      metadata: {
+        ...SAMPLE_OBS.metadata!,
+        dataset_version: 'v2.0',
+        reference_identifiers: [
+          ['SMU_ID', '12345'],
+          ['HWSD2_SMU_ID', '12345'],
+        ],
+      },
+      profiles: [
+        SAMPLE_OBS.profiles[0],
+        {
+          ...COMPARE_OBS.profiles[0],
+          sequence_index: 2,
+          composition_share: 20,
+        },
+      ],
+    }
+
+    render(
+      <ObservationSummary
+        observation={multiObs}
+        selectedCoordinate={multiObs.coordinate}
+        datasetId="hwsd_v2"
+        profiles={multiObs.profiles}
+        activeProfileIndex={0}
+        onProfileChange={profileChangeSpy}
+      />
+    )
+    expect(screen.getAllByText('12345').length).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: /^Luvisols/i }))
+    expect(profileChangeSpy).toHaveBeenCalledWith(1)
+
+    render(
+      <LayerList
+        layers={SAMPLE_OBS.profiles[0].layers}
+        activeLayerIndex={0}
+        onLayerSelect={vi.fn()}
+      />
+    )
+    expect(screen.getByText('7.4')).toBeInTheDocument()
+    expect(screen.getByText('150 mm')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Depth Chart' }))
+    expect(screen.getByLabelText(/Property Trend/i)).toBeInTheDocument()
+    expect(screen.getAllByText('Profile terminates at 40 cm (shallow / bedrock limit)').length).toBe(1)
   })
 })
