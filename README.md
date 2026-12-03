@@ -1,5 +1,7 @@
 # Global Soil Explorer
 
+**Live App:** [gsoil.vercel.app](https://gsoil.vercel.app)
+
 ---
 
 ## Repository Metadata

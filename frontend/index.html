@@ -4,10 +4,64 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Global Soil Explorer — HWSD v2.0 Web GIS</title>
+    <title>Global Soil Explorer — Interactive World Soil Map (HWSD v2.0)</title>
+    <meta
+      name="description"
+      content="Explore global soil properties, texture, pH, organic carbon, nutrients, and vertical depth profiles worldwide using FAO HWSD v2.0 in an interactive Web GIS."
+    />
+    <meta
+      name="keywords"
+      content="Global Soil Explorer, gsoil, world soil map, HWSD v2.0, soil pH, organic carbon, soil texture, Web GIS, FAO soil database, soil depth profile"
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://gsoil.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Global Soil Explorer" />
+    <meta property="og:url" content="https://gsoil.vercel.app/" />
+    <meta
+      property="og:title"
+      content="Global Soil Explorer — Interactive World Soil Map (HWSD v2.0)"
+    />
+    <meta
+      property="og:description"
+      content="Interactive Web GIS for exploring global soil classes, pH, organic carbon, clay/sand/silt texture, and vertical depth profiles from FAO HWSD v2.0."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="Global Soil Explorer — Interactive World Soil Map"
+    />
+    <meta
+      name="twitter:description"
+      content="Explore global soil properties and multi-depth profiles anywhere on Earth with HWSD v2.0."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Global Soil Explorer",
+        "alternateName": "gsoil",
+        "url": "https://gsoil.vercel.app/",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "description": "Open-source Web GIS platform for exploring global soil datasets (FAO HWSD v2.0), including soil texture, pH, organic carbon, nutrients, and vertical depth profiles.",
+        "sameAs": "https://github.com/IRushee/global-soil-explorer"
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>Global Soil Explorer — Interactive World Soil Map (HWSD v2.0)</h1>
+        <p>
+          Explore FAO Harmonized World Soil Database (HWSD v2.0) layers, soil pH,
+          organic carbon, sand/silt/clay fractions, drainage, and vertical depth
+          profiles across the globe. Enable JavaScript to run the interactive Web GIS map.
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

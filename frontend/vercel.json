@@ -5,9 +5,22 @@
       "VITE_TILE_BASE_URL": "https://global-soil-explorer.irushee.workers.dev/v1/tiles"
     }
   },
-  "rewrites": [
+  "redirects": [
     {
       "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "global-soil-explorer-web.vercel.app"
+        }
+      ],
+      "destination": "https://gsoil.vercel.app/$1",
+      "permanent": true
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!robots\\.txt|sitemap\\.xml).*)",
       "destination": "/index.html"
     }
   ]
