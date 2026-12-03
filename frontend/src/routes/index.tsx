@@ -14,6 +14,12 @@ const PrivacyPage = lazy(() =>
 const SecurityPage = lazy(() =>
   import('../layouts/InfoPages').then((m) => ({ default: m.SecurityPage }))
 )
+const ContributionsPage = lazy(() =>
+  import('../layouts/InfoPages').then((m) => ({ default: m.ContributionsPage }))
+)
+const AcknowledgementsPage = lazy(() =>
+  import('../layouts/InfoPages').then((m) => ({ default: m.AcknowledgementsPage }))
+)
 
 const lazyRoute = (element: React.ReactNode) => (
   <Suspense fallback={<div className="h-screen w-screen bg-theme-bg" />}>{element}</Suspense>
@@ -27,6 +33,18 @@ const router = createBrowserRouter([
   {
     path: '/history',
     element: lazyRoute(<HistoryPage />),
+  },
+  {
+    path: '/contributions',
+    element: lazyRoute(<ContributionsPage />),
+  },
+  {
+    path: '/acknowledgements',
+    element: lazyRoute(<AcknowledgementsPage />),
+  },
+  {
+    path: '/license',
+    element: lazyRoute(<AcknowledgementsPage />),
   },
   {
     path: '/privacy',

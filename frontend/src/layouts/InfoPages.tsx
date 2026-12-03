@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Globe, History, Lock, ShieldCheck, Bot } from 'lucide-react'
+import { ArrowLeft, Globe, History, Lock, ShieldCheck, Bot, Award, GitPullRequest } from 'lucide-react'
 
 interface InfoPageLayoutProps {
   title: string
@@ -35,6 +35,12 @@ const InfoPageLayout: React.FC<InfoPageLayoutProps> = ({
           <nav aria-label="Site documentation" className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
             <Link to="/history" className="hover:text-teal-400 transition-colors">
               History
+            </Link>
+            <Link to="/acknowledgements" className="hover:text-teal-400 transition-colors">
+              Acknowledgements &amp; License
+            </Link>
+            <Link to="/contributions" className="hover:text-teal-400 transition-colors">
+              Contributions
             </Link>
             <Link to="/privacy" className="hover:text-teal-400 transition-colors">
               Privacy Policy
@@ -227,10 +233,83 @@ export const SecurityPage: React.FC = () => (
     <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
       <h2 className="text-base font-semibold text-white">Security Posture &amp; Scope</h2>
       <ul className="list-disc pl-5 flex flex-col gap-1">
-        <li>Strict HTTPS transport (HSTS preload), <code>X-Content-Type-Options: nosniff</code>, and <code>SAMEORIGIN</code> framing policy</li>
+        <li>Strict HTTPS (HSTS preload), Content-Security-Policy (no inline script execution), COOP isolation, and <code>X-Content-Type-Options: nosniff</code></li>
         <li>Read-only public FAO HWSD v2.0 spatial queries with no server-side session state or PII database</li>
         <li>Open-source MIT codebase auditable on GitHub</li>
       </ul>
+    </section>
+  </InfoPageLayout>
+)
+
+export const ContributionsPage: React.FC = () => (
+  <InfoPageLayout
+    title="Contributions"
+    metaTitle="Contributions — Global Soil Explorer"
+    subtitle="How soil scientists, GIS developers, and open-source contributors can participate."
+    icon={<GitPullRequest className="w-6 h-6" />}
+  >
+    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-white">Contribution Principles</h2>
+      <ul className="list-disc pl-5 flex flex-col gap-1">
+        <li>Preserve scientific fidelity: never fabricate soil attributes or interpolate ocean/no-data pixels.</li>
+        <li>Keep <code>data/raw/</code> unmodified and maintain full type hints + test coverage.</li>
+        <li>Report security bugs privately via <Link to="/security" className="text-teal-400 underline">Security Policy</Link>.</li>
+      </ul>
+    </section>
+
+    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-white">Workflow &amp; Repository Guide</h2>
+      <p>
+        Fork{' '}
+        <a
+          href="https://github.com/IRushee/global-soil-explorer"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-teal-400 underline hover:text-teal-300"
+        >
+          IRushee/global-soil-explorer
+        </a>
+        , run <code>pytest tests/</code> and <code>npm run lint &amp;&amp; npm test -- --run &amp;&amp; npm run build</code>, and follow the checklist in <code>CONTRIBUTING.md</code>. Submitted contributions are licensed under the project MIT License.
+      </p>
+    </section>
+  </InfoPageLayout>
+)
+
+export const AcknowledgementsPage: React.FC = () => (
+  <InfoPageLayout
+    title="Acknowledgements &amp; License"
+    metaTitle="Acknowledgements & License — Global Soil Explorer"
+    subtitle="Scientific dataset citations, open-source software credits, and MIT License."
+    icon={<Award className="w-6 h-6" />}
+  >
+    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-white">Scientific Data &amp; Geodata Credits</h2>
+      <ul className="list-disc pl-5 flex flex-col gap-1.5">
+        <li>
+          <strong>FAO &amp; IIASA</strong>: Harmonized World Soil Database v2.0 (HWSD v2.0), WRB 2022 taxonomy, Köppen-Geiger context, and USDA texture standards.
+        </li>
+        <li>
+          <strong>OpenStreetMap Contributors &amp; Komoot Photon</strong>: Worldwide street map tiles and open geocoding search.
+        </li>
+        <li>
+          <strong>Esri</strong>: World Imagery &amp; World Shaded Relief basemap tiles.
+        </li>
+      </ul>
+    </section>
+
+    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-white">Open-Source Software Stack</h2>
+      <p>
+        Built with <strong>MapLibre GL JS</strong>, <strong>React</strong>, <strong>TypeScript</strong>, <strong>Vite</strong>, <strong>Tailwind CSS</strong>, <strong>Zustand</strong>, <strong>TanStack Query</strong>, <strong>FastAPI</strong>, <strong>Shapely</strong>, <code>mapbox-vector-tile</code>, and <strong>SQLite</strong>.
+      </p>
+    </section>
+
+    <section className="p-4 rounded-xl border border-slate-800 bg-slate-900/50 flex flex-col gap-2">
+      <h2 className="text-base font-semibold text-white">MIT License</h2>
+      <p className="text-slate-400 text-xs">Copyright (c) 2026 Rushee Inapakurthi</p>
+      <p>
+        Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files, to deal in the Software without restriction (including use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies), subject to including the above copyright notice and this permission notice. Provided &ldquo;as is&rdquo;, without warranty of any kind.
+      </p>
     </section>
   </InfoPageLayout>
 )

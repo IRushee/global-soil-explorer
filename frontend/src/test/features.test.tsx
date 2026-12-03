@@ -3,7 +3,13 @@ import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useGlobalStore } from '../store'
-import { HistoryPage, PrivacyPage, SecurityPage } from '../layouts/InfoPages'
+import {
+  AcknowledgementsPage,
+  ContributionsPage,
+  HistoryPage,
+  PrivacyPage,
+  SecurityPage,
+} from '../layouts/InfoPages'
 import { PluginProvider } from '../providers/PluginProvider'
 import { studyAreaRegistry } from '../services/studyArea'
 import { apiClient } from '../api/client'
@@ -478,6 +484,22 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       'href',
       '/.well-known/security.txt'
     )
+
+    rerender(
+      <MemoryRouter>
+        <ContributionsPage />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('heading', { name: /^Contributions$/i })).toBeInTheDocument()
+    expect(screen.getByText(/CONTRIBUTING\.md/i)).toBeInTheDocument()
+
+    rerender(
+      <MemoryRouter>
+        <AcknowledgementsPage />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('heading', { name: /Acknowledgements & License/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /MIT License/i })).toBeInTheDocument()
   })
 
   test('observationToCsv neutralizes spreadsheet formula injection while keeping negative numbers numeric', () => {

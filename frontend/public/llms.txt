@@ -10,6 +10,8 @@ License: MIT
 
 - [Interactive Soil Map](https://gsoil.vercel.app/): Main MapLibre GL JS (3D Globe / EPSG:3857 Mercator) explorer with 23 scientific map layers, point queries, depth profiles, site comparison, and zonal statistics.
 - [Project & Dataset History](https://gsoil.vercel.app/history): Release milestones and FAO HWSD v2.0 scientific lineage.
+- [Contributions](https://gsoil.vercel.app/contributions): Contribution guidelines, local test setup, and scientific fidelity rules.
+- [Acknowledgements & License](https://gsoil.vercel.app/acknowledgements): FAO/IIASA HWSD v2.0 attribution, open-source software credits, and MIT License terms.
 - [Privacy Policy](https://gsoil.vercel.app/privacy): Zero-cookie local storage policy and external tile/geocoding endpoints.
 - [Security Policy](https://gsoil.vercel.app/security): Vulnerability disclosure process, scope, and read-only architecture overview.
 - [RFC 9116 security.txt](https://gsoil.vercel.app/.well-known/security.txt): Machine-readable security contact and policy.

@@ -1,6 +1,6 @@
 # Global Soil Explorer
 
-**Live App:** [gsoil.vercel.app](https://gsoil.vercel.app) · [History](https://gsoil.vercel.app/history) · [Privacy](https://gsoil.vercel.app/privacy) · [Security](./SECURITY.md) · [AI Context (`llms.txt`)](https://gsoil.vercel.app/llms.txt)
+**Live App:** [gsoil.vercel.app](https://gsoil.vercel.app) · [History](https://gsoil.vercel.app/history) · [Acknowledgements](https://gsoil.vercel.app/acknowledgements) · [Contributing](./CONTRIBUTING.md) · [Privacy](https://gsoil.vercel.app/privacy) · [Security](./SECURITY.md) · [License](./LICENSE) · [AI Context (`llms.txt`)](https://gsoil.vercel.app/llms.txt)
 
 ---
 
@@ -53,5 +53,13 @@ global-soil-explorer/
 
 ---
 
-## 2. References
+## 2. Contributing, Acknowledgements & License
+
+* **Contributing**: Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening issues or Pull Requests. Security reports belong privately in [SECURITY.md](./SECURITY.md).
+* **Scientific Data Acknowledgement**: Soil data and classifications derive from the **FAO / IIASA Harmonized World Soil Database v2.0 (HWSD v2.0)**, WRB 2022 taxonomy, and USDA soil texture standards. Basemap imagery and geocoding are powered by Esri, OpenStreetMap contributors, and Komoot Photon.
+* **Open Source Stack**: Built with FastAPI, SQLite, Shapely, `mapbox-vector-tile`, React, TypeScript, MapLibre GL JS, Zustand, TanStack Query, and Tailwind CSS.
+* **License**: Released under the [MIT License](./LICENSE).
+
+## 3. References
+*   FAO & IIASA (2023). *Harmonized World Soil Database version 2.0 (HWSD v2.0)*.
 *   *Open Source Geospatial Foundation (OSGeo)* guidelines on open GIS standards and source repository organization.

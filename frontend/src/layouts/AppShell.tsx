@@ -1593,6 +1593,18 @@ export const AppShell: React.FC = () => {
                 >
                   Security Policy
                 </Link>
+                <Link
+                  to="/acknowledgements"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                >
+                  Credits &amp; MIT License
+                </Link>
+                <Link
+                  to="/contributions"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                >
+                  Contributions
+                </Link>
                 <a
                   href="/llms.txt"
                   target="_blank"
