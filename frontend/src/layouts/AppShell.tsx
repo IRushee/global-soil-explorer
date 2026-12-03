@@ -412,21 +412,24 @@ export const AppShell: React.FC = () => {
     }
 
     const savedBasemap = localStorage.getItem('gse_active_basemap')
-    if (savedBasemap) {
+    if (savedBasemap && BASEMAPS.some((b) => b.id === savedBasemap)) {
       store.setBasemap(savedBasemap)
     }
 
-    if (!isNaN(urlLat) && !isNaN(urlLon)) {
+    const isValidLat = (v: number) => Number.isFinite(v) && v >= -90 && v <= 90
+    const isValidLon = (v: number) => Number.isFinite(v) && v >= -180 && v <= 180
+
+    if (isValidLat(urlLat) && isValidLon(urlLon)) {
       store.setCenter([urlLon, urlLat])
     }
-    if (!isNaN(urlZoom)) {
+    if (Number.isFinite(urlZoom) && urlZoom >= 0 && urlZoom <= 22) {
       store.setZoom(urlZoom)
     }
 
     const selectedLat = parseFloat(params.get('selected_lat') || '')
     const selectedLon = parseFloat(params.get('selected_lon') || '')
     let initialTimer: ReturnType<typeof setTimeout> | null = null
-    if (!isNaN(selectedLat) && !isNaN(selectedLon)) {
+    if (isValidLat(selectedLat) && isValidLon(selectedLon)) {
       const coord = { latitude: selectedLat, longitude: selectedLon }
       initialTimer = setTimeout(() => {
         store.setSelectedCoordinate(coord)

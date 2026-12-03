@@ -479,4 +479,25 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       '/.well-known/security.txt'
     )
   })
+
+  test('observationToCsv neutralizes spreadsheet formula injection while keeping negative numbers numeric', () => {
+    const poisonedObs: SoilObservation = {
+      ...SAMPLE_OBS,
+      coordinate: { latitude: -3.119, longitude: -60.0217 },
+      environmental_context: { koppen_climate: "=cmd|'/C calc'!A0" },
+      profiles: [
+        {
+          ...SAMPLE_OBS.profiles[0],
+          classification: {
+            ...SAMPLE_OBS.profiles[0].classification,
+            class_name: '+MALICIOUS',
+          },
+        },
+      ],
+    }
+    const csv = observationToCsv(poisonedObs)
+    expect(csv).toContain("-3.119,-60.0217")
+    expect(csv).toContain("'=cmd|'/C calc'!A0")
+    expect(csv).toContain("'+MALICIOUS")
+  })
 })

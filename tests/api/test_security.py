@@ -56,10 +56,14 @@ def test_security_headers_present(client: TestClient) -> None:
     assert response.headers.get("X-Frame-Options") == "DENY"
     assert response.headers.get("X-XSS-Protection") == "1; mode=block"
     assert response.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    assert (
+        response.headers.get("Permissions-Policy")
+        == "camera=(), microphone=(), geolocation=()"
+    )
 
 
 def test_cors_headers(client: TestClient) -> None:
-    """Verify CORS preflight headers respond safely."""
+    """Verify CORS preflight headers respond safely without credentials."""
     response = client.options(
         "/v1/health",
         headers={
@@ -69,6 +73,7 @@ def test_cors_headers(client: TestClient) -> None:
     )
     assert response.status_code == 200
     assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert response.headers.get("access-control-allow-credentials") != "true"
 
 
 def test_sql_identifier_validation() -> None:

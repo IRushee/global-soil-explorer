@@ -394,10 +394,10 @@ def get_soil(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
-    except (ValueError, TypeError) as e:
+    except (ValueError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid parameter format: {e}",
+            detail="Invalid coordinate parameter format.",
         )
 
     # 2. Invoke application service to query the coordinates pipeline

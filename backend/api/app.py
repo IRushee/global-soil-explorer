@@ -172,6 +172,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         return response
 
 
@@ -191,12 +192,11 @@ def create_app() -> FastAPI:
         "ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     )
     allowed_origins = [o.strip() for o in cors_origins_raw.split(",") if o.strip()]
-    allow_credentials = "*" not in allowed_origins
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
-        allow_credentials=allow_credentials,
+        allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
     )

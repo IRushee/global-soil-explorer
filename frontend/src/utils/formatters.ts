@@ -90,8 +90,13 @@ export function observationToCsv(obs: SoilObservation): string {
 
   const escapeCsv = (val: unknown): string => {
     if (val === null || val === undefined) return ''
-    const str = String(val)
-    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
+    const raw = String(val)
+    // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on non-numeric text cells
+    const safe =
+      typeof val !== 'number' && /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(?:\.\d+)?$/.test(raw)
+        ? `'${raw}`
+        : raw
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
   }
 
   const rows: string[] = [headers.join(',')]

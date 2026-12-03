@@ -18,6 +18,9 @@ COPY data/output/hwsd.db /app/data/output/hwsd.db
 COPY data/output/HWSD2.bilz /app/data/output/HWSD2.bilz
 COPY data/raw/hwsd/HWSD2.hdr /app/data/raw/hwsd/HWSD2.hdr
 
+RUN groupadd --system app && useradd --system --gid app app && chown -R app:app /app
+USER app
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
