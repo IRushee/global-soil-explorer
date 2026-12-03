@@ -561,3 +561,42 @@ def test_repository_and_soil_api_scientific_fixes(
             "smu_id": 101,
             "share_pct": 75.0,
         }
+
+
+def test_overview_stencil_majority_prevents_speck_flip(tmp_path: Path) -> None:
+    """Verify overview z<=4 stencil voting rejects isolated stray pixels."""
+    hdr_path = tmp_path / "dense.hdr"
+    # 256x256 global raster triggers z=0 64x64 3x3 stencil mode (256 > 64*2)
+    hdr_path.write_text(
+        "ncols 256\nnrows 256\nnbits 16\nnodata 65535\n"
+        "ulxmap -180.0\nulymap 90.0\nxdim 1.40625\nydim 0.703125\n"
+    )
+    raw_bil = tmp_path / "dense.bil"
+    pixels = [101] * (256 * 256)
+    # Plant a single stray 1-pixel inclusion (SMU 202) at center (row 128, col 128)
+    pixels[128 * 256 + 128] = 202
+    raw_bil.write_bytes(struct.pack(f"<{256 * 256}H", *pixels))
+    bilz_path = build_bilz_from_raster(raw_bil, hdr_path, tmp_path / "dense.bilz")
+
+    db_path = tmp_path / "dense.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        'CREATE TABLE "HWSD2_LAYERS" ("ID" TEXT PRIMARY KEY, "HWSD2_SMU_ID" INTEGER, '
+        '"SEQUENCE" INTEGER, "LAYER" TEXT, "PH_WATER" REAL)'
+    )
+    conn.execute(
+        'INSERT INTO "HWSD2_LAYERS" VALUES '
+        '("101_1_D1", 101, 1, "D1", 6.5), ("202_1_D1", 202, 1, "D1", 8.9)'
+    )
+    conn.commit()
+    conn.close()
+
+    gen = TileGenerator(bilz_path, db_path)
+    try:
+        ph_cache = gen.load_layer_cache("hwsd_ph", "D1")
+        mvt_z0 = gen.generate_tile(0, 0, 0, {"hwsd_ph": ph_cache})
+        decoded = mapbox_vector_tile.decode(mvt_z0)
+        ids = {f["id"] for f in decoded["soil"]["features"]}
+        assert ids == {101}
+    finally:
+        gen.close()

@@ -70,13 +70,48 @@ _IS_LITTLE_ENDIAN = sys.byteorder == "little"
 _GRID_PROJECTION_CACHE_SIZE = 4096
 
 
-_LOW_ZOOM_64_MAX = 1
-_MID_ZOOM_128_MAX = 3
-_SMOOTH_MIN_ZOOM = 4
+_LOW_ZOOM_64_MAX = 0
+_MID_ZOOM_128_MAX = 4
+_STENCIL_MIN_LAND_VOTES = 3
+
+
+def _vote_stencil_row(
+    pm_row: Any,
+    p0_row: Any,
+    pp_row: Any,
+    rel_cols: list[tuple[int, int, int]],
+    nodata_vals: tuple[int, int],
+) -> list[int | None]:
+    """Compute modal non-nodata SMU per cell over a 3x3 overview raster stencil."""
+    row_vals: list[int | None] = [None] * len(rel_cols)
+    for i, (dm, d0, dp) in enumerate(rel_cols):
+        c_val = p0_row[d0]
+        samples = (
+            pm_row[dm], pm_row[d0], pm_row[dp],
+            p0_row[dm], c_val, p0_row[dp],
+            pp_row[dm], pp_row[d0], pp_row[dp],
+        )
+        if all(s == c_val for s in samples):
+            row_vals[i] = None if c_val in nodata_vals else c_val
+            continue
+
+        counts: dict[int, int] = {}
+        land_hits = 0
+        for s in samples:
+            if s not in nodata_vals:
+                land_hits += 1
+                counts[s] = counts.get(s, 0) + 1
+        if land_hits < _STENCIL_MIN_LAND_VOTES or not counts:
+            row_vals[i] = None
+        else:
+            row_vals[i] = max(
+                counts, key=lambda k: (counts[k], 1 if k == c_val else 0)
+            )
+    return row_vals
 
 
 def _tile_grid_size(z: int) -> int:
-    """Select integer-divisor sampling resolution per zoom for fast overview tiles."""
+    """Select integer-divisor sampling resolution per zoom for consistent tiles."""
     if z <= _LOW_ZOOM_64_MAX:
         return 64
     if z <= _MID_ZOOM_128_MAX:
@@ -927,18 +962,124 @@ class TileGenerator:
 
         return features
 
+    def _extract_smu_rects_stencil(
+        self,
+        row_offsets: list[tuple[int, int, int]],
+        rel_cols: list[tuple[int, int, int]],
+        min_buf_len: int,
+        row_buffers: dict[int, bytes | memoryview],
+    ) -> dict[int, list[tuple[int, int, int, int]]]:
+        """Extract merged SMU rectangles using 3x3 modal stencil per overview cell."""
+        if not row_buffers:
+            return {}
+
+        n_cols = len(rel_cols)
+        nodata_vals = (0, self.nodata)
+        decoded = {
+            r_idx: _decode_uint16_row(buf)
+            for r_idx, buf in row_buffers.items()
+            if buf and len(buf) >= min_buf_len
+        }
+        smu_rects: dict[int, list[tuple[int, int, int, int]]] = defaultdict(list)
+
+        prev_r_triple: tuple[int, int, int] | None = None
+        cached_row_vals: list[int | None] = []
+
+        for j, r_triple in enumerate(row_offsets):
+            rm, r0, rp = r_triple
+            if r_triple == prev_r_triple:
+                row_vals = cached_row_vals
+            else:
+                p0 = decoded.get(r0)
+                if p0 is None:
+                    row_vals = [None] * n_cols
+                else:
+                    pm = decoded.get(rm)
+                    pp = decoded.get(rp)
+                    row_vals = _vote_stencil_row(
+                        pm if pm is not None else p0,
+                        p0,
+                        pp if pp is not None else p0,
+                        rel_cols,
+                        nodata_vals,
+                    )
+                prev_r_triple = r_triple
+                cached_row_vals = row_vals
+
+            current_smu: int | None = None
+            run_start = -1
+            for i, smu_id in enumerate(row_vals):
+                if smu_id != current_smu:
+                    if current_smu is not None and run_start >= 0:
+                        _append_merged_rect(
+                            smu_rects[current_smu], j, j, run_start, i - 1
+                        )
+                    current_smu = smu_id
+                    run_start = i
+            if current_smu is not None and run_start >= 0:
+                _append_merged_rect(
+                    smu_rects[current_smu], j, j, run_start, n_cols - 1
+                )
+
+        return smu_rects
+
     def _load_tile_smu_rects(
         self, z: int, x: int, y: int
     ) -> dict[int, list[tuple[int, int, int, int]]]:
         """Read raster rows for tile (z, x, y) and extract merged SMU rectangles."""
         cols, rows = self._compute_tile_grid_cached(z, x, y)
-        unique_rows = sorted(set(rows))
-        col_min, col_max = cols[0], cols[-1]
-        if col_min > col_max:
-            col_min, col_max = min(cols), max(cols)
+        n_rows = len(rows)
+        n_cols = len(cols)
+        use_stencil = (
+            z <= _MID_ZOOM_128_MAX
+            and self.nrows > n_rows * 2
+            and self.ncols > n_cols * 2
+        )
+        if not use_stencil:
+            unique_rows = sorted(set(rows))
+            col_min, col_max = cols[0], cols[-1]
+            if col_min > col_max:
+                col_min, col_max = min(cols), max(cols)
+            row_width = col_max - col_min + 1
+            row_buffers = self._read_tile_rows(unique_rows, col_min, row_width)
+            return self._extract_smu_rects(
+                rows, cols, col_min, row_width, row_buffers
+            )
+
+        max_row = self.nrows - 1
+        max_col = self.ncols - 1
+        row_offsets: list[tuple[int, int, int]] = []
+        unique_row_set: set[int] = set()
+        for j, r0 in enumerate(rows):
+            prev_r = rows[j - 1] if j > 0 else r0
+            next_r = rows[j + 1] if j + 1 < n_rows else r0
+            dr = max(1, (next_r - prev_r) // 4)
+            rm = max(0, r0 - dr)
+            rp = min(max_row, r0 + dr)
+            row_offsets.append((rm, r0, rp))
+            unique_row_set.update((rm, r0, rp))
+
+        col_triples: list[tuple[int, int, int]] = []
+        col_min = max_col
+        col_max = 0
+        for i, c0 in enumerate(cols):
+            prev_c = cols[i - 1] if i > 0 else c0
+            next_c = cols[i + 1] if i + 1 < n_cols else c0
+            dc = max(1, (next_c - prev_c) // 4)
+            cm = max(0, c0 - dc)
+            cp = min(max_col, c0 + dc)
+            col_triples.append((cm, c0, cp))
+            col_min = min(col_min, cm)
+            col_max = max(col_max, cp)
+
         row_width = col_max - col_min + 1
-        row_buffers = self._read_tile_rows(unique_rows, col_min, row_width)
-        return self._extract_smu_rects(rows, cols, col_min, row_width, row_buffers)
+        rel_cols = [
+            (cm - col_min, c0 - col_min, cp - col_min) for cm, c0, cp in col_triples
+        ]
+        row_buffers = self._read_tile_rows(sorted(unique_row_set), col_min, row_width)
+        return self._extract_smu_rects_stencil(
+            row_offsets, rel_cols, row_width * 2, row_buffers
+        )
 
     def tile_has_land(self, z: int, x: int, y: int) -> bool:
         """Return True if the raster tile (z, x, y) contains at least one land SMU."""
@@ -954,8 +1095,9 @@ class TileGenerator:
 
         grid_size = _tile_grid_size(z)
         cell_size = TILE_EXTENT / grid_size
+        # Keep uniform rectilinear grid polygons across zooms (no buffer cliff)
         features = self._build_tile_features(
-            smu_rects, caches, cell_size=cell_size, smooth=(z >= _SMOOTH_MIN_ZOOM)
+            smu_rects, caches, cell_size=cell_size, smooth=False
         )
         if not features:
             return _EMPTY_TILE_BYTES
