@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Search, X, MapPin, Bookmark as BookmarkIcon, History, Plus, Minus, Home, Menu } from 'lucide-react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Search, X, MapPin, Bookmark as BookmarkIcon, History, Plus, Minus, Home, Menu, Loader2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore, Bookmark } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
@@ -7,10 +7,93 @@ import { loadSoilObservationForCoordinate } from '../api/client'
 import { eventBus } from '../utils/eventBus'
 import { logger } from '../utils/logger'
 import { SearchResultItem } from '../types'
-import { NominatimSearchProvider, parseCoordinates } from '../services/search'
+import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
+import { studyAreaRegistry } from '../services/studyArea'
+
+function buildLocalSuggestions(
+  trimmed: string,
+  bookmarks: Bookmark[],
+  history: any[]
+): SearchResultItem[] {
+  const results: SearchResultItem[] = []
+  if (!trimmed) {
+    // On empty focus, surface recent bookmarks & history immediately
+    bookmarks.slice(0, 3).forEach((b) => {
+      results.push({
+        id: b.id,
+        label: `Bookmark: ${b.name}`,
+        category: 'bookmark',
+        coordinate: { lat: b.latitude, lon: b.longitude },
+        score: 1.5,
+      })
+    })
+    history.slice(0, 4).forEach((h) => {
+      results.push({
+        id: h.id,
+        label: `History: ${h.name}`,
+        category: 'history',
+        coordinate: { lat: h.latitude, lon: h.longitude },
+        score: 1.2,
+      })
+    })
+    return deduplicateResults(results).slice(0, 6)
+  }
+
+  const coord = parseCoordinates(trimmed)
+  if (coord) {
+    results.push({
+      id: 'coord-search',
+      label: `Go to Coordinate: ${coord.latitude.toFixed(4)}, ${coord.longitude.toFixed(4)}`,
+      category: 'coordinate',
+      coordinate: { lat: coord.latitude, lon: coord.longitude },
+      score: 2.0,
+    })
+  }
+
+  if (trimmed.length >= 2) {
+    const lowerQuery = trimmed.toLowerCase()
+    bookmarks
+      .filter((b) => b.name.toLowerCase().includes(lowerQuery))
+      .forEach((b) => {
+        results.push({
+          id: b.id,
+          label: `Bookmark: ${b.name}`,
+          category: 'bookmark',
+          coordinate: { lat: b.latitude, lon: b.longitude },
+          score: 1.5,
+        })
+      })
+
+    history
+      .filter((h) => h.name.toLowerCase().includes(lowerQuery))
+      .forEach((h) => {
+        results.push({
+          id: h.id,
+          label: `History: ${h.name}`,
+          category: 'history',
+          coordinate: { lat: h.latitude, lon: h.longitude },
+          score: 1.2,
+        })
+      })
+
+    results.push(...matchBuiltinLocations(trimmed))
+  }
+
+  return deduplicateResults(results).slice(0, 8)
+}
+
+function deduplicateResults(items: SearchResultItem[]): SearchResultItem[] {
+  const seen = new Set<string>()
+  return items.filter((item) => {
+    const key = `${item.coordinate.lat.toFixed(4)},${item.coordinate.lon.toFixed(4)}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 
 // 2. SearchBox Component
-/** Accessible WAI-ARIA combobox supporting place geocoding, coordinates, bookmarks, and history. */
+/** Accessible WAI-ARIA combobox supporting instant coordinates, bookmarks, history, and place geocoding. */
 export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; placeholder?: string; onMenuClick?: () => void }> = React.memo(({
   isHeader,
   onSelect,
@@ -18,7 +101,8 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
   onMenuClick,
 }) => {
   const [query, setQuery] = useState('')
-  const [suggestions, setSuggestions] = useState<SearchResultItem[]>([])
+  const [remoteResults, setRemoteResults] = useState<SearchResultItem[]>([])
+  const [isSearching, setIsSearching] = useState(false)
   const [isOpen, setIsOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -26,101 +110,65 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
   const listboxId = useId()
 
   const {
-    activeStudyAreaBounds,
+    activeStudyArea,
     bookmarks,
     history,
     sidebarOpen,
   } = useGlobalStore(
     useShallow((s) => ({
-      activeStudyAreaBounds: s.activeStudyArea.bounds,
+      activeStudyArea: s.activeStudyArea,
       bookmarks: s.bookmarks,
       history: s.history,
       sidebarOpen: s.sidebarOpen,
     }))
   )
 
-  const provider = useRef(new NominatimSearchProvider())
+  const provider = useRef(new FastPlaceSearchProvider())
 
-  // Handle Search Fetch on Query Change with AbortController cancellation
+  const trimmedQuery = query.trim()
+
+  // Synchronous 0ms local matches (coordinates, bookmarks, history, built-in places)
+  const localSuggestions = useMemo(
+    () => buildLocalSuggestions(trimmedQuery, bookmarks as Bookmark[], history as any[]),
+    [trimmedQuery, bookmarks, history]
+  )
+
+  const suggestions = useMemo(
+    () => deduplicateResults([...localSuggestions, ...remoteResults]).slice(0, 8),
+    [localSuggestions, remoteResults]
+  )
+
+  // Fast debounced remote geocoding (non-blocking for instant local suggestions)
   useEffect(() => {
+    if (trimmedQuery.length < 2 || parseCoordinates(trimmedQuery)) {
+      setRemoteResults([])
+      setIsSearching(false)
+      return
+    }
+
     const controller = new AbortController()
+    setIsSearching(true)
     const delayDebounce = setTimeout(async () => {
-      const trimmed = query.trim()
-      if (trimmed.length < 2) {
-        setSuggestions([])
-        return
-      }
-
-      const results: SearchResultItem[] = []
-
-      // A. Check for coordinate input
-      const coord = parseCoordinates(trimmed)
-      if (coord) {
-        results.push({
-          id: 'coord-search',
-          label: `Go to Coordinate: ${coord.latitude.toFixed(4)}, ${coord.longitude.toFixed(4)}`,
-          category: 'coordinate',
-          coordinate: { lat: coord.latitude, lon: coord.longitude },
-          score: 2.0,
-        })
-      }
-
-      // B. Search registered Place Geocoder (OSM Nominatim)
       try {
-        const placeResults = await provider.current.search(trimmed, activeStudyAreaBounds, controller.signal)
-        if (controller.signal.aborted) return
-        results.push(...placeResults)
+        const placeResults = await provider.current.search(trimmedQuery, activeStudyArea.bounds, controller.signal)
+        if (!controller.signal.aborted) {
+          setRemoteResults(placeResults)
+          setIsSearching(false)
+        }
       } catch (e) {
         if (!controller.signal.aborted) {
           logger.error('Search box geocoding fetch failure:', e)
+          setRemoteResults([])
+          setIsSearching(false)
         }
       }
-
-      const lowerQuery = trimmed.toLowerCase()
-
-      // C. Search local Bookmarks
-      const matchedBookmarks = (bookmarks as Bookmark[])
-        .filter((b) => b.name.toLowerCase().includes(lowerQuery))
-        .map((b) => ({
-          id: b.id,
-          label: `Bookmark: ${b.name}`,
-          category: 'bookmark' as const,
-          coordinate: { lat: b.latitude, lon: b.longitude },
-          score: 1.5,
-        }))
-      results.push(...matchedBookmarks)
-
-      // D. Search local History
-      const matchedHistory = (history as any[])
-        .filter((h) => h.name.toLowerCase().includes(lowerQuery))
-        .map((h) => ({
-          id: h.id,
-          label: `History: ${h.name}`,
-          category: 'history' as const,
-          coordinate: { lat: h.latitude, lon: h.longitude },
-          score: 1.2,
-        }))
-      results.push(...matchedHistory)
-
-      // Deduplicate results by exact coordinates
-      const seen = new Set<string>()
-      const uniqueResults = results.filter((item) => {
-        const key = `${item.coordinate.lat.toFixed(5)},${item.coordinate.lon.toFixed(5)}`
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
-
-      if (!controller.signal.aborted) {
-        setSuggestions(uniqueResults.slice(0, 8))
-      }
-    }, 300)
+    }, 150)
 
     return () => {
       clearTimeout(delayDebounce)
       controller.abort()
     }
-  }, [query, bookmarks, history, activeStudyAreaBounds])
+  }, [trimmedQuery, activeStudyArea.bounds])
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -134,28 +182,37 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
-  // Execute fly-to and backend soil retrieval
+  // Execute fly-to, ensure study area bounds don't block global targets, and load soil observation
   const handleSelect = useCallback(async (item: SearchResultItem) => {
     setQuery('')
+    setRemoteResults([])
+    setIsSearching(false)
     setIsOpen(false)
     setActiveIndex(-1)
     if (inputRef.current) inputRef.current.blur()
 
     const lat = item.coordinate.lat
     const lon = item.coordinate.lon
+    const store = useGlobalStore.getState()
+    const [[west, south], [east, north]] = store.activeStudyArea.bounds
+
+    if (store.activeStudyArea.id !== 'world' && (lon < west || lon > east || lat < south || lat > north)) {
+      const world = studyAreaRegistry.get('world')
+      store.setActiveStudyArea(world)
+      scientificRenderingEngine.setMaxBounds(undefined as any)
+      eventBus.dispatch('StudyAreaChanged', world)
+    }
 
     logger.info(`Navigating to query: ${item.label} [${lat}, ${lon}]`)
 
-    // Smooth Fly-to Animation
     scientificRenderingEngine.flyTo(lat, lon, 9)
     scientificRenderingEngine.setSelectionMarker(lat, lon)
 
-    const store = useGlobalStore.getState()
     const coord = { latitude: lat, longitude: lon }
     store.setSelectedCoordinate(coord)
+    store.setInfoPanelOpen(true)
     eventBus.dispatch('CoordinateSelected', coord)
 
-    // Update History (Deduplicated inside store)
     store.addHistory({ latitude: lat, longitude: lon, name: item.label.replace(/^(Bookmark|History|Go to Coordinate): /, '') } as any)
 
     await loadSoilObservationForCoordinate(coord, {
@@ -165,13 +222,55 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
     onSelect?.()
   }, [onSelect])
 
-  const showDropdown = isOpen && (query.trim().length >= 2 || suggestions.length > 0)
+  const executeImmediateSearch = useCallback(async () => {
+    const q = query.trim()
+    if (!q) return
 
-  // Keyboard navigation handler
+    if (activeIndex >= 0 && activeIndex < suggestions.length) {
+      await handleSelect(suggestions[activeIndex])
+      return
+    }
+    if (suggestions.length > 0 && !isSearching) {
+      await handleSelect(suggestions[0])
+      return
+    }
+    const coord = parseCoordinates(q)
+    if (coord) {
+      await handleSelect({
+        id: 'coord-enter',
+        label: `${coord.latitude.toFixed(4)}, ${coord.longitude.toFixed(4)}`,
+        category: 'coordinate',
+        coordinate: { lat: coord.latitude, lon: coord.longitude },
+        score: 2.0,
+      })
+      return
+    }
+    if (q.length >= 2) {
+      setIsSearching(true)
+      setIsOpen(true)
+      const fetched = await provider.current.search(q, activeStudyArea.bounds)
+      const combined = deduplicateResults([...localSuggestions, ...fetched])
+      setRemoteResults(fetched)
+      setIsSearching(false)
+      if (combined.length > 0) {
+        await handleSelect(combined[0])
+      }
+    }
+  }, [query, activeIndex, suggestions, isSearching, handleSelect, activeStudyArea.bounds, localSuggestions])
+
+  const showDropdown = isOpen && (trimmedQuery.length >= 2 || suggestions.length > 0 || isSearching)
+
+  // Keyboard navigation handler (works even on immediate Enter before debounce finishes)
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       setIsOpen(false)
       setActiveIndex(-1)
+      return
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      void executeImmediateSearch()
       return
     }
 
@@ -193,15 +292,8 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
       } else {
         setActiveIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length)
       }
-    } else if (e.key === 'Enter' && isOpen) {
-      e.preventDefault()
-      if (activeIndex >= 0 && activeIndex < suggestions.length) {
-        handleSelect(suggestions[activeIndex])
-      } else {
-        handleSelect(suggestions[0])
-      }
     }
-  }, [isOpen, suggestions, activeIndex, handleSelect])
+  }, [isOpen, suggestions.length, executeImmediateSearch])
 
   const activeDescendantId =
     showDropdown && activeIndex >= 0 && activeIndex < suggestions.length
@@ -223,7 +315,19 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
             <Menu className="w-4.5 h-4.5 text-stone-900 dark:text-teal-300 stroke-[2] dark:stroke-[1.75]" aria-hidden="true" />
           </button>
         ) : (
-          <Search className="w-4.5 h-4.5 ml-3 text-stone-900 dark:text-slate-400 stroke-[2] dark:stroke-[1.75] pointer-events-none shrink-0" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => void executeImmediateSearch()}
+            aria-label="Run search"
+            className="ml-2 p-1 rounded-md text-stone-900 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-300 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            title="Search"
+          >
+            {isSearching ? (
+              <Loader2 className="w-4 h-4 animate-spin text-teal-600 dark:text-teal-400" aria-hidden="true" />
+            ) : (
+              <Search className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" aria-hidden="true" />
+            )}
+          </button>
         )}
         <input
           ref={inputRef}
@@ -243,7 +347,7 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full bg-transparent border-none outline-none px-3 py-2.5 text-[13px] text-theme-text placeholder-theme-text-muted font-sans font-medium rounded-xl focus-visible:ring-2 focus-visible:ring-teal-500"
+          className="w-full bg-transparent border-none outline-none px-2.5 py-2.5 text-[13px] text-theme-text placeholder-theme-text-muted font-sans font-medium rounded-xl focus-visible:ring-2 focus-visible:ring-teal-500"
         />
         {query && (
           <button
@@ -251,7 +355,8 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
             aria-label="Clear search query"
             onClick={() => {
               setQuery('')
-              setSuggestions([])
+              setRemoteResults([])
+              setIsSearching(false)
               setActiveIndex(-1)
               inputRef.current?.focus()
             }}
@@ -266,30 +371,48 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
       {showDropdown && (
         <div className="absolute top-11 left-0 w-full bg-theme-panel border border-theme-border rounded-xl shadow-lg overflow-hidden z-30 mt-1 animate-fade-in">
           {suggestions.length > 0 ? (
-            <ul id={listboxId} role="listbox" aria-label="Search suggestions" className="max-h-60 overflow-y-auto">
-              {suggestions.map((item, idx) => {
-                const isActive = idx === activeIndex
-                return (
-                  <li
-                    key={item.id}
-                    id={`${listboxId}-option-${idx}`}
-                    role="option"
-                    aria-selected={isActive}
-                    onClick={() => handleSelect(item)}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    className={`flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] transition-colors cursor-pointer border-b border-theme-border-sec last:border-none ${
-                      isActive ? 'bg-stone-900 text-white font-bold border-l-4 border-stone-700 dark:bg-teal-500/25 dark:text-teal-200' : 'text-theme-text-sec hover:bg-theme-btn-bg/50 hover:text-theme-text'
-                    }`}
-                  >
-                    {item.category === 'coordinate' && <MapPin className="w-4 h-4 text-amber-700 dark:text-amber-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
-                    {item.category === 'bookmark' && <BookmarkIcon className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
-                    {item.category === 'history' && <History className="w-4 h-4 text-stone-700 dark:text-slate-300 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
-                    {item.category === 'location' && <MapPin className="w-4 h-4 text-stone-900 dark:text-sky-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
-                    <span className="truncate">{item.label}</span>
-                  </li>
-                )
-              })}
-            </ul>
+            <>
+              <ul id={listboxId} role="listbox" aria-label="Search suggestions" className="max-h-60 overflow-y-auto">
+                {suggestions.map((item, idx) => {
+                  const isActive = idx === activeIndex
+                  return (
+                    <li
+                      key={item.id}
+                      id={`${listboxId}-option-${idx}`}
+                      role="option"
+                      aria-selected={isActive}
+                      onClick={() => void handleSelect(item)}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      className={`flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13px] transition-colors cursor-pointer border-b border-theme-border-sec last:border-none ${
+                        isActive ? 'bg-stone-900 text-white font-bold border-l-4 border-stone-700 dark:bg-teal-500/25 dark:text-teal-200' : 'text-theme-text-sec hover:bg-theme-btn-bg/50 hover:text-theme-text'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {item.category === 'coordinate' && <MapPin className="w-4 h-4 text-amber-700 dark:text-amber-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
+                        {item.category === 'bookmark' && <BookmarkIcon className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
+                        {item.category === 'history' && <History className="w-4 h-4 text-stone-700 dark:text-slate-300 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
+                        {item.category === 'location' && <MapPin className="w-4 h-4 text-stone-900 dark:text-sky-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      <span className={`text-[10px] font-mono shrink-0 ${isActive ? 'text-white/80 dark:text-teal-200/80' : 'text-theme-text-muted'}`}>
+                        {item.coordinate.lat.toFixed(2)}, {item.coordinate.lon.toFixed(2)}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+              {isSearching && (
+                <div className="px-3 py-1.5 border-t border-theme-border-sec text-[11px] text-theme-text-muted flex items-center gap-1.5">
+                  <Loader2 className="w-3 h-3 animate-spin text-teal-600 dark:text-teal-400" aria-hidden="true" />
+                  <span>Searching worldwide places...</span>
+                </div>
+              )}
+            </>
+          ) : isSearching ? (
+            <div id={listboxId} role="status" className="p-3 text-[13px] text-theme-text-muted flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <span>Searching places...</span>
+            </div>
           ) : (
             <div id={listboxId} role="status" className="p-3 text-[13px] text-theme-text-muted italic text-center">
               No results found. Type coordinates (e.g. 52.0, 10.0) or place names.

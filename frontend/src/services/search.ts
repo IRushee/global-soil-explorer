@@ -1,8 +1,77 @@
 import { Coordinate, SearchProvider, SearchResultItem } from '../types'
 import { logger } from '../utils/logger'
 
-const MAX_SEARCH_CACHE = 50
+const MAX_SEARCH_CACHE = 100
 const searchCache = new Map<string, SearchResultItem[]>()
+const inflightSearches = new Map<string, Promise<SearchResultItem[]>>()
+
+function isGlobalBounds(bounds?: [[number, number], [number, number]]): boolean {
+  if (!bounds) return true
+  const [[west, south], [east, north]] = bounds
+  return west <= -179 && south <= -89 && east >= 179 && north >= 89
+}
+
+function setCachedSearch(key: string, results: SearchResultItem[]): void {
+  if (searchCache.size >= MAX_SEARCH_CACHE) {
+    const oldestKey = searchCache.keys().next().value
+    if (oldestKey !== undefined) {
+      searchCache.delete(oldestKey)
+    }
+  }
+  searchCache.set(key, results)
+}
+
+const BUILTIN_PLACES: ReadonlyArray<{ label: string; lat: number; lon: number; keywords?: string }> = [
+  { label: 'New Delhi, India', lat: 28.6139, lon: 77.209, keywords: 'delhi indo-gangetic' },
+  { label: 'Mumbai, Maharashtra, India', lat: 19.076, lon: 72.8777 },
+  { label: 'Bengaluru, Karnataka, India', lat: 12.9716, lon: 77.5946, keywords: 'bangalore' },
+  { label: 'Paris, Île-de-France, France', lat: 48.8566, lon: 2.3522 },
+  { label: 'London, United Kingdom', lat: 51.5072, lon: -0.1276, keywords: 'uk' },
+  { label: 'Berlin, Germany', lat: 52.52, lon: 13.405 },
+  { label: 'Rome, Italy (FAO HQ)', lat: 41.8832, lon: 12.4888, keywords: 'fao italy' },
+  { label: 'Wageningen, Netherlands (ISRIC)', lat: 51.9692, lon: 5.6654, keywords: 'isric soilgrids' },
+  { label: 'Madrid, Spain', lat: 40.4168, lon: -3.7038 },
+  { label: 'Zurich, Switzerland', lat: 47.3769, lon: 8.5417 },
+  { label: 'New York, United States', lat: 40.7128, lon: -74.006, keywords: 'nyc usa' },
+  { label: 'Toronto, Canada', lat: 43.6532, lon: -79.3832 },
+  { label: 'Mexico City, Mexico', lat: 19.4326, lon: -99.1332 },
+  { label: 'São Paulo, Brazil', lat: -23.5505, lon: -46.6333, keywords: 'sao paulo' },
+  { label: 'Manaus, Amazonia, Brazil', lat: -3.119, lon: -60.0217, keywords: 'amazon rainforest' },
+  { label: 'Buenos Aires, Argentina', lat: -34.6037, lon: -58.3816 },
+  { label: 'Cairo, Egypt', lat: 30.0444, lon: 31.2357 },
+  { label: 'Nairobi, Kenya', lat: -1.2921, lon: 36.8219 },
+  { label: 'Lagos, Nigeria', lat: 6.5244, lon: 3.3792 },
+  { label: 'Beijing, China', lat: 39.9042, lon: 116.4074 },
+  { label: 'Tokyo, Japan', lat: 35.6762, lon: 139.6503 },
+  { label: 'Seoul, South Korea', lat: 37.5665, lon: 126.978 },
+  { label: 'Singapore', lat: 1.3521, lon: 103.8198 },
+  { label: 'Jakarta, Indonesia', lat: -6.2088, lon: 106.8456 },
+  { label: 'Bangkok, Thailand', lat: 13.7563, lon: 100.5018 },
+  { label: 'Sydney, Australia', lat: -33.8688, lon: 151.2093 },
+]
+
+/** Synchronously match built-in global cities & soil reference sites for 0 ms suggestions. */
+export function matchBuiltinLocations(query: string): SearchResultItem[] {
+  const q = query.trim().toLowerCase()
+  if (q.length < 2) return []
+  const matches: SearchResultItem[] = []
+  for (let i = 0; i < BUILTIN_PLACES.length; i++) {
+    const place = BUILTIN_PLACES[i]
+    const labelLower = place.label.toLowerCase()
+    const kwLower = place.keywords || ''
+    if (labelLower.includes(q) || kwLower.includes(q)) {
+      const starts = labelLower.startsWith(q)
+      matches.push({
+        id: `builtin-${i}`,
+        label: place.label,
+        category: 'location',
+        coordinate: { lat: place.lat, lon: place.lon },
+        score: starts ? 1.15 : 0.95,
+      })
+    }
+  }
+  return matches.slice(0, 5)
+}
 
 // OpenStreetMap Nominatim Search Provider Implementation
 export class NominatimSearchProvider implements SearchProvider {
@@ -17,69 +86,146 @@ export class NominatimSearchProvider implements SearchProvider {
     const trimmed = query?.trim() || ''
     if (trimmed.length < 2) return []
 
-    const boundsKey = bounds ? bounds.flat().join(',') : 'global'
-    const cacheKey = `${trimmed.toLowerCase()}|${boundsKey}`
+    const useBounds = bounds && !isGlobalBounds(bounds)
+    const boundsKey = useBounds ? bounds.flat().join(',') : 'global'
+    const cacheKey = `nominatim|${trimmed.toLowerCase()}|${boundsKey}`
+    const cached = searchCache.get(cacheKey)
+    if (cached) return cached
+
+    const run = async (): Promise<SearchResultItem[]> => {
+      try {
+        let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&limit=6&addressdetails=1`
+        if (useBounds && bounds) {
+          // Bias results toward active region without hard-excluding out-of-region searches
+          const [[west, south], [east, north]] = bounds
+          url += `&viewbox=${west},${north},${east},${south}`
+        }
+
+        const response = await fetch(url, {
+          signal,
+          headers: {
+            Accept: 'application/json',
+          },
+        })
+        if (!response.ok) {
+          throw new Error(`Nominatim response error: ${response.statusText}`)
+        }
+        const data = await response.json()
+        if (!Array.isArray(data)) return []
+
+        const results: SearchResultItem[] = data.map((item: any, idx: number) => {
+          const address = item.address || {}
+          const city = address.city || address.town || address.village || address.suburb || ''
+          const state = address.state || ''
+          const country = address.country || ''
+          const parts = [item.name || city, state, country].filter((p) => p !== '')
+          const label = parts.length > 0 ? parts.join(', ') : item.display_name
+
+          return {
+            id: `nominatim-${item.place_id || idx}`,
+            label,
+            category: 'location',
+            coordinate: {
+              lat: parseFloat(item.lat),
+              lon: parseFloat(item.lon),
+            },
+            score: 1.0 - idx * 0.1,
+          }
+        })
+
+        setCachedSearch(cacheKey, results)
+        return results
+      } catch (e: any) {
+        if (e?.name === 'AbortError') {
+          return []
+        }
+        logger.error('Nominatim search failed:', e)
+        return []
+      }
+    }
+
+    if (!signal) {
+      const existing = inflightSearches.get(cacheKey)
+      if (existing) return existing
+      const p = run().finally(() => inflightSearches.delete(cacheKey))
+      inflightSearches.set(cacheKey, p)
+      return p
+    }
+    return run()
+  }
+}
+
+/** Fast CORS-friendly OSM Photon provider with automatic Nominatim fallback. */
+export class FastPlaceSearchProvider implements SearchProvider {
+  id = 'fast-place'
+  name = 'Photon & Nominatim Geocoder'
+  private nominatim = new NominatimSearchProvider()
+
+  async search(
+    query: string,
+    bounds?: [[number, number], [number, number]],
+    signal?: AbortSignal
+  ): Promise<SearchResultItem[]> {
+    const trimmed = query?.trim() || ''
+    if (trimmed.length < 2) return []
+
+    const useBounds = bounds && !isGlobalBounds(bounds)
+    const boundsKey = useBounds ? bounds.flat().join(',') : 'global'
+    const cacheKey = `fast|${trimmed.toLowerCase()}|${boundsKey}`
     const cached = searchCache.get(cacheKey)
     if (cached) return cached
 
     try {
-      let url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(trimmed)}&format=json&limit=6&addressdetails=1`
-      if (bounds) {
-        // bounds: [[west, south], [east, north]]
+      let url = `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&limit=6&lang=en`
+      if (useBounds && bounds) {
         const [[west, south], [east, north]] = bounds
-        url += `&viewbox=${west},${north},${east},${south}&bounded=1`
+        const centerLat = (south + north) / 2
+        const centerLon = (west + east) / 2
+        url += `&lat=${centerLat.toFixed(3)}&lon=${centerLon.toFixed(3)}`
       }
 
       const response = await fetch(url, {
         signal,
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'Global-Soil-Explorer-WebGIS'
-        }
+        headers: { Accept: 'application/json' },
       })
-      if (!response.ok) {
-        throw new Error(`Nominatim response error: ${response.statusText}`)
-      }
-      const data = await response.json()
-      if (!Array.isArray(data)) return []
+      if (response.ok) {
+        const geo = await response.json()
+        const features = Array.isArray(geo?.features) ? geo.features : []
+        const mapped: SearchResultItem[] = features
+          .map((feat: any, idx: number) => {
+            const coords = feat?.geometry?.coordinates
+            if (!Array.isArray(coords) || coords.length < 2) return null
+            const p = feat?.properties || {}
+            const parts = [p.name, p.city !== p.name ? p.city : '', p.state, p.country].filter(Boolean)
+            const label = parts.length > 0 ? parts.join(', ') : `${coords[1]}, ${coords[0]}`
+            return {
+              id: `photon-${p.osm_id || idx}`,
+              label,
+              category: 'location' as const,
+              coordinate: { lat: Number(coords[1]), lon: Number(coords[0]) },
+              score: 1.05 - idx * 0.08,
+            }
+          })
+          .filter((r: SearchResultItem | null): r is SearchResultItem =>
+            Boolean(r && Number.isFinite(r.coordinate.lat) && Number.isFinite(r.coordinate.lon))
+          )
 
-      const results: SearchResultItem[] = data.map((item: any, idx: number) => {
-        const address = item.address || {}
-        // Resolve a short, clean label
-        const city = address.city || address.town || address.village || address.suburb || ''
-        const state = address.state || ''
-        const country = address.country || ''
-        const parts = [item.name || city, state, country].filter(p => p !== '')
-        const label = parts.length > 0 ? parts.join(', ') : item.display_name
-
-        return {
-          id: `nominatim-${item.place_id || idx}`,
-          label,
-          category: 'location',
-          coordinate: {
-            lat: parseFloat(item.lat),
-            lon: parseFloat(item.lon),
-          },
-          score: 1.0 - idx * 0.1,
-        }
-      })
-
-      if (searchCache.size >= MAX_SEARCH_CACHE) {
-        const oldestKey = searchCache.keys().next().value
-        if (oldestKey !== undefined) {
-          searchCache.delete(oldestKey)
+        if (mapped.length > 0) {
+          setCachedSearch(cacheKey, mapped)
+          return mapped
         }
       }
-      searchCache.set(cacheKey, results)
-
-      return results
     } catch (e: any) {
-      if (e?.name === 'AbortError') {
-        return []
-      }
-      logger.error('Nominatim search failed:', e)
-      return []
+      if (e?.name === 'AbortError') return []
+      logger.warn('Photon geocoder failed, falling back to Nominatim:', e)
     }
+
+    if (signal?.aborted) return []
+    const fallback = await this.nominatim.search(trimmed, bounds, signal)
+    if (fallback.length > 0) {
+      setCachedSearch(cacheKey, fallback)
+    }
+    return fallback
   }
 }
 

@@ -8,7 +8,9 @@ import { apiClient } from '../api/client'
 import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
+import { SearchBox } from '../components/SearchAndNavigation'
 import { MapLibreRenderer } from '../map/wrapper'
+import { FastPlaceSearchProvider, matchBuiltinLocations } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import {
   formatCoordinatePair,
@@ -398,5 +400,50 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     renderer.setProjection('mercator')
     expect(setProjection).toHaveBeenCalledWith({ type: 'mercator' })
     renderer.destroy()
+  })
+
+  test('SearchBox shows 0ms instant matches, supports Photon/Nominatim fallback, and navigates on Enter', async () => {
+    const builtin = matchBuiltinLocations('Paris')
+    expect(builtin[0].label).toContain('Paris')
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { osm_id: 999, name: 'Pune', state: 'Maharashtra', country: 'India' },
+              geometry: { type: 'Point', coordinates: [73.8567, 18.5204] },
+            },
+          ],
+        }),
+    } as any)
+
+    const fastProvider = new FastPlaceSearchProvider()
+    const puneResults = await fastProvider.search('Pune')
+    expect(puneResults[0].label).toContain('Pune')
+    expect(puneResults[0].coordinate).toEqual({ lat: 18.5204, lon: 73.8567 })
+
+    // Verify immediate Enter navigation on coordinate input without waiting for network
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({ status: 200, data: SAMPLE_OBS } as any)
+    useGlobalStore.setState({ activeStudyArea: studyAreaRegistry.get('india') })
+    render(<SearchBox isHeader={true} />)
+
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '48.8566, 2.3522' } })
+    expect(screen.getByText(/Go to Coordinate: 48\.8566, 2\.3522/)).toBeInTheDocument()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => {
+      expect(useGlobalStore.getState().selectedCoordinate).toEqual({ latitude: 48.8566, longitude: 2.3522 })
+    })
+    // Out-of-bounds India study area automatically expands to world
+    expect(useGlobalStore.getState().activeStudyArea.id).toBe('world')
+
+    fetchSpy.mockRestore()
+    getSpy.mockRestore()
   })
 })
