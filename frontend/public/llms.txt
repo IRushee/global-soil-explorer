@@ -1,0 +1,32 @@
+# Global Soil Explorer
+
+> Interactive open-source Web GIS for exploring global soil properties, soil classes, texture, chemistry, hydrology, and vertical depth profiles from the FAO Harmonized World Soil Database (HWSD v2.0).
+
+Canonical URL: https://gsoil.vercel.app/
+Repository: https://github.com/IRushee/global-soil-explorer
+License: MIT
+
+## Web Pages
+
+- [Interactive Soil Map](https://gsoil.vercel.app/): Main MapLibre GL JS (3D Globe / EPSG:3857 Mercator) explorer with 23 scientific map layers, point queries, depth profiles, site comparison, and zonal statistics.
+- [Project & Dataset History](https://gsoil.vercel.app/history): Release milestones and FAO HWSD v2.0 scientific lineage.
+- [Privacy Policy](https://gsoil.vercel.app/privacy): Zero-cookie local storage policy and external tile/geocoding endpoints.
+- [Security Policy](https://gsoil.vercel.app/security): Vulnerability disclosure process, scope, and read-only architecture overview.
+- [RFC 9116 security.txt](https://gsoil.vercel.app/.well-known/security.txt): Machine-readable security contact and policy.
+
+## Public API & Tile Endpoints
+
+Base API URL: `https://global-soil-explorer.irushee.workers.dev/v1`
+
+- `GET /v1/health`: Health check returning API availability status.
+- `GET /v1/soil?latitude={lat}&longitude={lon}`: Returns dominant soil unit, WRB 2022 classification, hydrologic context, land limitations, and horizon layers D1–D7 (0–200 cm) for a coordinate; returns HTTP `204` over ocean/non-soil void areas.
+- `GET /v1/tiles/world/{layer_id}/{z}/{x}/{y}.mvt`: Vector tiles (MVT) for 23 HWSD v2.0 soil, climate, and mask layers (`hwsd_ph`, `hwsd_oc`, `hwsd_clay`, `hwsd_sand`, `hwsd_silt`, `hwsd_texture`, `hwsd_texture_usda`, `hwsd_wrb`, `hwsd_awc`, `hwsd_cec`, `hwsd_bs`, `hwsd_ec`, `hwsd_bd`, `hwsd_caco3`, `hwsd_gypsum`, `hwsd_esp`, `hwsd_total_n`, `hwsd_coarse`, `hwsd_drainage`, `hwsd_root_depth`, `hwsd_koppen`, `hwsd_share`, `hwsd_mask`).
+- `GET /v1/study-area`: Lists configured study area bounds and metadata.
+- `POST /v1/study-area/zonal-statistics`: Computes area/share-weighted zonal statistics over a user-selected polygon or study area.
+
+## Scientific Dataset Scope
+
+- **Source**: FAO / IIASA Harmonized World Soil Database (HWSD v2.0)
+- **Resolution**: 30 arc-seconds (~1 km at equator)
+- **Depth Horizons**: D1 (0–20 cm), D2 (20–40 cm), D3 (40–60 cm), D4 (60–80 cm), D5 (80–100 cm), D6 (100–150 cm), D7 (150–200 cm)
+- **Attribution**: Data served strictly as-is from FAO HWSD v2.0 without synthetic interpolation of missing/ocean cells.

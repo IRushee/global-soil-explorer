@@ -15,6 +15,8 @@
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://gsoil.vercel.app/" />
+    <link rel="alternate" type="text/plain" title="LLM Context (llms.txt)" href="/llms.txt" />
+    <link rel="privacy-policy" href="https://gsoil.vercel.app/privacy" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Global Soil Explorer" />
     <meta property="og:url" content="https://gsoil.vercel.app/" />
@@ -38,15 +40,39 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Global Soil Explorer",
-        "alternateName": "gsoil",
-        "url": "https://gsoil.vercel.app/",
-        "applicationCategory": "EducationalApplication",
-        "operatingSystem": "Web",
-        "isAccessibleForFree": true,
-        "description": "Open-source Web GIS platform for exploring global soil datasets (FAO HWSD v2.0), including soil texture, pH, organic carbon, nutrients, and vertical depth profiles.",
-        "sameAs": "https://github.com/IRushee/global-soil-explorer"
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Global Soil Explorer",
+            "alternateName": "gsoil",
+            "url": "https://gsoil.vercel.app/",
+            "applicationCategory": "ScienceApplication",
+            "operatingSystem": "Web",
+            "isAccessibleForFree": true,
+            "license": "https://opensource.org/licenses/MIT",
+            "description": "Open-source Web GIS platform for exploring global soil datasets (FAO HWSD v2.0), including 23 soil, climate, and mask layers, coordinate queries, zonal statistics, and D1-D7 vertical depth profiles.",
+            "featureList": [
+              "3D Globe and EPSG:3857 Mercator Web GIS map",
+              "23 FAO HWSD v2.0 vector soil, hydrologic, climate, and mask layers",
+              "Instant coordinate and worldwide place search",
+              "Multi-depth D1-D7 (0-200 cm) vertical soil profile charts",
+              "Area-weighted zonal statistics and CSV/GeoJSON/BibTeX export"
+            ],
+            "sameAs": "https://github.com/IRushee/global-soil-explorer"
+          },
+          {
+            "@type": "Dataset",
+            "name": "FAO HWSD v2.0 Explorer Dataset Interface",
+            "description": "Public read-only exploration interface over the FAO/IIASA Harmonized World Soil Database v2.0 at 30 arc-second (~1 km) resolution across D1-D7 depth layers.",
+            "url": "https://gsoil.vercel.app/",
+            "license": "https://opensource.org/licenses/MIT",
+            "spatialCoverage": {
+              "@type": "Place",
+              "name": "Earth"
+            },
+            "isAccessibleForFree": true
+          }
+        ]
       }
     </script>
   </head>
@@ -60,6 +86,12 @@
           organic carbon, sand/silt/clay fractions, drainage, and vertical depth
           profiles across the globe. Enable JavaScript to run the interactive Web GIS map.
         </p>
+        <nav aria-label="Information pages">
+          <a href="/history">Project &amp; Dataset History</a> |
+          <a href="/privacy">Privacy Policy</a> |
+          <a href="/security">Security Policy</a> |
+          <a href="/llms.txt">AI Agent Guide (llms.txt)</a>
+        </nav>
       </main>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>

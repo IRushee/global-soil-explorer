@@ -1,6 +1,6 @@
 # Global Soil Explorer
 
-**Live App:** [gsoil.vercel.app](https://gsoil.vercel.app)
+**Live App:** [gsoil.vercel.app](https://gsoil.vercel.app) · [History](https://gsoil.vercel.app/history) · [Privacy](https://gsoil.vercel.app/privacy) · [Security](./SECURITY.md) · [AI Context (`llms.txt`)](https://gsoil.vercel.app/llms.txt)
 
 ---
 

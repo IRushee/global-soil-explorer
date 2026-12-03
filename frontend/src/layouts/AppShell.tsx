@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { useTheme } from '../providers/ThemeProvider'
@@ -1563,6 +1564,44 @@ export const AppShell: React.FC = () => {
                   </kbd>
                 </div>
               </div>
+            </div>
+
+            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
+              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1 flex items-center gap-1">
+                <FileText className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" />
+                <span>Policies, History &amp; AI Docs</span>
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 mt-1 text-[12px]">
+                <Link
+                  to="/history"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                >
+                  History &amp; Dataset
+                </Link>
+                <Link
+                  to="/privacy"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                >
+                  Privacy Policy
+                </Link>
+                <Link
+                  to="/security"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                >
+                  Security Policy
+                </Link>
+                <a
+                  href="/llms.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                >
+                  AI Guide (llms.txt)
+                </a>
+              </div>
+              <p className="text-[11px] text-theme-text-muted leading-snug mt-0.5">
+                MIT Open Source · FAO HWSD v2.0 (30″ grid) · No tracking cookies
+              </p>
             </div>
           </div>
         )

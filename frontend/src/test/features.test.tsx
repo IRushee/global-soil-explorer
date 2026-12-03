@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { useGlobalStore } from '../store'
+import { HistoryPage, PrivacyPage, SecurityPage } from '../layouts/InfoPages'
 import { PluginProvider } from '../providers/PluginProvider'
 import { studyAreaRegistry } from '../services/studyArea'
 import { apiClient } from '../api/client'
@@ -445,5 +447,36 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
 
     fetchSpy.mockRestore()
     getSpy.mockRestore()
+  })
+
+  test('InfoPages render History, Privacy Policy, and Security Policy with llms.txt & security.txt links', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <HistoryPage />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('heading', { name: /Project & Dataset History/i })).toBeInTheDocument()
+    expect(screen.getByText(/Harmonized World Soil Database v2\.0/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /llms\.txt/i })).toHaveAttribute('href', '/llms.txt')
+
+    rerender(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('heading', { name: /Privacy Policy/i })).toBeInTheDocument()
+    expect(screen.getByText(/localStorage/i)).toBeInTheDocument()
+    expect(screen.getByText(/photon\.komoot\.io/i)).toBeInTheDocument()
+
+    rerender(
+      <MemoryRouter>
+        <SecurityPage />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('heading', { name: /Security Policy/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /\/\.well-known\/security\.txt/i })).toHaveAttribute(
+      'href',
+      '/.well-known/security.txt'
+    )
   })
 })
