@@ -279,3 +279,73 @@ export const parseCoordinates = (query: string): Coordinate | null => {
   }
   return null
 }
+
+export interface ReversePlaceInfo {
+  place?: string
+  region?: string
+  country?: string
+  summary: string
+}
+
+const reverseCache = new Map<string, ReversePlaceInfo | null>()
+
+/** Reverse-geocode coordinates via Komoot Photon to surface place, state, and country context. */
+export async function reverseGeocodeLocation(
+  lat: number,
+  lon: number,
+  signal?: AbortSignal
+): Promise<ReversePlaceInfo | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || typeof fetch !== 'function') {
+    return null
+  }
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`
+  if (reverseCache.has(cacheKey)) {
+    return reverseCache.get(cacheKey) ?? null
+  }
+
+  try {
+    const url = `https://photon.komoot.io/reverse?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&lang=en`
+    const response = await fetch(url, {
+      signal,
+      headers: { Accept: 'application/json' },
+    })
+    if (!response?.ok) return null
+
+    const geo = await response.json()
+    const props = geo?.features?.[0]?.properties
+    if (!props) {
+      if (reverseCache.size >= MAX_SEARCH_CACHE) {
+        const oldest = reverseCache.keys().next().value
+        if (oldest !== undefined) reverseCache.delete(oldest)
+      }
+      reverseCache.set(cacheKey, null)
+      return null
+    }
+
+    const place = [props.name, props.city !== props.name ? props.city : '', props.county]
+      .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+      .slice(0, 2)
+      .join(', ')
+    const region = props.state || undefined
+    const country = props.country || undefined
+    const summaryParts = [place, region && region !== place ? region : undefined, country].filter(Boolean)
+    const info: ReversePlaceInfo | null =
+      summaryParts.length > 0
+        ? {
+            place: place || undefined,
+            region,
+            country,
+            summary: summaryParts.join(', '),
+          }
+        : null
+
+    if (reverseCache.size >= MAX_SEARCH_CACHE) {
+      const oldest = reverseCache.keys().next().value
+      if (oldest !== undefined) reverseCache.delete(oldest)
+    }
+    reverseCache.set(cacheKey, info)
+    return info
+  } catch {
+    return null
+  }
+}

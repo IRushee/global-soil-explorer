@@ -1,8 +1,9 @@
-import React, { useId, useMemo, useState } from 'react'
+import React, { useEffect, useId, useMemo, useState } from 'react'
 import { SoilObservation, Coordinate, SoilProfile, SoilLayer, SoilProperty } from '../types'
 import { ChevronDown, ChevronRight, ArrowLeftRight, Pin, PinOff } from 'lucide-react'
 import { useGlobalStore } from '../store'
 import { formatCoordinatePair, formatDepthInterval } from '../utils/formatters'
+import { reverseGeocodeLocation, ReversePlaceInfo } from '../services/search'
 
 // Reusable Collapsible Section Wrapper
 interface CollapsibleSectionProps {
@@ -117,7 +118,7 @@ interface ObservationSummaryProps {
   onProfileChange?: (index: number) => void
 }
 
-/** Displays active coordinates, Köppen climate, deduplicated metadata, and mapping unit switcher. */
+/** Displays coordinates, resolved place/country, Köppen climate, dataset metadata, and unit switcher. */
 export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(({
   observation,
   selectedCoordinate,
@@ -127,16 +128,35 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   onProfileChange,
 }) => {
   const coordFormat = useGlobalStore((s) => s.coordFormat)
+  const [placeInfo, setPlaceInfo] = useState<ReversePlaceInfo | null>(null)
   const { latText, lonText } = useMemo(
     () => formatCoordinatePair(selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat, 5),
     [selectedCoordinate.latitude, selectedCoordinate.longitude, coordFormat]
   )
 
+  useEffect(() => {
+    const controller = new AbortController()
+    setPlaceInfo(null)
+    void reverseGeocodeLocation(
+      selectedCoordinate.latitude,
+      selectedCoordinate.longitude,
+      controller.signal
+    ).then((info) => {
+      if (!controller.signal.aborted && info) {
+        setPlaceInfo(info)
+      }
+    })
+    return () => controller.abort()
+  }, [selectedCoordinate.latitude, selectedCoordinate.longitude])
+
   const unitProfiles = profiles ?? observation.profiles ?? []
   const metadata = observation.metadata
   const coverage = metadata?.coverage_description || 'Global Coverage'
   const rawVersion = (metadata?.dataset_version || '2.0').replace(/^v/i, '')
-  const sourceLabel = metadata?.source || `${datasetId.replace(/_/g, ' ').toUpperCase()} v${rawVersion}`
+  const datasetLabel = `${datasetId.replace(/_/g, ' ').toUpperCase()} (v${rawVersion})`
+  const sourceLabel = metadata?.source || 'HWSD'
+  const library = metadata?.library
+  const coverageCode = metadata?.codes?.coverage
   const koppenDisplay = formatKoppenDisplay(observation.environmental_context?.koppen_climate)
 
   const uniqueRefs = useMemo(() => {
@@ -153,23 +173,43 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   return (
     <CollapsibleSection title="Site Overview & Soil Units" sessionKey="gse_collapse_obs">
       <div className="flex flex-col gap-3 mt-1">
-        {/* Compact Coordinates + Climate Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-theme-border-sec">
-          <div className="flex items-center gap-3 font-mono text-[12.5px] font-bold text-theme-text">
-            <span>{latText}</span>
-            <span className="text-theme-text-muted">/</span>
-            <span>{lonText}</span>
+        {/* Place / Country & Coordinates + Climate */}
+        <div className="flex flex-col gap-1.5 pb-2 border-b border-theme-border-sec">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-mono text-[12.5px] font-bold text-theme-text">
+              <span>{latText}</span>
+              <span className="text-theme-text-muted">/</span>
+              <span>{lonText}</span>
+            </div>
+            {koppenDisplay && (
+              <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[11px]">
+                {koppenDisplay}
+              </span>
+            )}
           </div>
-          {koppenDisplay && (
-            <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[11px]">
-              {koppenDisplay}
-            </span>
+          {placeInfo && (
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="text-theme-text font-semibold truncate">
+                {placeInfo.place || placeInfo.region || placeInfo.country}
+              </span>
+              {placeInfo.country && (
+                <span className="px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-border text-[11px] font-bold text-theme-text shrink-0">
+                  {placeInfo.country}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
-        {/* Compact Source & Reference Strip */}
+        {/* Full Dataset & Metadata Details */}
         <div className="flex flex-col gap-1">
-          <MetaRow label="Dataset & Coverage" value={`${sourceLabel} · ${coverage}`} />
+          <MetaRow label="Dataset" value={datasetLabel} />
+          <MetaRow label="Source" value={sourceLabel} />
+          <MetaRow
+            label="Coverage Region"
+            value={coverageCode !== null && coverageCode !== undefined ? `${coverage} (${coverageCode})` : coverage}
+          />
+          <MetaRow label="Taxonomic Library" value={library} />
           {uniqueRefs.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               {uniqueRefs.map(([key, val], idx) => (
@@ -700,45 +740,42 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
   const quickAwc = selectedLayer?.measurements?.hydraulic?.available_water_capacity
 
   return (
-    <CollapsibleSection title="Depth Horizons & Measurements" sessionKey="gse_collapse_layers">
+    <CollapsibleSection title="Depth Horizons" sessionKey="gse_collapse_layers">
       <div className="flex flex-col gap-3 mt-1">
-        {/* View Mode Switcher + Horizon Count */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-mono text-theme-text-muted font-bold uppercase tracking-wider">
-            {layers.length} {layers.length === 1 ? 'Horizon' : 'Horizons'} (D1–D{layers.length})
-          </span>
-          <div className="inline-flex p-0.5 rounded-lg bg-theme-btn-bg border border-theme-border" role="tablist" aria-label="Horizon view mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={horizonView === 'table'}
-              onClick={() => setHorizonView('table')}
-              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                horizonView === 'table'
-                  ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200'
-                  : 'text-theme-text-muted hover:text-theme-text'
-              }`}
-            >
-              Measurements
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={horizonView === 'chart'}
-              onClick={() => setHorizonView('chart')}
-              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                horizonView === 'chart'
-                  ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200'
-                  : 'text-theme-text-muted hover:text-theme-text'
-              }`}
-            >
-              Depth Chart
-            </button>
-          </div>
+        {/* Concise 2-State Switcher: Info | Depth Graph */}
+        <div className="grid grid-cols-2 p-0.5 rounded-lg bg-theme-btn-bg border border-theme-border w-full" role="tablist" aria-label="Horizon view mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={horizonView === 'table'}
+            aria-label="Info"
+            onClick={() => setHorizonView('table')}
+            className={`py-1 rounded-md text-[12px] font-bold text-center transition-colors cursor-pointer ${
+              horizonView === 'table'
+                ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500/25 dark:text-teal-200'
+                : 'text-theme-text-muted hover:text-theme-text'
+            }`}
+          >
+            Info
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={horizonView === 'chart'}
+            aria-label="Depth Graph"
+            onClick={() => setHorizonView('chart')}
+            className={`py-1 rounded-md text-[12px] font-bold text-center transition-colors cursor-pointer ${
+              horizonView === 'chart'
+                ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500/25 dark:text-teal-200'
+                : 'text-theme-text-muted hover:text-theme-text'
+            }`}
+          >
+            Depth Graph
+          </button>
         </div>
 
-        {/* Depth Horizon Single-Row Selector */}
-        <div className="flex flex-wrap items-center gap-1.5 w-full">
+        {/* Center-Aligned 7-Option Depth Horizon Selector */}
+        <div className="flex flex-wrap justify-center items-center gap-1.5 w-full">
           {layers.map((layer: SoilLayer, idx: number) => {
             const isActive = idx === activeLayerIndex
             const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
@@ -749,7 +786,7 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
                 aria-pressed={isActive}
                 aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
                 onClick={() => onLayerSelect(isActive ? null : idx)}
-                className={`py-1 px-2 rounded-lg border text-center transition-all duration-150 cursor-pointer select-none font-mono text-[11.5px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                className={`min-w-[74px] py-1 px-2 rounded-lg border text-center transition-all duration-150 cursor-pointer select-none font-mono text-[11.5px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                   isActive
                     ? 'bg-stone-900 text-white border-stone-900 font-extrabold shadow-sm dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
                     : 'bg-theme-btn-bg border-theme-border text-theme-text hover:bg-theme-btn-bg/80 font-semibold'
@@ -822,13 +859,20 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(
   const hydro = profile.hydrologic_context
   const limitations = profile.land_limitations
 
+  const formatWithCode = (name?: string | null, code?: string | null) => {
+    if (!name && !code) return null
+    if (name && code && !name.includes(code)) return `${name} (${code})`
+    return name || code
+  }
+
   const taxonomyRows = [
     classification.wrb4_name && classification.wrb4_name !== classification.class_name
-      ? { label: 'WRB 2022 (4th Ed)', value: classification.wrb4_name }
-      : { label: 'WRB 2022 (4th Ed)', value: undefined },
-    { label: 'WRB 2006 (2nd Ed)', value: classification.wrb2_name },
-    { label: 'FAO 1990', value: classification.fao90_name },
-    { label: 'WRB Phase', value: classification.wrb_phase_name },
+      ? { label: 'WRB 2022 (4th Ed)', value: formatWithCode(classification.wrb4_name, classification.codes.wrb4_code) }
+      : { label: 'WRB 2022 Code', value: classification.codes.wrb4_code },
+    { label: 'WRB 2006 (2nd Ed)', value: formatWithCode(classification.wrb2_name, classification.codes.wrb2_code) },
+    { label: 'FAO 1990', value: formatWithCode(classification.fao90_name, classification.codes.fao90_code) },
+    { label: 'WRB Phase', value: formatWithCode(classification.wrb_phase_name, classification.codes.wrb_phase_code) },
+    { label: 'Dominant Group', value: classification.codes.dominant_group_code },
     { label: 'National Class', value: classification.national_classification },
   ].filter((r): r is { label: string; value: string } => Boolean(r.value))
 

@@ -540,7 +540,22 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(csv).toContain("'+MALICIOUS")
   })
 
-  test('Consolidated ObservationSummary & LayerList switch components and Depth Chart cleanly without duplicates', () => {
+  test('Consolidated ObservationSummary & LayerList show country/metadata, Info/Depth Graph tabs, and centered horizons', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: [
+          {
+            properties: {
+              name: 'New Delhi',
+              state: 'Delhi',
+              country: 'India',
+            },
+          },
+        ],
+      }),
+    } as any)
+
     const profileChangeSpy = vi.fn()
     const multiObs: SoilObservation = {
       ...SAMPLE_OBS,
@@ -572,6 +587,11 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
         onProfileChange={profileChangeSpy}
       />
     )
+    await waitFor(() => {
+      expect(screen.getByText('India')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/National survey/)).toBeInTheDocument()
+    expect(screen.getByText('WRB 2022')).toBeInTheDocument()
     expect(screen.getAllByText('12345').length).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: /^Luvisols/i }))
     expect(profileChangeSpy).toHaveBeenCalledWith(1)
@@ -583,10 +603,15 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
         onLayerSelect={vi.fn()}
       />
     )
+    expect(screen.getByRole('tab', { name: 'Info' })).toBeInTheDocument()
     expect(screen.getByText('7.4')).toBeInTheDocument()
     expect(screen.getByText('150 mm')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Depth Chart' }))
+    expect(screen.getByRole('button', { name: /Horizon D1/i }).parentElement?.className).toContain('justify-center')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Depth Graph' }))
     expect(screen.getByLabelText(/Property Trend/i)).toBeInTheDocument()
     expect(screen.getAllByText('Profile terminates at 40 cm (shallow / bedrock limit)').length).toBe(1)
+
+    fetchSpy.mockRestore()
   })
 })
