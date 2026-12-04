@@ -247,6 +247,7 @@ export interface MapOptions {
   zoom: number
   maxBounds?: [[number, number], [number, number]]
   projection?: 'globe' | 'mercator'
+  showBasemapLabels?: boolean
 }
 
 export type MapRendererEvent =
@@ -268,6 +269,7 @@ export interface MapRenderer {
   getZoom(): number | null
   setMaxBounds(bounds: [[number, number], [number, number]]): void
   setBasemapStyle(basemap: string): void
+  setBasemapLabels?(visible: boolean): void
   setProjection?(projection: 'globe' | 'mercator'): void
   setCursor(cursorType: string): void
   setSelectionMarker(lat: number | null, lon: number | null): void

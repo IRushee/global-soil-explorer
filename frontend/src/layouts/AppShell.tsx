@@ -51,6 +51,8 @@ import {
   Globe,
   Mountain,
   Check,
+  LocateFixed,
+  Tag,
 } from 'lucide-react'
 
 const ObservationSummary = lazy(() =>
@@ -235,14 +237,19 @@ export const AppShell: React.FC = () => {
     loading,
     error,
     basemap,
+    basemapLabels,
     mapProjection,
     activeProfileIndex,
     activeLayerIndex,
     activeDepthHorizon,
     depthUnits,
     coordFormat,
+    bookmarks,
+    addBookmark,
+    removeBookmark,
     setDepthUnits,
     setCoordFormat,
+    setBasemapLabels,
     setMapProjection,
     setPinnedObservation,
     setActiveDepthHorizon,
@@ -259,14 +266,19 @@ export const AppShell: React.FC = () => {
       loading: s.loading,
       error: s.error,
       basemap: s.basemap,
+      basemapLabels: s.basemapLabels,
       mapProjection: s.mapProjection,
       activeProfileIndex: s.activeProfileIndex,
       activeLayerIndex: s.activeLayerIndex,
       activeDepthHorizon: s.activeDepthHorizon,
       depthUnits: s.depthUnits,
       coordFormat: s.coordFormat,
+      bookmarks: s.bookmarks,
+      addBookmark: s.addBookmark,
+      removeBookmark: s.removeBookmark,
       setDepthUnits: s.setDepthUnits,
       setCoordFormat: s.setCoordFormat,
+      setBasemapLabels: s.setBasemapLabels,
       setMapProjection: s.setMapProjection,
       setPinnedObservation: s.setPinnedObservation,
       setActiveDepthHorizon: s.setActiveDepthHorizon,
@@ -676,6 +688,12 @@ export const AppShell: React.FC = () => {
     setIsBasemapGalleryOpen(false)
   }, [])
 
+  const handleToggleBasemapLabels = useCallback(() => {
+    const next = !useGlobalStore.getState().basemapLabels
+    setBasemapLabels(next)
+    scientificRenderingEngine.setBasemapLabels(next)
+  }, [setBasemapLabels])
+
   const handleMapMoveEnd = useCallback(() => {
     const newCenter = scientificRenderingEngine.getCenter()
     const newZoom = scientificRenderingEngine.getZoom()
@@ -700,6 +718,7 @@ export const AppShell: React.FC = () => {
           zoom: initial.zoom,
           maxBounds: initial.activeStudyArea.bounds,
           projection: initial.mapProjection,
+          showBasemapLabels: initial.basemapLabels,
         })
         initial.setInitialized(true)
         setMapReadyGen((g) => g + 1)
@@ -1060,6 +1079,69 @@ export const AppShell: React.FC = () => {
       showToast('Pinned as Site A for comparison', 'success')
     }
   }, [activeObservation, isActiveSitePinned, setPinnedObservation, showToast])
+
+  const handleResetToGlobal = useCallback(() => {
+    const worldArea = studyAreaRegistry.get('world')
+    const store = useGlobalStore.getState()
+    store.setActiveStudyArea(worldArea)
+    eventBus.dispatch('StudyAreaChanged', worldArea)
+    scientificRenderingEngine.setMaxBounds(undefined as any)
+    scientificRenderingEngine.flyTo(20, 0, worldArea.defaultZoom)
+  }, [])
+
+  const handleClearSelection = useCallback(() => {
+    abortActiveObservationRequest()
+    scientificRenderingEngine.setSelectionMarker(null, null)
+    const store = useGlobalStore.getState()
+    store.setSelectedCoordinate(null)
+    store.setActiveObservation(null)
+    store.setError(null)
+  }, [])
+
+  const isCurrentBookmarked = useMemo(() => {
+    if (!selectedCoordinate) return false
+    return bookmarks.some(
+      (b) =>
+        Math.abs(b.latitude - selectedCoordinate.latitude) < 1e-5 &&
+        Math.abs(b.longitude - selectedCoordinate.longitude) < 1e-5
+    )
+  }, [bookmarks, selectedCoordinate])
+
+  const handleToggleBookmark = useCallback(() => {
+    if (!selectedCoordinate) return
+    if (isCurrentBookmarked) {
+      const target = bookmarks.find(
+        (b) =>
+          Math.abs(b.latitude - selectedCoordinate.latitude) < 1e-5 &&
+          Math.abs(b.longitude - selectedCoordinate.longitude) < 1e-5
+      )
+      if (target) removeBookmark(target)
+      showToast('Removed site bookmark', 'info')
+    } else {
+      addBookmark(selectedCoordinate)
+      showToast('Saved site to Bookmarks', 'success')
+    }
+  }, [selectedCoordinate, isCurrentBookmarked, bookmarks, removeBookmark, addBookmark, showToast])
+
+  const handleLocateMe = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      showToast('Geolocation is not supported in this browser', 'error')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coord: Coordinate = {
+          latitude: Number(pos.coords.latitude.toFixed(5)),
+          longitude: Number(pos.coords.longitude.toFixed(5)),
+        }
+        void selectCoordinateWithCommand(coord, 10)
+      },
+      () => {
+        showToast('Unable to retrieve your current location', 'error')
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }, [selectCoordinateWithCommand, showToast])
 
   const handleHomeReset = useCallback(() => {
     const store = useGlobalStore.getState()
@@ -1511,30 +1593,44 @@ export const AppShell: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <div className="flex flex-col gap-1.5 pt-1 border-t border-theme-border-sec">
-                <span className="text-theme-text-muted text-[12px]">Basemap</span>
-                <div role="group" aria-label="Basemap Selection" className="grid grid-cols-3 gap-1.5">
-                  {availableBasemaps.map((bm) => {
-                    const isSelected = basemap === bm.id
-                    const Icon = bm.Icon
-                    return (
-                      <button
-                        key={bm.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => handleSelectBasemap(bm.id)}
-                        title={`${bm.name} (${bm.desc})`}
-                        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg border text-[10.5px] font-semibold transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
-                            : 'bg-theme-btn-bg/50 border-theme-btn-border text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate max-w-full">{bm.name}</span>
-                      </button>
-                    )
-                  })}
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-theme-border-sec">
+                <label htmlFor="settings-place-labels" className="text-theme-text-muted text-[12px]">
+                  Place Labels
+                </label>
+                <div
+                  id="settings-place-labels"
+                  role="group"
+                  aria-label="Basemap Place Labels"
+                  className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={basemapLabels}
+                    onClick={() => {
+                      if (!basemapLabels) handleToggleBasemapLabels()
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                      basemapLabels
+                        ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
+                        : 'text-theme-text-muted hover:text-theme-text'
+                    }`}
+                  >
+                    On
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!basemapLabels}
+                    onClick={() => {
+                      if (basemapLabels) handleToggleBasemapLabels()
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                      !basemapLabels
+                        ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
+                        : 'text-theme-text-muted hover:text-theme-text'
+                    }`}
+                  >
+                    Off
+                  </button>
                 </div>
               </div>
             </div>
@@ -1780,6 +1876,24 @@ export const AppShell: React.FC = () => {
 
               <button
                 type="button"
+                onClick={handleToggleBookmark}
+                disabled={!selectedCoordinate}
+                className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                  selectedCoordinate
+                    ? isCurrentBookmarked
+                      ? 'text-teal-700 bg-teal-500/15 dark:text-teal-300 cursor-pointer'
+                      : 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
+                    : 'text-theme-text-muted opacity-30 cursor-not-allowed'
+                }`}
+                title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
+                aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
+                aria-pressed={isCurrentBookmarked}
+              >
+                <BookmarkIcon className={`w-4 h-4 stroke-[2] ${isCurrentBookmarked ? 'fill-current' : ''}`} />
+              </button>
+
+              <button
+                type="button"
                 onClick={handleCopyCoordinates}
                 disabled={!selectedCoordinate}
                 className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
@@ -1807,6 +1921,18 @@ export const AppShell: React.FC = () => {
               >
                 <Share2 className="w-4 h-4 stroke-[2]" />
               </button>
+
+              {selectedCoordinate && (
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                  title="Clear Selected Site"
+                  aria-label="Clear Selected Site"
+                >
+                  <X className="w-4 h-4 stroke-[2]" />
+                </button>
+              )}
 
               <div className="w-px h-4 bg-theme-border/40 mx-0.5 shrink-0" />
 
@@ -1946,6 +2072,17 @@ export const AppShell: React.FC = () => {
               placeholder="Search places or coordinates"
             />
           </div>
+          {activeStudyArea.id !== 'world' && (
+            <button
+              type="button"
+              onClick={handleResetToGlobal}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 shadow-premium cursor-pointer transition-colors"
+              title="Exit regional lock and return to Global view"
+            >
+              <span>Locked: {activeStudyArea.name.replace(/\s+Regional\s+Grid|\s+Region/i, '')}</span>
+              <span className="text-teal-700 dark:text-teal-300">· Global</span>
+            </button>
+          )}
         </div>
 
         {/* Floating Activity Bar - Top Left */}
@@ -2030,6 +2167,16 @@ export const AppShell: React.FC = () => {
           }`}
           style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
         >
+          <button
+            type="button"
+            onClick={handleLocateMe}
+            aria-label="Locate My Position"
+            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10"
+            title="Inspect My Location"
+          >
+            <LocateFixed className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
+          </button>
+
           <button
             type="button"
             onClick={handleHomeReset}
@@ -2120,6 +2267,28 @@ export const AppShell: React.FC = () => {
                     </button>
                   )
                 })}
+                <div className="h-px bg-theme-border/40 my-0.5" />
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={basemapLabels}
+                  onClick={handleToggleBasemapLabels}
+                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text cursor-pointer text-left text-[12px] font-semibold"
+                >
+                  <span className="flex items-center gap-2">
+                    <Tag className="w-3.5 h-3.5 shrink-0" />
+                    <span>Place Labels</span>
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                      basemapLabels
+                        ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
+                        : 'bg-theme-btn-bg text-theme-text-muted'
+                    }`}
+                  >
+                    {basemapLabels ? 'ON' : 'OFF'}
+                  </span>
+                </button>
               </div>
             )}
           </div>

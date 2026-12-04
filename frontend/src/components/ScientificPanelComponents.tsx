@@ -503,6 +503,7 @@ function extractLayerValue(
 /** Interactive texture bar, physical/chemical/hydraulic property table, and glossary card. */
 export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = React.memo(({ layer }) => {
   const [selectedProp, setSelectedProp] = useState<string | null>(null)
+  const [showAllProps, setShowAllProps] = useState(false)
 
   const { sand, silt, clay, rows } = useMemo(() => {
     const sandVal = extractLayerValue(layer, 'physical', 'sand')
@@ -641,7 +642,12 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
 
       {/* Tight single column parameters list */}
       <div className="flex flex-col gap-1 text-[13px] leading-relaxed">
-        {rows.map((row) => {
+        {rows
+          .filter((row, idx) => {
+            if (showAllProps || selectedProp === row.key) return true
+            return idx === 0 || idx === 2 || idx === 3 || idx === 4 || idx === 5 || idx === 6 || idx === 8
+          })
+          .map((row) => {
           const isSelected = selectedProp === row.key
           const displayValue = row.formatter ? row.formatter(row.value, row.unit) : formatVal(row.value, row.unit)
           return (
@@ -667,6 +673,15 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
             </button>
           )
         })}
+        {rows.length > 7 && (
+          <button
+            type="button"
+            onClick={() => setShowAllProps((prev) => !prev)}
+            className="mt-0.5 self-start text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:underline px-2 py-0.5 cursor-pointer"
+          >
+            {showAllProps ? 'Show core properties' : `Show all ${rows.length} properties`}
+          </button>
+        )}
       </div>
 
       {/* Interactive Glossary Detail Card */}

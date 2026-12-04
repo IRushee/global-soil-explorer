@@ -73,6 +73,30 @@ export const BASEMAPS: BasemapDefinition[] = [
   },
 ]
 
+const BASEMAP_LABEL_OVERLAYS: Record<
+  string,
+  { id: string; url: string; maxZoom: number; basemaps: string[] }
+> = {
+  places: {
+    id: 'labels-places',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    maxZoom: 16,
+    basemaps: ['satellite', 'terrain'],
+  },
+  light: {
+    id: 'labels-light',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    maxZoom: 13,
+    basemaps: ['light'],
+  },
+  dark: {
+    id: 'labels-dark',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    maxZoom: 13,
+    basemaps: ['dark'],
+  },
+}
+
 const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => {
   const sources: Record<string, any> = {}
   const layers: any[] = []
@@ -93,6 +117,24 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
       minzoom: basemap.minZoom,
       layout: {
         visibility: basemap.id === activeId ? 'visible' : 'none',
+      },
+    })
+  })
+
+  Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
+    sources[`${lbl.id}-tiles`] = {
+      type: 'raster',
+      tiles: [lbl.url],
+      tileSize: 256,
+      maxzoom: lbl.maxZoom,
+    }
+    layers.push({
+      id: `${lbl.id}-layer`,
+      type: 'raster',
+      source: `${lbl.id}-tiles`,
+      minzoom: 0,
+      layout: {
+        visibility: lbl.basemaps.includes(activeId) ? 'visible' : 'none',
       },
     })
   })
@@ -229,11 +271,24 @@ export class MapLibreRenderer implements MapRenderer {
   private addedLayers: Map<string, OverlayLayer> = new Map()
   private layerOrder: string[] = []
   private projection: 'globe' | 'mercator' = 'mercator'
+  private activeBasemap: string = 'satellite'
+  private basemapLabels: boolean = true
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
 
   private getMercatorMinZoom(): number {
     const h = this.mapInstance?.getContainer?.()?.clientHeight || window.innerHeight || 768
     return Math.max(1.45, Math.log2(Math.max(h, 512) / 512) + 0.25)
+  }
+
+  private syncBasemapLabels(): void {
+    if (!this.mapInstance || typeof this.mapInstance.getLayer !== 'function') return
+    Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
+      const layerId = `${lbl.id}-layer`
+      if (this.mapInstance!.getLayer(layerId)) {
+        const shouldShow = this.basemapLabels && lbl.basemaps.includes(this.activeBasemap)
+        this.mapInstance!.setLayoutProperty(layerId, 'visibility', shouldShow ? 'visible' : 'none')
+      }
+    })
   }
 
   initialize(containerId: string, options: MapOptions): void {
@@ -243,6 +298,8 @@ export class MapLibreRenderer implements MapRenderer {
     }
 
     this.projection = options.projection || 'mercator'
+    this.activeBasemap = typeof options.style === 'string' && options.style ? options.style : 'satellite'
+    this.basemapLabels = options.showBasemapLabels !== false
     logger.info(`Initializing MapLibre GL on container: ${containerId}`, options)
 
     // Test runner or headless fallback safety
@@ -323,6 +380,7 @@ export class MapLibreRenderer implements MapRenderer {
           }
         })
         this.applyLayerOrder()
+        this.syncBasemapLabels()
 
         this.flushQueue()
       })
@@ -479,6 +537,7 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   setBasemapStyle(basemap: string): void {
+    this.activeBasemap = basemap
     if (!this.mapInstance) return
     if (!this.isMapReady) {
       this.queue.push(() => this.setBasemapStyle(basemap))
@@ -496,6 +555,19 @@ export class MapLibreRenderer implements MapRenderer {
         )
       }
     })
+    this.syncBasemapLabels()
+    this.applyLayerOrder()
+  }
+
+  setBasemapLabels(visible: boolean): void {
+    this.basemapLabels = visible
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setBasemapLabels(visible))
+      return
+    }
+    this.syncBasemapLabels()
+    this.applyLayerOrder()
   }
 
   setProjection(projection: 'globe' | 'mercator'): void {
@@ -595,14 +667,23 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   private applyLayerOrder(): void {
-    if (!this.mapInstance || this.layerOrder.length === 0) return
+    if (!this.mapInstance) return
     if (typeof this.mapInstance.moveLayer !== 'function' || typeof this.mapInstance.getLayer !== 'function') {
       return
     }
     // Iterate in reverse so index 0 in the UI renders on top of lower overlays and basemaps
-    ;[...this.layerOrder].reverse().forEach((id) => {
-      if (this.mapInstance!.getLayer(id)) {
-        this.mapInstance!.moveLayer(id)
+    if (this.layerOrder.length > 0) {
+      ;[...this.layerOrder].reverse().forEach((id) => {
+        if (this.mapInstance!.getLayer(id)) {
+          this.mapInstance!.moveLayer(id)
+        }
+      })
+    }
+    // Keep basemap place/border labels above soil overlays so geographic context stays legible
+    Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
+      const layerId = `${lbl.id}-layer`
+      if (this.mapInstance!.getLayer(layerId)) {
+        this.mapInstance!.moveLayer(layerId)
       }
     })
   }

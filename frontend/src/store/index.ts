@@ -13,11 +13,13 @@ export interface MapSlice {
   center: [number, number]
   zoom: number
   basemap: string
+  basemapLabels: boolean
   mapProjection: 'globe' | 'mercator'
   overlays: OverlayLayer[]
   setCenter: (center: [number, number]) => void
   setZoom: (zoom: number) => void
   setBasemap: (basemap: string) => void
+  setBasemapLabels: (visible: boolean) => void
   setMapProjection: (projection: 'globe' | 'mercator') => void
   setOverlays: (overlays: OverlayLayer[]) => void
 }
@@ -136,11 +138,20 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   center: [worldStudyAreaCenterLongitude(defaultStudyArea), worldStudyAreaCenterLatitude(defaultStudyArea)],
   zoom: defaultStudyArea.defaultZoom,
   basemap: defaultStudyArea.availableBasemaps[0] || 'satellite',
+  basemapLabels: readStoredString('gse_basemap_labels', ['true', 'false'] as const, 'true') === 'true',
   mapProjection: readStoredString('gse_projection', ['globe', 'mercator'] as const, 'mercator'),
   overlays: [],
   setCenter: (center) => set({ center }),
   setZoom: (zoom) => set({ zoom }),
   setBasemap: (basemap) => set({ basemap }),
+  setBasemapLabels: (basemapLabels) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem('gse_basemap_labels', String(basemapLabels))
+    } catch {
+      // ignore storage errors
+    }
+    set({ basemapLabels })
+  },
   setMapProjection: (mapProjection) => {
     try {
       if (typeof window !== 'undefined') window.localStorage.setItem('gse_projection', mapProjection)

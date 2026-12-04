@@ -1,14 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { BarChart3, Loader2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { apiClient } from '../api/client'
 import { useGlobalStore } from '../store'
-
-const STUDY_AREA_OPTIONS = [
-  { id: 'world', label: 'Global HWSD Grid' },
-  { id: 'india', label: 'India Regional Grid' },
-  { id: 'europe', label: 'Central Europe Region' },
-] as const
 
 const SOIL_PROPERTY_OPTIONS = [
   { id: 'ph', label: 'Soil pH (H₂O)', unit: 'pH' },
@@ -21,8 +15,6 @@ const SOIL_PROPERTY_OPTIONS = [
   { id: 'bulk_density', label: 'Bulk Density', unit: 'g/cm³' },
   { id: 'available_water_capacity', label: 'Available Water Capacity', unit: 'mm' },
 ] as const
-
-const HORIZON_OPTIONS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'] as const
 
 interface ZonalStatsResult {
   study_area_id: string
@@ -40,33 +32,21 @@ interface ZonalStatsResult {
  * Computes and displays regional zonal soil statistics via POST /study-area/zonal-statistics.
  */
 export const ZonalStatsCard: React.FC = React.memo(() => {
-  const { activeStudyAreaId, activeDepthHorizon } = useGlobalStore(
+  const { activeStudyAreaId, activeStudyAreaName, activeDepthHorizon } = useGlobalStore(
     useShallow((s) => ({
       activeStudyAreaId: s.activeStudyArea.id,
+      activeStudyAreaName: s.activeStudyArea.name,
       activeDepthHorizon: s.activeDepthHorizon,
     }))
   )
 
-  const [studyAreaId, setStudyAreaId] = useState<string>(() =>
-    STUDY_AREA_OPTIONS.some((a) => a.id === activeStudyAreaId) ? activeStudyAreaId : 'world'
-  )
   const [propertyName, setPropertyName] = useState<string>('ph')
-  const [horizon, setHorizon] = useState<string>(() => activeDepthHorizon || 'D1')
   const [isLoading, setIsLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [result, setResult] = useState<ZonalStatsResult | null>(null)
 
-  useEffect(() => {
-    if (STUDY_AREA_OPTIONS.some((a) => a.id === activeStudyAreaId)) {
-      setStudyAreaId(activeStudyAreaId)
-    }
-  }, [activeStudyAreaId])
-
-  useEffect(() => {
-    if (activeDepthHorizon) {
-      setHorizon(activeDepthHorizon)
-    }
-  }, [activeDepthHorizon])
+  const horizon = activeDepthHorizon || 'D1'
+  const studyAreaId = activeStudyAreaId || 'world'
 
   const selectedPropMeta =
     SOIL_PROPERTY_OPTIONS.find((p) => p.id === propertyName) ?? SOIL_PROPERTY_OPTIONS[0]
@@ -98,69 +78,32 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
 
   return (
     <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card text-[13px] font-sans">
-      <div className="flex items-center gap-1.5 border-b border-theme-border/40 pb-1.5">
-        <BarChart3 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
-        <span className="font-bold text-theme-text uppercase tracking-wider text-[12px]">
-          Zonal Statistics
+      <div className="flex items-center justify-between gap-2 border-b border-theme-border/40 pb-1.5">
+        <span className="flex items-center gap-1.5 font-bold text-theme-text uppercase tracking-wider text-[12px]">
+          <BarChart3 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
+          <span>Zonal Statistics</span>
+        </span>
+        <span className="text-[10.5px] font-mono text-theme-text-muted truncate" title={activeStudyAreaName}>
+          {horizon}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="zonal-study-area" className="text-[11px] font-semibold text-theme-text-muted">
-            Zone / Study Area
-          </label>
-          <select
-            id="zonal-study-area"
-            value={studyAreaId}
-            onChange={(e) => setStudyAreaId(e.target.value)}
-            className="w-full bg-theme-btn-bg border border-theme-btn-border px-2 py-1.5 rounded-lg text-theme-text text-[12px] outline-none cursor-pointer"
-          >
-            {STUDY_AREA_OPTIONS.map((area) => (
-              <option key={area.id} value={area.id} className="bg-theme-bg text-theme-text">
-                {area.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-2 flex flex-col gap-1">
-            <label htmlFor="zonal-property" className="text-[11px] font-semibold text-theme-text-muted">
-              Soil Property
-            </label>
-            <select
-              id="zonal-property"
-              value={propertyName}
-              onChange={(e) => setPropertyName(e.target.value)}
-              className="w-full bg-theme-btn-bg border border-theme-btn-border px-2 py-1.5 rounded-lg text-theme-text text-[12px] outline-none cursor-pointer"
-            >
-              {SOIL_PROPERTY_OPTIONS.map((prop) => (
-                <option key={prop.id} value={prop.id} className="bg-theme-bg text-theme-text">
-                  {prop.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label htmlFor="zonal-horizon" className="text-[11px] font-semibold text-theme-text-muted">
-              Horizon
-            </label>
-            <select
-              id="zonal-horizon"
-              value={horizon}
-              onChange={(e) => setHorizon(e.target.value)}
-              className="w-full bg-theme-btn-bg border border-theme-btn-border px-2 py-1.5 rounded-lg text-theme-text text-[12px] font-mono outline-none cursor-pointer"
-            >
-              {HORIZON_OPTIONS.map((h) => (
-                <option key={h} value={h} className="bg-theme-bg text-theme-text">
-                  {h}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="zonal-property" className="text-[11px] font-semibold text-theme-text-muted">
+          Soil Property ({activeStudyAreaName})
+        </label>
+        <select
+          id="zonal-property"
+          value={propertyName}
+          onChange={(e) => setPropertyName(e.target.value)}
+          className="w-full bg-theme-btn-bg border border-theme-btn-border px-2 py-1.5 rounded-lg text-theme-text text-[12px] outline-none cursor-pointer"
+        >
+          {SOIL_PROPERTY_OPTIONS.map((prop) => (
+            <option key={prop.id} value={prop.id} className="bg-theme-bg text-theme-text">
+              {prop.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <button

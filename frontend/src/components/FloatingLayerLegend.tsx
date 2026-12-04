@@ -124,6 +124,11 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
             <span className="text-[12px] font-extrabold text-theme-text leading-tight truncate">
               {topLayer.title}
             </span>
+            {topLayer.depthDependent === false && (
+              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted shrink-0">
+                Static
+              </span>
+            )}
             {topLayer.units && (
               <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-theme-text-sec shrink-0">
                 {topLayer.units}
@@ -192,16 +197,12 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
         )
       )}
 
-      {/* Horizon Switcher or Static Badge */}
-      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-theme-border-sec">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
-          Depth
-        </span>
-        {topLayer.depthDependent === false ? (
-          <span className="px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-btn-border text-[10px] font-mono font-bold text-theme-text-sec">
-            Static
+      {/* Horizon Switcher (only shown for depth-dependent layers) */}
+      {topLayer.depthDependent !== false && (
+        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-theme-border-sec">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+            Depth
           </span>
-        ) : (
           <div className="flex items-center gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border">
             {HORIZONS.map((h) => {
               const isActive = activeDepthHorizon === h.id
@@ -224,8 +225,8 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
               )
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 })

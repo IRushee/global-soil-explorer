@@ -108,6 +108,12 @@ export class ScientificRenderingEngine {
     }
   }
 
+  setBasemapLabels(visible: boolean): void {
+    if (this.initialized) {
+      mapRenderer.setBasemapLabels?.(visible)
+    }
+  }
+
   setProjection(projection: 'globe' | 'mercator'): void {
     if (this.initialized) {
       mapRenderer.setProjection?.(projection)

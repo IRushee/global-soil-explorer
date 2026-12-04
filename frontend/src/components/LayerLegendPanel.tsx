@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Eye,
   EyeOff,
@@ -26,66 +26,17 @@ const DEPTH_HORIZONS = [
   { id: 'D7', range: '150–200 cm', label: 'Substratum' },
 ]
 
-const PALETTE_PRESETS: Record<string, string[]> = {
-  Default: [],
-  Viridis: ['#440154', '#3b528b', '#21908d', '#5dc863', '#fde725'],
-  Plasma: ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
-  Magma: ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
-  'Soil Natural': ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
-}
+const STARTER_PRESETS: Array<{ id: string; label: string }> = [
+  { id: 'hwsd_texture', label: 'Texture' },
+  { id: 'hwsd_ph', label: 'Soil pH' },
+  { id: 'hwsd_oc', label: 'Organic C' },
+  { id: 'hwsd_wrb', label: 'WRB Taxa' },
+]
 
 const CATEGORIES_META: Record<string, string> = {
   physical: 'Physical',
   chemical: 'Chemical',
   taxonomy: 'Hydrology & Taxonomy',
-}
-
-function parseHexRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '')
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((ch) => ch + ch)
-          .join('')
-      : clean
-  const num = parseInt(full, 16)
-  return [(num >> 16) & 255, (num >> 8) & 255, num & 255]
-}
-
-function toHex(r: number, g: number, b: number): string {
-  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)))
-  return `#${[clamp(r), clamp(g), clamp(b)]
-    .map((v) => v.toString(16).padStart(2, '0'))
-    .join('')}`
-}
-
-/** Evenly resample a hex palette to match target stop count. */
-function resampleColors(palette: string[], targetCount: number): string[] {
-  if (targetCount <= 0 || palette.length === 0) return palette
-  if (targetCount === 1) return [palette[0]]
-  if (palette.length === targetCount) return [...palette]
-
-  const result: string[] = []
-  for (let i = 0; i < targetCount; i++) {
-    const pos = (i * (palette.length - 1)) / (targetCount - 1)
-    const lo = Math.floor(pos)
-    const hi = Math.min(palette.length - 1, Math.ceil(pos))
-    const t = pos - lo
-    if (lo === hi || t === 0) {
-      result.push(palette[lo])
-    } else {
-      const [r1, g1, b1] = parseHexRgb(palette[lo])
-      const [r2, g2, b2] = parseHexRgb(palette[hi])
-      result.push(toHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t))
-    }
-  }
-  return result
-}
-
-interface DefaultColorsEntry {
-  colorRampColors: string[]
-  legendColors: string[]
 }
 
 export const LayerLegendPanel: React.FC = React.memo(() => {
@@ -101,26 +52,12 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [showActiveOnly, setShowActiveOnly] = useState(false)
-  const [activePalettes, setActivePalettes] = useState<Record<string, string>>({})
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     physical: true,
     chemical: true,
     taxonomy: true,
   })
   const [expandedMetadata, setExpandedMetadata] = useState<Record<string, boolean>>({})
-
-  // Store original default colorRamp + legend colors per layer ID so 'Default' genuinely resets
-  const defaultColorsRef = useRef<Map<string, DefaultColorsEntry>>(new Map())
-  useEffect(() => {
-    overlays.forEach((layer) => {
-      if (!defaultColorsRef.current.has(layer.id)) {
-        defaultColorsRef.current.set(layer.id, {
-          colorRampColors: [...(layer.styleRule?.colorRamp?.colors || [])],
-          legendColors: [...(layer.legend?.colors || [])],
-        })
-      }
-    })
-  }, [overlays])
 
   // Set default active layer dynamically on mount/load
   useEffect(() => {
@@ -134,59 +71,6 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
       setActiveDepthHorizon(horizonId)
     },
     [setActiveDepthHorizon]
-  )
-
-  const changePalettePreset = useCallback(
-    (layerId: string, presetName: string, e: React.MouseEvent) => {
-      e.stopPropagation()
-      const currentOverlays = useGlobalStore.getState().overlays
-      const updated = currentOverlays.map((layer) => {
-        if (layer.id !== layerId || !layer.styleRule) return layer
-
-        const stopCount =
-          layer.styleRule.colorRamp.stops?.length ||
-          layer.legend?.colors?.length ||
-          layer.styleRule.colorRamp.colors.length
-
-        let nextRampColors: string[]
-        let nextLegendColors: string[]
-
-        if (presetName === 'Default') {
-          const defaults = defaultColorsRef.current.get(layerId)
-          nextRampColors = defaults ? [...defaults.colorRampColors] : [...layer.styleRule.colorRamp.colors]
-          nextLegendColors = defaults ? [...defaults.legendColors] : [...(layer.legend?.colors || nextRampColors)]
-        } else {
-          const presetColors = PALETTE_PRESETS[presetName] || []
-          const resampled = resampleColors(presetColors, stopCount)
-          nextRampColors = resampled
-          nextLegendColors = resampled
-        }
-
-        const newStyleRule = {
-          ...layer.styleRule,
-          colorRamp: {
-            ...layer.styleRule.colorRamp,
-            colors: nextRampColors,
-          },
-        }
-
-        try {
-          scientificRenderingEngine.setLayerStyle(layerId, newStyleRule)
-        } catch (err) {
-          logger.warn('Failed to update layer palette style in renderer:', err)
-        }
-
-        return {
-          ...layer,
-          styleRule: newStyleRule,
-          legend: layer.legend ? { ...layer.legend, colors: nextLegendColors } : layer.legend,
-        }
-      })
-
-      setActivePalettes((prev) => ({ ...prev, [layerId]: presetName }))
-      setOverlays(updated)
-    },
-    [setOverlays]
   )
 
   const visibleCount = useMemo(
@@ -221,6 +105,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
   }, [filteredOverlays])
 
   const visibleOverlays = useMemo(() => overlays.filter((l) => l.visible), [overlays])
+  const hasVisibleDepthLayer = useMemo(
+    () => visibleOverlays.some((l) => l.depthDependent !== false),
+    [visibleOverlays]
+  )
 
   const activeHorizonInfo = useMemo(
     () => DEPTH_HORIZONS.find((h) => h.id === activeDepthHorizon),
@@ -355,44 +243,67 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
 
   return (
     <div className="flex flex-col gap-3 select-none font-sans">
-      {/* Horizon Depth Selector Card */}
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
-            Horizon Depth
-          </h3>
-          <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400">
-            {activeHorizonInfo?.range} · {activeHorizonInfo?.label}
-          </span>
-        </div>
+      {/* Contextual Horizon Depth Selector (only when a depth-varying overlay is active) */}
+      {hasVisibleDepthLayer && (
+        <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
+              Horizon Depth
+            </h3>
+            <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400">
+              {activeHorizonInfo?.range} · {activeHorizonInfo?.label}
+            </span>
+          </div>
 
-        <div
-          role="group"
-          aria-label="Soil horizon depth selector"
-          className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/50"
-        >
-          {DEPTH_HORIZONS.map((h) => {
-            const isActive = activeDepthHorizon === h.id
-            return (
-              <button
-                key={h.id}
-                type="button"
-                onClick={() => handleDepthHorizonChange(h.id)}
-                title={`${h.id}: ${h.range} (${h.label})`}
-                aria-label={`Depth horizon ${h.id}: ${h.range} (${h.label})`}
-                aria-pressed={isActive}
-                className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-all cursor-pointer text-center ${
-                  isActive
-                    ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
-                    : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
-                }`}
-              >
-                {h.id}
-              </button>
-            )
-          })}
+          <div
+            role="group"
+            aria-label="Soil horizon depth selector"
+            className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/50"
+          >
+            {DEPTH_HORIZONS.map((h) => {
+              const isActive = activeDepthHorizon === h.id
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => handleDepthHorizonChange(h.id)}
+                  title={`${h.id}: ${h.range} (${h.label})`}
+                  aria-label={`Depth horizon ${h.id}: ${h.range} (${h.label})`}
+                  aria-pressed={isActive}
+                  className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-all cursor-pointer text-center ${
+                    isActive
+                      ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
+                  }`}
+                >
+                  {h.id}
+                </button>
+              )
+            })}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* One-Click Starter Layers when none are visible */}
+      {visibleCount === 0 && !searchQuery && !showActiveOnly && overlays.length > 0 && (
+        <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-1.5">
+          <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-theme-text-muted">
+            Quick Start Layers
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {STARTER_PRESETS.filter((p) => overlays.some((l) => l.id === p.id)).map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={(e) => soloLayer(preset.id, e)}
+                className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer"
+              >
+                + {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Active Layer Stack Manager */}
       {visibleCount > 0 && (
@@ -586,25 +497,16 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                       </span>
                     </button>
 
-                    <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => batchToggleGroup(category.layerIds, true, e)}
-                        aria-label={`Turn all ${category.name} on`}
-                        className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
-                      >
-                        On
-                      </button>
-                      <span className="text-theme-border">/</span>
+                    {category.layers.some((l) => l.visible) && (
                       <button
                         type="button"
                         onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
                         aria-label={`Turn all ${category.name} off`}
-                        className="hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors"
+                        className="text-[10.5px] font-bold uppercase tracking-wider text-theme-text-muted hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors shrink-0"
                       >
                         Off
                       </button>
-                    </div>
+                    )}
                   </div>
 
                   {/* Group Layers */}
@@ -613,7 +515,6 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                       {category.layers.map((layer) => {
                         const isSelected = activeLayerId === layer.id
                         const isMetaExpanded = !!expandedMetadata[layer.id]
-                        const activePreset = activePalettes[layer.id] || 'Default'
                         const isCategorical = layer.legend?.type === 'categorical'
                         const isStaticDepth = layer.depthDependent === false
 
@@ -831,34 +732,6 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                           {layer.legend.labels.map((label: string, idx: number) => (
                                             <span key={idx}>{label}</span>
                                           ))}
-                                        </div>
-
-                                        {/* Dynamic Color Palette Presets (continuous layers only) */}
-                                        <div className="flex items-center justify-between gap-1 pt-1 mt-0.5 border-t border-theme-border/30">
-                                          <span className="text-[10.5px] font-bold text-theme-text-muted uppercase tracking-wider">
-                                            Palette
-                                          </span>
-                                          <div className="flex items-center gap-1 flex-wrap justify-end">
-                                            {Object.keys(PALETTE_PRESETS).map((pName) => {
-                                              const isPresetActive = activePreset === pName
-                                              return (
-                                                <button
-                                                  key={pName}
-                                                  type="button"
-                                                  onClick={(e) => changePalettePreset(layer.id, pName, e)}
-                                                  aria-label={`Apply ${pName} palette to ${layer.title}`}
-                                                  aria-pressed={isPresetActive}
-                                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono transition-colors cursor-pointer ${
-                                                    isPresetActive
-                                                      ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
-                                                      : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40'
-                                                  }`}
-                                                >
-                                                  {pName}
-                                                </button>
-                                              )
-                                            })}
-                                          </div>
                                         </div>
                                       </>
                                     )}

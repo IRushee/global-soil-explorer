@@ -234,11 +234,20 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
   return (
     <>
       {/* Region 6: Unobtrusive single-line dynamic status bar in bottom-left corner */}
-      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-md border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec">
+      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-md border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec max-w-[calc(100vw-4.5rem)]">
+        {hoverProperties && (
+          <>
+            <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300 font-bold truncate max-w-[180px]">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" aria-hidden="true" />
+              <span className="truncate">{hoverProperties}</span>
+            </span>
+            <span className="text-theme-border">|</span>
+          </>
+        )}
         <span className="truncate max-w-[220px]">
           {formattedCoord
-            ? `Cursor: ${formattedCoord.latText}, ${formattedCoord.lonText}`
-            : 'Cursor: --, --'}
+            ? `${formattedCoord.latText}, ${formattedCoord.lonText}`
+            : 'Click map to inspect'}
         </span>
         <span className="hidden sm:inline text-theme-border">|</span>
         <span className="hidden sm:inline">{scaleString}</span>
@@ -246,12 +255,6 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
         <span className="hidden sm:inline" title={`Canvas: ${mapProjection === 'globe' ? '3D Globe (WGS84)' : projection} · Source grid: EPSG:4326`}>
           {mapProjection === 'globe' ? '3D Globe (WGS84)' : `${projection} (Mercator)`}
         </span>
-        {hoverProperties && (
-          <>
-            <span className="text-theme-border">|</span>
-            <span className="text-teal-800 dark:text-teal-300 font-semibold">{hoverProperties}</span>
-          </>
-        )}
       </div>
 
       {/* Floating Map Tooltip */}
