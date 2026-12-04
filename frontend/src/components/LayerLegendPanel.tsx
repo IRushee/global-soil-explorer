@@ -737,12 +737,38 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                             {/* Opacity and Legends */}
                             {layer.visible && (
                               <div className="flex flex-col gap-2 pt-2 border-t border-theme-border-sec animate-fade-in">
-                              {/* Opacity Control */}
-                              <div className="flex flex-col gap-1.5 text-[12px] text-theme-text-sec">
-                                <div className="flex items-center justify-between gap-3">
-                                  <div className="flex items-center gap-1 text-[12px] font-medium text-theme-text-muted uppercase tracking-wider">
-                                    <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
-                                    <span>Opacity: {Math.round(layer.opacity * 100)}%</span>
+                                {/* Balanced Full-Width Opacity Control */}
+                                <div className="flex flex-col gap-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-theme-text-muted uppercase tracking-wider">
+                                      <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
+                                      <span>Opacity</span>
+                                      <span className="font-mono text-theme-text">{Math.round(layer.opacity * 100)}%</span>
+                                    </div>
+                                    <div className="flex items-center gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border">
+                                      {[25, 50, 75, 100].map((preset) => {
+                                        const isPresetActive = Math.round(layer.opacity * 100) === preset
+                                        return (
+                                          <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              changeLayerOpacity(layer.id, preset)
+                                            }}
+                                            aria-label={`Set ${layer.title} opacity to ${preset}%`}
+                                            aria-pressed={isPresetActive}
+                                            className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-bold font-mono transition-colors cursor-pointer ${
+                                              isPresetActive
+                                                ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
+                                                : 'text-theme-text-muted hover:text-theme-text'
+                                            }`}
+                                          >
+                                            {preset}%
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
                                   </div>
                                   <input
                                     type="range"
@@ -751,122 +777,95 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                     value={Math.round(layer.opacity * 100)}
                                     onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value, 10))}
                                     aria-label={`Opacity for ${layer.title}`}
-                                    className="w-28 h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-blue-600 dark:accent-teal-400"
+                                    className="w-full h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-stone-900 dark:accent-teal-400"
                                   />
                                 </div>
 
-                                {/* Quick Opacity Presets */}
-                                <div className="flex items-center justify-end gap-1">
-                                  {[25, 50, 75, 100].map((preset) => {
-                                    const isPresetActive = Math.round(layer.opacity * 100) === preset
-                                    return (
-                                      <button
-                                        key={preset}
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          changeLayerOpacity(layer.id, preset)
-                                        }}
-                                        aria-label={`Set ${layer.title} opacity to ${preset}%`}
-                                        aria-pressed={isPresetActive}
-                                        className={`px-1.5 py-0.5 rounded text-[11px] font-bold font-mono transition-colors cursor-pointer ${
-                                          isPresetActive
-                                            ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
-                                            : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text'
-                                        }`}
-                                      >
-                                        {preset}%
-                                      </button>
-                                    )
-                                  })}
-                                </div>
-                              </div>
-
-                              {/* Legend Display */}
-                              {layer.legend && (
-                                <div className="flex flex-col gap-1.5 mt-0.5">
-                                  <div className="text-[12px] font-bold text-theme-text-sec flex justify-between items-center">
-                                    <span>{layer.legend.title}</span>
-                                    {layer.legend.unit && (
-                                      <span className="text-theme-text-muted font-mono text-[11px]">
-                                        ({layer.legend.unit})
-                                      </span>
+                                {/* Compact Legend Display */}
+                                {layer.legend && (
+                                  <div className="flex flex-col gap-1.5 pt-1.5 border-t border-theme-border/30">
+                                    {!isCategorical && layer.legend.unit && layer.legend.unit !== 'Class' && (
+                                      <div className="flex items-center justify-between text-[10.5px] text-theme-text-muted">
+                                        <span className="font-bold uppercase tracking-wider">Scale</span>
+                                        <span className="font-mono font-semibold">{layer.legend.unit}</span>
+                                      </div>
                                     )}
-                                  </div>
 
-                                  {isCategorical ? (
-                                    <div
-                                      className={`grid gap-x-2 gap-y-1 ${
-                                        layer.legend.labels.length > 6
-                                          ? 'grid-cols-2 max-h-44 overflow-y-auto pr-1'
-                                          : 'grid-cols-2'
-                                      }`}
-                                    >
-                                      {layer.legend.labels.map((label: string, idx: number) => (
-                                        <div
-                                          key={`${layer.id}-cat-${idx}`}
-                                          className="flex items-center gap-1.5 min-w-0"
-                                          title={label}
-                                        >
-                                          <span
-                                            style={{
-                                              backgroundColor: layer.legend.colors[idx] || '#94a3b8',
-                                            }}
-                                            className="w-3 h-3 rounded-sm shrink-0 border border-black/15 dark:border-white/20"
-                                          />
-                                          <span className="text-[11px] text-theme-text-sec truncate">
-                                            {label}
-                                          </span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <>
+                                    {isCategorical ? (
                                       <div
-                                        style={{
-                                          background: `linear-gradient(to right, ${layer.legend.colors.join(', ')})`,
-                                        }}
-                                        className="h-2 w-full rounded-full border border-black/10 dark:border-white/10 shadow-inner"
-                                      />
-                                      <div className="flex justify-between text-[11px] font-mono text-theme-text-muted font-bold">
+                                        className={
+                                          layer.legend.labels.length === 3
+                                            ? 'grid grid-cols-3 gap-2'
+                                            : layer.legend.labels.length <= 6
+                                              ? 'flex flex-wrap items-center gap-x-3.5 gap-y-1.5'
+                                              : 'grid grid-cols-2 gap-x-2.5 gap-y-1 max-h-40 overflow-y-auto pr-1'
+                                        }
+                                      >
                                         {layer.legend.labels.map((label: string, idx: number) => (
-                                          <span key={idx}>{label}</span>
+                                          <div
+                                            key={`${layer.id}-cat-${idx}`}
+                                            className="flex items-center gap-1.5 min-w-0"
+                                            title={label}
+                                          >
+                                            <span
+                                              style={{
+                                                backgroundColor: layer.legend.colors[idx] || '#94a3b8',
+                                              }}
+                                              className="w-3 h-3 rounded-sm shrink-0 border border-black/15 dark:border-white/20"
+                                            />
+                                            <span className="text-[11px] font-medium text-theme-text-sec truncate">
+                                              {label}
+                                            </span>
+                                          </div>
                                         ))}
                                       </div>
-
-                                      {/* Dynamic Color Palette Presets (continuous layers only) */}
-                                      <div className="flex items-center justify-between gap-1 pt-1 mt-1 border-t border-theme-border/30">
-                                        <span className="text-[11px] font-bold text-theme-text-muted uppercase">
-                                          Palette:
-                                        </span>
-                                        <div className="flex items-center gap-1 flex-wrap justify-end">
-                                          {Object.keys(PALETTE_PRESETS).map((pName) => {
-                                            const isPresetActive = activePreset === pName
-                                            return (
-                                              <button
-                                                key={pName}
-                                                type="button"
-                                                onClick={(e) => changePalettePreset(layer.id, pName, e)}
-                                                aria-label={`Apply ${pName} palette to ${layer.title}`}
-                                                aria-pressed={isPresetActive}
-                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono transition-colors cursor-pointer ${
-                                                  isPresetActive
-                                                    ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
-                                                    : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40'
-                                                }`}
-                                              >
-                                                {pName}
-                                              </button>
-                                            )
-                                          })}
+                                    ) : (
+                                      <>
+                                        <div
+                                          style={{
+                                            background: `linear-gradient(to right, ${layer.legend.colors.join(', ')})`,
+                                          }}
+                                          className="h-2 w-full rounded-full border border-black/10 dark:border-white/10 shadow-inner"
+                                        />
+                                        <div className="flex justify-between text-[11px] font-mono text-theme-text-muted font-bold">
+                                          {layer.legend.labels.map((label: string, idx: number) => (
+                                            <span key={idx}>{label}</span>
+                                          ))}
                                         </div>
-                                      </div>
-                                    </>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          )}
+
+                                        {/* Dynamic Color Palette Presets (continuous layers only) */}
+                                        <div className="flex items-center justify-between gap-1 pt-1 mt-0.5 border-t border-theme-border/30">
+                                          <span className="text-[10.5px] font-bold text-theme-text-muted uppercase tracking-wider">
+                                            Palette
+                                          </span>
+                                          <div className="flex items-center gap-1 flex-wrap justify-end">
+                                            {Object.keys(PALETTE_PRESETS).map((pName) => {
+                                              const isPresetActive = activePreset === pName
+                                              return (
+                                                <button
+                                                  key={pName}
+                                                  type="button"
+                                                  onClick={(e) => changePalettePreset(layer.id, pName, e)}
+                                                  aria-label={`Apply ${pName} palette to ${layer.title}`}
+                                                  aria-pressed={isPresetActive}
+                                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold font-mono transition-colors cursor-pointer ${
+                                                    isPresetActive
+                                                      ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
+                                                      : 'bg-theme-btn-bg text-theme-text-muted hover:text-theme-text hover:bg-theme-border/40'
+                                                  }`}
+                                                >
+                                                  {pName}
+                                                </button>
+                                              )
+                                            })}
+                                          </div>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                         </div>
                       )
                     })}
