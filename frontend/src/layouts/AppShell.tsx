@@ -49,6 +49,8 @@ import {
   Compass,
   FileText,
   Globe,
+  Mountain,
+  Check,
 } from 'lucide-react'
 
 const ObservationSummary = lazy(() =>
@@ -71,11 +73,18 @@ const LayerLegendPanel = lazy(() =>
 )
 
 // Basemap Metadata
-const BASEMAPS = [
-  { id: 'satellite', name: 'Satellite', desc: 'Satellite imagery', icon: '🌍' },
-  { id: 'terrain', name: 'Terrain', desc: 'Physical relief', icon: '⛰️' },
-  { id: 'streets', name: 'Streets', desc: 'Streets map', icon: '🗺️' },
-] as const
+const BASEMAPS: Array<{
+  id: string
+  name: string
+  desc: string
+  Icon: React.ComponentType<{ className?: string }>
+}> = [
+  { id: 'satellite', name: 'Satellite', desc: 'Imagery', Icon: Globe },
+  { id: 'terrain', name: 'Terrain', desc: 'Relief', Icon: Mountain },
+  { id: 'streets', name: 'Streets', desc: 'OSM', Icon: MapIcon },
+  { id: 'light', name: 'Light', desc: 'Gray Base', Icon: Sun },
+  { id: 'dark', name: 'Dark', desc: 'Slate Base', Icon: Moon },
+]
 
 const HORIZON_IDS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'] as const
 
@@ -658,6 +667,13 @@ export const AppShell: React.FC = () => {
       document.removeEventListener('keydown', handleGlobalKeyDown)
     }
   }, [isBasemapGalleryOpen, isExportMenuOpen, handleUndo, handleRedo, handleZoomIn, handleZoomOut, setActiveDepthHorizon])
+
+  const handleSelectBasemap = useCallback((basemapId: string) => {
+    useGlobalStore.getState().setBasemap(basemapId)
+    scientificRenderingEngine.setBasemapStyle(basemapId)
+    eventBus.dispatch('BasemapChanged', basemapId)
+    setIsBasemapGalleryOpen(false)
+  }, [])
 
   const handleMapMoveEnd = useCallback(() => {
     const newCenter = scientificRenderingEngine.getCenter()
@@ -1495,6 +1511,32 @@ export const AppShell: React.FC = () => {
                   </button>
                 </div>
               </div>
+              <div className="flex flex-col gap-1.5 pt-1 border-t border-theme-border-sec">
+                <span className="text-theme-text-muted text-[12px]">Basemap</span>
+                <div role="group" aria-label="Basemap Selection" className="grid grid-cols-5 gap-1">
+                  {availableBasemaps.map((bm) => {
+                    const isSelected = basemap === bm.id
+                    const Icon = bm.Icon
+                    return (
+                      <button
+                        key={bm.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleSelectBasemap(bm.id)}
+                        title={`${bm.name} (${bm.desc})`}
+                        className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg border text-[10.5px] font-semibold transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
+                            : 'bg-theme-btn-bg/50 border-theme-btn-border text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate max-w-full">{bm.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
 
             <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
@@ -2036,10 +2078,14 @@ export const AppShell: React.FC = () => {
               <div
                 role="menu"
                 aria-label="Available Basemaps"
-                className="absolute right-12 top-0 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex items-center gap-1.5 animate-fade-in select-none"
+                className="absolute right-12 top-0 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
               >
+                <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
+                  Basemap
+                </span>
                 {availableBasemaps.map((bm) => {
                   const isSelected = basemap === bm.id
+                  const Icon = bm.Icon
                   return (
                     <button
                       key={bm.id}
@@ -2047,20 +2093,28 @@ export const AppShell: React.FC = () => {
                       role="menuitemradio"
                       aria-checked={isSelected}
                       aria-label={`${bm.name} Basemap`}
-                      onClick={() => {
-                        useGlobalStore.getState().setBasemap(bm.id)
-                        scientificRenderingEngine.setBasemapStyle(bm.id)
-                        eventBus.dispatch('BasemapChanged', bm.id)
-                        setIsBasemapGalleryOpen(false)
-                      }}
-                      title={bm.name}
-                      className={`flex items-center justify-center h-10 w-10 rounded-xl border cursor-pointer transition-all ${
+                      onClick={() => handleSelectBasemap(bm.id)}
+                      title={`${bm.name} (${bm.desc})`}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-all text-left ${
                         isSelected
                           ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
-                          : 'border-theme-border hover:bg-theme-btn-bg/60 text-theme-text-sec'
+                          : 'border-transparent hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text'
                       }`}
                     >
-                      <span className="text-lg">{bm.icon}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="flex flex-col min-w-0 leading-tight">
+                          <span className="text-[12px] font-bold truncate">{bm.name}</span>
+                          <span
+                            className={`text-[10px] truncate ${
+                              isSelected ? 'text-white/75 dark:text-teal-200/75' : 'text-theme-text-muted'
+                            }`}
+                          >
+                            {bm.desc}
+                          </span>
+                        </span>
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
                     </button>
                   )
                 })}

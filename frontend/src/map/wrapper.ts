@@ -45,6 +45,32 @@ export const BASEMAPS: BasemapDefinition[] = [
     maxZoomObserved: 12,
     providerLimitations: 'Esri World Shaded Relief native tiles terminate at zoom 12. Setting maxzoom: 12 enables client-side WebGL overzooming up to zoom 22 without fetching "Map data not yet available" placeholder tiles.',
   },
+  {
+    id: 'light',
+    name: 'Light',
+    type: 'raster',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 13,
+    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+    maxZoomAdvertised: 13,
+    maxZoomObserved: 13,
+    providerLimitations: 'Esri Light Gray Canvas native tiles terminate at zoom 13 in remote areas. Setting maxzoom: 13 enables smooth client-side overzooming without placeholder tiles.',
+  },
+  {
+    id: 'dark',
+    name: 'Dark',
+    type: 'raster',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 13,
+    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
+    maxZoomAdvertised: 13,
+    maxZoomObserved: 13,
+    providerLimitations: 'Esri Dark Gray Canvas native tiles terminate at zoom 13 in remote areas. Setting maxzoom: 13 enables smooth client-side overzooming without placeholder tiles.',
+  },
 ]
 
 const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => {

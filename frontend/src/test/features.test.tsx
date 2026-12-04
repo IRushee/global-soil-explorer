@@ -17,7 +17,7 @@ import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import { SearchBox } from '../components/SearchAndNavigation'
-import { MapLibreRenderer } from '../map/wrapper'
+import { BASEMAPS, MapLibreRenderer } from '../map/wrapper'
 import { FastPlaceSearchProvider, matchBuiltinLocations } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import {
@@ -424,6 +424,25 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(setProjection).toHaveBeenCalledWith({ type: 'globe' })
     renderer.setProjection('mercator')
     expect(setProjection).toHaveBeenCalledWith({ type: 'mercator' })
+
+    // Verify all 5 basemaps are registered across regions and switch visibility cleanly
+    expect(BASEMAPS.map((b) => b.id)).toEqual(['satellite', 'streets', 'terrain', 'light', 'dark'])
+    expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual([
+      'satellite',
+      'terrain',
+      'streets',
+      'light',
+      'dark',
+    ])
+    const setLayoutProperty = vi.fn()
+    ;(renderer as any).mapInstance = {
+      getLayer: vi.fn(() => true),
+      setLayoutProperty,
+      remove: vi.fn(),
+    }
+    renderer.setBasemapStyle('dark')
+    expect(setLayoutProperty).toHaveBeenCalledWith('dark-layer', 'visibility', 'visible')
+    expect(setLayoutProperty).toHaveBeenCalledWith('satellite-layer', 'visibility', 'none')
     renderer.destroy()
   })
 
