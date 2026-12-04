@@ -154,7 +154,7 @@ def build_bilz_from_raster(
 class BILZReader:
     """Thread-safe random-access reader for .bilz compressed row-indexed rasters."""
 
-    def __init__(self, bilz_path: Path | str, row_cache_size: int = 512) -> None:
+    def __init__(self, bilz_path: Path | str, row_cache_size: int = 2048) -> None:
         self.path = Path(bilz_path)
         self._file = open(self.path, "rb")
         self._lock = threading.Lock()

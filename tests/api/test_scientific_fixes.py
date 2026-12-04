@@ -600,3 +600,53 @@ def test_overview_stencil_majority_prevents_speck_flip(tmp_path: Path) -> None:
         assert ids == {101}
     finally:
         gen.close()
+
+
+def test_native_grid_tracer_nested_holes_and_overview_256(tmp_path: Path) -> None:
+    """Verify nested holes/islands trace validly and z=0 emits 256-grid cells."""
+    import shapely  # type: ignore[import-untyped]
+
+    from backend.processing.tile_generator import (
+        TILE_EXTENT,
+        _encode_mvt_tile,
+        _tile_grid_size,
+        _trace_grid_polygons,
+    )
+
+    assert _tile_grid_size(0) == 256
+    assert _tile_grid_size(4) == 256
+
+    # 8x8 grid: group 1 outer ring with 4x4 hole and diagonal hole pair; group 2 inside
+    n = 8
+    grid = [-1] * (n * n)
+    for r in range(1, 7):
+        for c in range(1, 7):
+            grid[r * n + c] = 1
+    for r in range(2, 5):
+        for c in range(2, 5):
+            grid[r * n + c] = -1
+    grid[3 * n + 3] = 2  # Island of group 2 inside the hole of group 1
+
+    polys = _trace_grid_polygons(grid, n, n, TILE_EXTENT // n)
+    assert len(polys[1]) == 1 and len(polys[1][0]) == 2  # 1 outer ring + 1 hole
+    assert len(polys[2]) == 1 and len(polys[2][0]) == 1  # inner island
+
+    mvt_bytes = _encode_mvt_tile(
+        [
+            (1, {"smu_id": 1, "ph": 6.5}, polys[1]),
+            (2, {"smu_id": 2, "ph": 7.5}, polys[2]),
+        ]
+    )
+    decoded = mapbox_vector_tile.decode(mvt_bytes)
+    feats = {f["id"]: f for f in decoded["soil"]["features"]}
+    assert feats[1]["properties"] == {"smu_id": 1, "ph": 6.5}
+    assert feats[2]["properties"] == {"smu_id": 2, "ph": 7.5}
+    for feat in feats.values():
+        coords = feat["geometry"]["coordinates"]
+        geom = (
+            shapely.Polygon(coords[0], coords[1:])
+            if feat["geometry"]["type"] == "Polygon"
+            else shapely.MultiPolygon([(p[0], p[1:]) for p in coords])
+        )
+        assert geom.is_valid
+    assert tmp_path.exists()

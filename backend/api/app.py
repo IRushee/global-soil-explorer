@@ -136,7 +136,11 @@ def _ensure_services_initialized(app: FastAPI) -> None:
         )
         repository = SQLiteSoilObservationRepository(db_path)
         app_service = ApplicationService(spatial_lookup, repository)
-        tile_generator = TileGenerator(runtime_raster_path, db_path)
+        tile_generator = TileGenerator(
+            runtime_raster_path,
+            db_path,
+            bilz_reader=spatial_lookup._bilz_reader,
+        )
 
         app.state.spatial_lookup = spatial_lookup
         app.state.repository = repository
@@ -172,7 +176,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=()"
+        )
         return response
 
 

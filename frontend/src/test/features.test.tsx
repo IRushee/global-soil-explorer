@@ -540,7 +540,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(csv).toContain("'+MALICIOUS")
   })
 
-  test('Consolidated ObservationSummary & LayerList show country/metadata, Info/Depth Graph tabs, and centered horizons', async () => {
+  test('Consolidated ObservationSummary & LayerList show country/SMU, Info/Depth Graph tabs, and centered horizons', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -590,9 +590,10 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     await waitFor(() => {
       expect(screen.getByText('India')).toBeInTheDocument()
     })
-    expect(screen.getByText(/National survey/)).toBeInTheDocument()
-    expect(screen.getByText('WRB 2022')).toBeInTheDocument()
+    expect(screen.getByText('New Delhi')).toBeInTheDocument()
     expect(screen.getAllByText('12345').length).toBe(1)
+    expect(screen.queryByText(/Coverage Region/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Taxonomic Library/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Luvisols/i }))
     expect(profileChangeSpy).toHaveBeenCalledWith(1)
 

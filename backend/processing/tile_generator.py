@@ -8,6 +8,7 @@ import math
 import os
 import re
 import sqlite3
+import struct
 import sys
 import threading
 from collections import defaultdict
@@ -73,6 +74,421 @@ _GRID_PROJECTION_CACHE_SIZE = 4096
 _LOW_ZOOM_64_MAX = 0
 _MID_ZOOM_128_MAX = 4
 _STENCIL_MIN_LAND_VOTES = 3
+_OVERVIEW_QUANT_MAX_ZOOM = 3
+_OVERVIEW_DENSE_SMU_THRESHOLD = 64
+_MVT_CMD_MOVETO_ONE = 9
+_MVT_CMD_CLOSEPATH = 15
+_PROTO_UINT32_MASK = 0xFFFFFFFF
+_VARINT_CONT_BIT = 0x80
+
+_OVERVIEW_QUANT_STEPS: dict[str, float] = {
+    "ph": 0.25,
+    "total_n": 0.25,
+    "gypsum_pct": 0.25,
+    "organic_carbon": 0.2,
+    "bulk_density": 0.2,
+    "elec_cond": 0.2,
+    "cec_soil": 1.0,
+    "caco3_pct": 1.0,
+    "esp_pct": 1.0,
+    "coarse_fragments": 2.0,
+    "base_saturation": 2.0,
+    "sand_pct": 2.0,
+    "silt_pct": 2.0,
+    "clay_pct": 2.0,
+    "awc_mm": 2.0,
+    "share_pct": 2.0,
+}
+
+_DOUBLE_STRUCT = struct.Struct("<d")
+
+
+def _encode_varint(n: int, out: bytearray) -> None:
+    """Append an unsigned base-128 varint to `out`."""
+    while n >= _VARINT_CONT_BIT:
+        out.append((n & 0x7F) | _VARINT_CONT_BIT)
+        n >>= 7
+    out.append(n)
+
+
+def _zigzag32(v: int) -> int:
+    """Encode a signed 32-bit integer as MVT zigzag unsigned int."""
+    return (v << 1) if v >= 0 else ((-v) << 1) - 1
+
+
+def _ring_area2_and_bbox(
+    ring: list[tuple[int, int]],
+) -> tuple[int, int, int, int, int]:
+    """Compute doubled signed area (y-down > 0 for exterior) and bounding box."""
+    minx = maxx = ring[0][0]
+    miny = maxy = ring[0][1]
+    area2 = 0
+    n = len(ring)
+    for idx in range(n):
+        x0, y0 = ring[idx]
+        x1, y1 = ring[idx + 1] if idx + 1 < n else ring[0]
+        area2 += x0 * y1 - x1 * y0
+        if x0 < minx:
+            minx = x0
+        elif x0 > maxx:
+            maxx = x0
+        if y0 < miny:
+            miny = y0
+        elif y0 > maxy:
+            maxy = y0
+    return area2, minx, miny, maxx, maxy
+
+
+def _point_in_ring(px: float, py: float, ring: list[tuple[int, int]]) -> bool:
+    """Ray-casting point-in-polygon check for an integer-vertex ring."""
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i]
+        xj, yj = ring[j]
+        if (yi > py) != (yj > py):
+            x_intersect = (xj - xi) * (py - yi) / (yj - yi) + xi
+            if px < x_intersect:
+                inside = not inside
+        j = i
+    return inside
+
+
+_VERTEX_SHIFT = 10
+_VERTEX_MASK = (1 << _VERTEX_SHIFT) - 1
+
+
+def _split_and_compress_loop(
+    raw: list[int], cell_step: int
+) -> list[list[tuple[int, int]]]:
+    """Split pinch-point cycles at repeated vertices, drop colinears, and scale."""
+    stack: list[int] = []
+    pos: dict[int, int] = {}
+    simple_loops: list[list[int]] = []
+    for vertex in raw:
+        if vertex in pos:
+            start = pos[vertex]
+            sub = stack[start:]
+            for sv in sub:
+                del pos[sv]
+            del stack[start:]
+            simple_loops.append(sub)
+        pos[vertex] = len(stack)
+        stack.append(vertex)
+    if stack:
+        simple_loops.append(stack)
+
+    rings: list[list[tuple[int, int]]] = []
+    min_loop_len = 3
+    for pts_packed in simple_loops:
+        n = len(pts_packed)
+        if n < min_loop_len:
+            continue
+        pts = [(v & _VERTEX_MASK, v >> _VERTEX_SHIFT) for v in pts_packed]
+        compressed: list[tuple[int, int]] = []
+        for idx in range(n):
+            p0 = pts[idx - 1]
+            p1 = pts[idx]
+            p2 = pts[idx + 1] if idx + 1 < n else pts[0]
+            if (p1[0] - p0[0]) * (p2[1] - p1[1]) != (p1[1] - p0[1]) * (p2[0] - p1[0]):
+                compressed.append((p1[0] * cell_step, p1[1] * cell_step))
+        if len(compressed) >= min_loop_len:
+            rings.append(compressed)
+    return rings
+
+
+def _extract_raw_loops(adj: dict[int, list[int]]) -> list[list[int]]:
+    """Trace all closed cycles from packed directed boundary adjacency lists."""
+    raw_loops: list[list[int]] = []
+    stride = 1 << _VERTEX_SHIFT
+    while adj:
+        u0 = next(iter(adj))
+        cands0 = adj[u0]
+        v0 = cands0.pop()
+        if not cands0:
+            del adj[u0]
+        raw = [u0]
+        prev, cur = u0, v0
+        while cur != u0:
+            raw.append(cur)
+            cands = adj[cur]
+            if len(cands) == 1:
+                nxt = cands.pop()
+                del adj[cur]
+            else:
+                cx = cur & _VERTEX_MASK
+                cy = cur >> _VERTEX_SHIFT
+                dx = cx - (prev & _VERTEX_MASK)
+                dy = cy - (prev >> _VERTEX_SHIFT)
+                pref = ((cy + dx) << _VERTEX_SHIFT) | (cx - dy)
+                if pref in cands:
+                    cands.remove(pref)
+                    nxt = pref
+                else:
+                    nxt = cands.pop()
+                if not cands:
+                    del adj[cur]
+            prev, cur = cur, nxt
+        raw_loops.append(raw)
+    _ = stride
+    return raw_loops
+
+
+def _trace_group_polygons(
+    adj: dict[int, list[int]],
+    cell_step: int,
+) -> list[list[list[tuple[int, int]]]]:
+    """Trace directed grid edges into valid OGC polygons `[exterior, *holes]`."""
+    raw_loops = _extract_raw_loops(adj)
+    exteriors: list[tuple[int, int, int, int, int, list[tuple[int, int]]]] = []
+    holes: list[tuple[int, int, int, int, int, list[tuple[int, int]]]] = []
+    for raw in raw_loops:
+        for ring in _split_and_compress_loop(raw, cell_step):
+            area2, minx, miny, maxx, maxy = _ring_area2_and_bbox(ring)
+            if area2 > 0:
+                exteriors.append((area2, minx, miny, maxx, maxy, ring))
+            elif area2 < 0:
+                holes.append((-area2, minx, miny, maxx, maxy, ring))
+
+    if not exteriors:
+        return []
+    if not holes:
+        return [[ext[5]] for ext in exteriors]
+    if len(exteriors) == 1:
+        return [[exteriors[0][5], *(h[5] for h in holes)]]
+
+    exteriors.sort(key=lambda item: item[0])
+    polygons: list[list[list[tuple[int, int]]]] = [[ext[5]] for ext in exteriors]
+    half_cell = 0.5 * cell_step
+    min_h_area2 = min(h[0] for h in holes)
+    candidates = [
+        (idx, ext) for idx, ext in enumerate(exteriors) if ext[0] > min_h_area2
+    ]
+    for h_area2, h_minx, h_miny, h_maxx, h_maxy, h_ring in holes:
+        tl_x, tl_y = min(h_ring, key=lambda pt: (pt[1], pt[0]))
+        probe_x = tl_x + half_cell
+        probe_y = tl_y + half_cell
+        for idx, (e_area2, e_minx, e_miny, e_maxx, e_maxy, e_ring) in candidates:
+            if (
+                e_area2 > h_area2
+                and e_minx <= h_minx
+                and e_miny <= h_miny
+                and e_maxx >= h_maxx
+                and e_maxy >= h_maxy
+                and _point_in_ring(probe_x, probe_y, e_ring)
+            ):
+                polygons[idx].append(h_ring)
+                break
+    return polygons
+
+
+def _trace_grid_polygons(
+    gid_grid: list[int],
+    n_rows: int,
+    n_cols: int,
+    cell_step: int,
+) -> dict[int, list[list[list[tuple[int, int]]]]]:
+    """Extract oriented polygon ring sets directly from a label grid."""
+    adj_by_gid: dict[int, dict[int, list[int]]] = defaultdict(lambda: defaultdict(list))
+    stride = 1 << _VERTEX_SHIFT
+    for r in range(n_rows):
+        base = r * n_cols
+        prev_base = base - n_cols
+        next_base = base + n_cols
+        row_v = r << _VERTEX_SHIFT
+        next_row_v = row_v + stride
+        for c in range(n_cols):
+            g = gid_grid[base + c]
+            if g < 0:
+                continue
+            adj = adj_by_gid[g]
+            tl = row_v | c
+            if r == 0 or gid_grid[prev_base + c] != g:
+                adj[tl].append(tl + 1)
+            if c + 1 == n_cols or gid_grid[base + c + 1] != g:
+                adj[tl + 1].append(next_row_v | (c + 1))
+            if r + 1 == n_rows or gid_grid[next_base + c] != g:
+                adj[next_row_v | (c + 1)].append(next_row_v | c)
+            if c == 0 or gid_grid[base + c - 1] != g:
+                adj[next_row_v | c].append(tl)
+
+    result: dict[int, list[list[list[tuple[int, int]]]]] = {}
+    for gid, adj in adj_by_gid.items():
+        polys = _trace_group_polygons(adj, cell_step)
+        if polys:
+            result[gid] = polys
+    return result
+
+
+def _encode_mvt_value(val: Any) -> tuple[tuple[type, Any], bytes]:
+    """Encode an MVT property value and return a deduplication key + protobuf bytes."""
+    buf = bytearray()
+    if isinstance(val, bool):
+        key: tuple[type, Any] = (bool, val)
+        buf.append(0x38)
+        buf.append(1 if val else 0)
+    elif isinstance(val, int):
+        key = (int, val)
+        if val >= 0:
+            buf.append(0x20)
+            _encode_varint(val, buf)
+        else:
+            buf.append(0x30)
+            _encode_varint(_zigzag32(val), buf)
+    elif isinstance(val, float):
+        key = (float, val)
+        buf.append(0x19)
+        buf.extend(_DOUBLE_STRUCT.pack(val))
+    else:
+        text = str(val)
+        key = (str, text)
+        raw = text.encode("utf-8")
+        buf.append(0x0A)
+        _encode_varint(len(raw), buf)
+        buf.extend(raw)
+    return key, bytes(buf)
+
+
+def _encode_mvt_polygons(polygons: list[list[list[tuple[int, int]]]]) -> bytearray:
+    """Encode oriented MVT polygon rings `[exterior, *holes]` to packed varints."""
+    geom_buf = bytearray()
+    cx = 0
+    cy = 0
+    for rings in polygons:
+        for ring in rings:
+            n = len(ring)
+            _encode_varint(_MVT_CMD_MOVETO_ONE, geom_buf)
+            x0, y0 = ring[0]
+            _encode_varint(_zigzag32(x0 - cx), geom_buf)
+            _encode_varint(_zigzag32(y0 - cy), geom_buf)
+            cx, cy = x0, y0
+            _encode_varint((2) | ((n - 1) << 3), geom_buf)
+            for idx in range(1, n):
+                px, py = ring[idx]
+                _encode_varint(_zigzag32(px - cx), geom_buf)
+                _encode_varint(_zigzag32(py - cy), geom_buf)
+                cx, cy = px, py
+            _encode_varint(_MVT_CMD_CLOSEPATH, geom_buf)
+    return geom_buf
+
+
+def _encode_mvt_feature(  # noqa: PLR0913
+    feat_id: int,
+    props: dict[str, Any],
+    polygons: list[list[list[tuple[int, int]]]],
+    key_indices: dict[str, int],
+    keys: list[str],
+    val_indices: dict[tuple[type, Any], int],
+    encoded_values: list[bytes],
+) -> bytearray:
+    """Encode a single MVT v2 polygon Feature message."""
+    geom_buf = _encode_mvt_polygons(polygons)
+    tags_buf = bytearray()
+    for prop_key, prop_val in props.items():
+        if prop_val is None:
+            continue
+        k_idx = key_indices.get(prop_key)
+        if k_idx is None:
+            k_idx = len(keys)
+            key_indices[prop_key] = k_idx
+            keys.append(prop_key)
+        v_key, v_raw = _encode_mvt_value(prop_val)
+        v_idx = val_indices.get(v_key)
+        if v_idx is None:
+            v_idx = len(encoded_values)
+            val_indices[v_key] = v_idx
+            encoded_values.append(v_raw)
+        _encode_varint(k_idx, tags_buf)
+        _encode_varint(v_idx, tags_buf)
+
+    feat_buf = bytearray()
+    if feat_id >= 0:
+        feat_buf.append(0x08)
+        _encode_varint(feat_id, feat_buf)
+    if tags_buf:
+        feat_buf.append(0x12)
+        _encode_varint(len(tags_buf), feat_buf)
+        feat_buf.extend(tags_buf)
+    feat_buf.extend(b"\x18\x03")
+    feat_buf.append(0x22)
+    _encode_varint(len(geom_buf), feat_buf)
+    feat_buf.extend(geom_buf)
+    return feat_buf
+
+
+def _encode_mvt_tile(
+    features: list[tuple[int, dict[str, Any], list[list[list[tuple[int, int]]]]]],
+    layer_name: str = "soil",
+    extent: int = TILE_EXTENT,
+) -> bytes:
+    """Serialize vector features directly into MVT v2 protobuf wire bytes."""
+    if not features:
+        return _EMPTY_TILE_BYTES
+
+    key_indices: dict[str, int] = {}
+    keys: list[str] = []
+    val_indices: dict[tuple[type, Any], int] = {}
+    encoded_values: list[bytes] = []
+
+    layer_buf = bytearray()
+    name_bytes = layer_name.encode("utf-8")
+    layer_buf.append(0x0A)
+    _encode_varint(len(name_bytes), layer_buf)
+    layer_buf.extend(name_bytes)
+
+    for feat_id, props, polygons in features:
+        feat_buf = _encode_mvt_feature(
+            feat_id, props, polygons, key_indices, keys, val_indices, encoded_values
+        )
+        layer_buf.append(0x12)
+        _encode_varint(len(feat_buf), layer_buf)
+        layer_buf.extend(feat_buf)
+
+    for prop_key in keys:
+        k_bytes = prop_key.encode("utf-8")
+        layer_buf.append(0x1A)
+        _encode_varint(len(k_bytes), layer_buf)
+        layer_buf.extend(k_bytes)
+
+    for v_raw in encoded_values:
+        layer_buf.append(0x22)
+        _encode_varint(len(v_raw), layer_buf)
+        layer_buf.extend(v_raw)
+
+    layer_buf.append(0x28)
+    _encode_varint(extent, layer_buf)
+    layer_buf.extend(b"\x78\x02")
+
+    tile_buf = bytearray()
+    tile_buf.append(0x1A)
+    _encode_varint(len(layer_buf), tile_buf)
+    tile_buf.extend(layer_buf)
+    return bytes(tile_buf)
+
+
+def _collect_smu_props(
+    smu_id: int, active_caches: list[tuple[str, dict[int, Any]]]
+) -> dict[str, Any] | None:
+    """Gather exact MVT property dictionary for a single SMU, or None if filtered."""
+    if not active_caches:
+        return {"smu_id": smu_id}
+    props: dict[str, Any] = {"smu_id": smu_id}
+    has_value = False
+    for prop_name, layer_cache in active_caches:
+        val = layer_cache.get(smu_id)
+        if val is not None:
+            props[prop_name] = val
+            has_value = True
+    return props if has_value else None
+
+
+def _quantize_overview_value(prop_name: str, val: Any) -> Any:
+    """Quantize continuous float values subtly at overview zooms for dense merging."""
+    step = _OVERVIEW_QUANT_STEPS.get(prop_name)
+    if step is None or not isinstance(val, (int, float)) or isinstance(val, bool):
+        return val
+    return round(round(float(val) / step) * step, 4)
 
 
 def _vote_stencil_row(
@@ -111,11 +527,8 @@ def _vote_stencil_row(
 
 
 def _tile_grid_size(z: int) -> int:
-    """Select integer-divisor sampling resolution per zoom for consistent tiles."""
-    if z <= _LOW_ZOOM_64_MAX:
-        return 64
-    if z <= _MID_ZOOM_128_MAX:
-        return 128
+    """Return full 256x256 tile sampling resolution across zooms."""
+    _ = z
     return GRID_SIZE
 
 
@@ -460,7 +873,12 @@ _LAYER_MAPPERS: dict[str, Callable[[Any], int | float | None]] = {
 class TileGenerator:
     """Generates map vector tiles from raw .bil or compressed .bilz and SQLite."""
 
-    def __init__(self, bil_path: Path | str, db_path: Path | str) -> None:
+    def __init__(
+        self,
+        bil_path: Path | str,
+        db_path: Path | str,
+        bilz_reader: BILZReader | None = None,
+    ) -> None:
         """Initialize the tile generator and parse metadata coordinates."""
         self.bil_path = Path(bil_path)
         self.db_path = Path(db_path)
@@ -475,19 +893,12 @@ class TileGenerator:
         self._local = threading.local()
         self._connections: list[sqlite3.Connection] = []
         self._bilz_reader: BILZReader | None = None
+        self._owns_bilz_reader = True
         self._bil_file: Any = None
         self._bil_fd: int | None = None
 
-        if self.bil_path.suffix.lower() == ".bilz":
-            reader = BILZReader(self.bil_path)
-            self._bilz_reader = reader
-            self.ncols = reader.ncols
-            self.nrows = reader.nrows
-            self.xdim = reader.xdim
-            self.ydim = reader.ydim
-            self.nodata = reader.nodata
-            self.min_lon = reader.min_lon
-            self.max_lat = reader.max_lat
+        if bilz_reader is not None or self.bil_path.suffix.lower() == ".bilz":
+            self._init_bilz_source(bilz_reader)
         else:
             hdr_path = self.bil_path.with_suffix(".hdr")
             meta = parse_hdr_file(hdr_path) if hdr_path.exists() else {}
@@ -540,6 +951,23 @@ class TileGenerator:
             "hwsd_mask": "WRB2",
         }
 
+    def _init_bilz_source(self, bilz_reader: BILZReader | None) -> None:
+        """Bind an existing or new `.bilz` reader and populate raster geometry."""
+        if bilz_reader is not None:
+            reader = bilz_reader
+            self._owns_bilz_reader = False
+        else:
+            reader = BILZReader(self.bil_path)
+            self._owns_bilz_reader = True
+        self._bilz_reader = reader
+        self.ncols = reader.ncols
+        self.nrows = reader.nrows
+        self.xdim = reader.xdim
+        self.ydim = reader.ydim
+        self.nodata = reader.nodata
+        self.min_lon = reader.min_lon
+        self.max_lat = reader.max_lat
+
     def _get_connection(self) -> sqlite3.Connection:
         """Return a per-thread tuned read-only SQLite connection."""
         conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
@@ -556,7 +984,7 @@ class TileGenerator:
 
     def close(self) -> None:
         """Close open raster handles and SQLite connections."""
-        if self._bilz_reader is not None:
+        if self._bilz_reader is not None and self._owns_bilz_reader:
             self._bilz_reader.close()
         if self._bil_file is not None:
             with self._lock:
@@ -1032,8 +1460,8 @@ class TileGenerator:
         n_cols = len(cols)
         use_stencil = (
             z <= _MID_ZOOM_128_MAX
-            and self.nrows > n_rows * 2
-            and self.ncols > n_cols * 2
+            and self.nrows >= n_rows
+            and self.ncols >= n_cols
         )
         if not use_stencil:
             unique_rows = sorted(set(rows))
@@ -1046,6 +1474,26 @@ class TileGenerator:
                 rows, cols, col_min, row_width, row_buffers
             )
 
+        row_offsets, rel_cols, col_min, row_width, unique_row_set = (
+            self._compute_stencil_plan(rows, cols)
+        )
+        row_buffers = self._read_tile_rows(sorted(unique_row_set), col_min, row_width)
+        return self._extract_smu_rects_stencil(
+            row_offsets, rel_cols, row_width * 2, row_buffers
+        )
+
+    def _compute_stencil_plan(
+        self, rows: Sequence[int], cols: Sequence[int]
+    ) -> tuple[
+        list[tuple[int, int, int]],
+        list[tuple[int, int, int]],
+        int,
+        int,
+        set[int],
+    ]:
+        """Compute 3x3 overview stencil offsets for tile rows and columns."""
+        n_rows = len(rows)
+        n_cols = len(cols)
         max_row = self.nrows - 1
         max_col = self.ncols - 1
         row_offsets: list[tuple[int, int, int]] = []
@@ -1076,34 +1524,186 @@ class TileGenerator:
         rel_cols = [
             (cm - col_min, c0 - col_min, cp - col_min) for cm, c0, cp in col_triples
         ]
-        row_buffers = self._read_tile_rows(sorted(unique_row_set), col_min, row_width)
-        return self._extract_smu_rects_stencil(
-            row_offsets, rel_cols, row_width * 2, row_buffers
+        return row_offsets, rel_cols, col_min, row_width, unique_row_set
+
+    def _load_tile_grid_direct(
+        self,
+        rows: Sequence[int],
+        cols: Sequence[int],
+        grid: list[int | None],
+    ) -> list[int | None]:
+        """Populate tile SMU grid via direct nearest sampling of raster rows."""
+        n_cols = len(cols)
+        nodata_vals = (0, self.nodata)
+        unique_rows = sorted(set(rows))
+        col_min, col_max = cols[0], cols[-1]
+        if col_min > col_max:
+            col_min, col_max = min(cols), max(cols)
+        row_width = col_max - col_min + 1
+        row_buffers = self._read_tile_rows(unique_rows, col_min, row_width)
+        if not row_buffers:
+            return grid
+
+        min_buf_len = row_width * 2
+        col_deltas = [c - col_min for c in cols]
+        row_vals_cache: dict[int, list[int | None]] = {}
+        for j, r_idx in enumerate(rows):
+            cached = row_vals_cache.get(r_idx)
+            if cached is None:
+                buf = row_buffers.get(r_idx)
+                if not buf or len(buf) < min_buf_len:
+                    cached = [None] * n_cols
+                else:
+                    pixels = _decode_uint16_row(buf)
+                    cached = [
+                        None if (val := pixels[d]) in nodata_vals else val
+                        for d in col_deltas
+                    ]
+                row_vals_cache[r_idx] = cached
+            grid[j * n_cols : (j + 1) * n_cols] = cached
+        return grid
+
+    def _load_tile_grid_stencil(
+        self,
+        rows: Sequence[int],
+        cols: Sequence[int],
+        grid: list[int | None],
+    ) -> list[int | None]:
+        """Populate overview SMU grid using a 3x3 modal majority stencil."""
+        n_cols = len(cols)
+        nodata_vals = (0, self.nodata)
+        row_offsets, rel_cols, col_min, row_width, unique_row_set = (
+            self._compute_stencil_plan(rows, cols)
         )
+        row_buffers = self._read_tile_rows(sorted(unique_row_set), col_min, row_width)
+        if not row_buffers:
+            return grid
+
+        min_buf_len = row_width * 2
+        decoded = {
+            r_idx: _decode_uint16_row(buf)
+            for r_idx, buf in row_buffers.items()
+            if buf and len(buf) >= min_buf_len
+        }
+        prev_triple: tuple[int, int, int] | None = None
+        cached_row: list[int | None] = []
+        for j, r_triple in enumerate(row_offsets):
+            rm, r0, rp = r_triple
+            if r_triple == prev_triple:
+                row_vals = cached_row
+            else:
+                p0 = decoded.get(r0)
+                if p0 is None:
+                    row_vals = [None] * n_cols
+                else:
+                    pm = decoded.get(rm)
+                    pp = decoded.get(rp)
+                    row_vals = _vote_stencil_row(
+                        pm if pm is not None else p0,
+                        p0,
+                        pp if pp is not None else p0,
+                        rel_cols,
+                        nodata_vals,
+                    )
+                prev_triple = r_triple
+                cached_row = row_vals
+            grid[j * n_cols : (j + 1) * n_cols] = row_vals
+        return grid
+
+    def _load_tile_grid(
+        self, z: int, x: int, y: int
+    ) -> tuple[list[int | None], int, int]:
+        """Read raster rows directly into a flat `n_rows x n_cols` SMU grid."""
+        cols, rows = self._compute_tile_grid_cached(z, x, y)
+        n_rows = len(rows)
+        n_cols = len(cols)
+        grid: list[int | None] = [None] * (n_rows * n_cols)
+        use_stencil = (
+            z <= _MID_ZOOM_128_MAX
+            and self.nrows >= n_rows
+            and self.ncols >= n_cols
+        )
+        if use_stencil:
+            self._load_tile_grid_stencil(rows, cols, grid)
+        else:
+            self._load_tile_grid_direct(rows, cols, grid)
+        return grid, n_rows, n_cols
 
     def tile_has_land(self, z: int, x: int, y: int) -> bool:
         """Return True if the raster tile (z, x, y) contains at least one land SMU."""
-        return bool(self._load_tile_smu_rects(z, x, y))
+        smu_grid, _, _ = self._load_tile_grid(z, x, y)
+        return any(cell is not None for cell in smu_grid)
+
+    @staticmethod
+    def _build_grid_groups(
+        smu_grid: list[int | None],
+        z: int,
+        caches: dict[str, dict[int, Any]],
+    ) -> tuple[list[int], dict[int, tuple[int, dict[str, Any]]]]:
+        """Map an SMU grid into grouped integer label IDs and feature metadata."""
+        active_caches = [
+            (prop_name, cache)
+            for prop_name, cache_key in _PROP_CACHE_MAPPING
+            if (cache := caches.get(cache_key)) is not None
+        ]
+        distinct_smus = {s for s in smu_grid if s is not None}
+        if not distinct_smus:
+            return [], {}
+
+        smu_to_gid: dict[int, int] = {}
+        group_meta: dict[int, tuple[int, dict[str, Any]]] = {}
+        use_overview_merge = (
+            z <= _OVERVIEW_QUANT_MAX_ZOOM
+            and len(active_caches) == 1
+            and len(distinct_smus) > _OVERVIEW_DENSE_SMU_THRESHOLD
+        )
+
+        if use_overview_merge:
+            prop_name, layer_cache = active_caches[0]
+            val_to_gid: dict[Any, int] = {}
+            for smu_id in distinct_smus:
+                val = layer_cache.get(smu_id)
+                if val is None:
+                    continue
+                val_q = _quantize_overview_value(prop_name, val)
+                val_key = (type(val_q), val_q)
+                gid = val_to_gid.get(val_key)
+                if gid is None:
+                    gid = len(group_meta)
+                    val_to_gid[val_key] = gid
+                    group_meta[gid] = (smu_id, {"smu_id": smu_id, prop_name: val_q})
+                smu_to_gid[smu_id] = gid
+        else:
+            for smu_id in distinct_smus:
+                props = _collect_smu_props(smu_id, active_caches)
+                if props is None:
+                    continue
+                smu_to_gid[smu_id] = smu_id
+                group_meta[smu_id] = (smu_id, props)
+
+        if not group_meta:
+            return [], {}
+        gid_grid = [
+            -1 if cell is None else smu_to_gid.get(cell, -1) for cell in smu_grid
+        ]
+        return gid_grid, group_meta
 
     def generate_tile(
         self, z: int, x: int, y: int, caches: dict[str, dict[int, Any]]
     ) -> bytes:
-        """Render a soil property MVT for z/x/y with exact Web Mercator alignment."""
-        smu_rects = self._load_tile_smu_rects(z, x, y)
-        if not smu_rects:
+        """Render a soil property MVT for z/x/y at crisp 256x256 resolution."""
+        smu_grid, n_rows, n_cols = self._load_tile_grid(z, x, y)
+        gid_grid, group_meta = self._build_grid_groups(smu_grid, z, caches)
+        if not group_meta:
             return _EMPTY_TILE_BYTES
 
-        grid_size = _tile_grid_size(z)
-        cell_size = TILE_EXTENT / grid_size
-        # Keep uniform rectilinear grid polygons across zooms (no buffer cliff)
-        features = self._build_tile_features(
-            smu_rects, caches, cell_size=cell_size, smooth=False
-        )
-        if not features:
+        cell_step = TILE_EXTENT // n_rows
+        polys_by_gid = _trace_grid_polygons(gid_grid, n_rows, n_cols, cell_step)
+        if not polys_by_gid:
             return _EMPTY_TILE_BYTES
 
-        tile_data = mapbox_vector_tile.encode(
-            {"name": "soil", "features": features},
-            default_options=_MVT_OPTIONS,
-        )
-        return tile_data  # type: ignore[no-any-return]
+        encoded_features = [
+            (group_meta[gid][0], group_meta[gid][1], polys)
+            for gid, polys in polys_by_gid.items()
+        ]
+        return _encode_mvt_tile(encoded_features)

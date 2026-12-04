@@ -235,7 +235,7 @@ export class MapLibreRenderer implements MapRenderer {
         zoom: options.zoom,
         maxBounds: isGlobal ? undefined : bounds,
         renderWorldCopies: false,
-        maxTileCacheSize: 500,
+        maxTileCacheSize: 800,
         fadeDuration: 0,
         refreshExpiredTiles: false,
         cancelPendingTileRequestsWhileZooming: true,
@@ -289,7 +289,7 @@ export class MapLibreRenderer implements MapRenderer {
       const sourceId = `src-${layer.id}`
       const minSourceZoom = layer.minZoom !== undefined ? layer.minZoom : 0
       const maxRasterSourceZoom = layer.maxZoom !== undefined ? Math.min(layer.maxZoom, 18) : 18
-      const maxVectorSourceZoom = Math.min(layer.maxZoom ?? 12, 12)
+      const maxVectorSourceZoom = Math.min(layer.maxZoom ?? 9, 9)
       const rawUrl = layer.sourceUrl || ''
       const config = configService.get()
       const tileUrl = resolveTileUrl(rawUrl)

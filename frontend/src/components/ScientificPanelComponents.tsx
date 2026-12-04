@@ -118,11 +118,11 @@ interface ObservationSummaryProps {
   onProfileChange?: (index: number) => void
 }
 
-/** Displays coordinates, resolved place/country, Köppen climate, dataset metadata, and unit switcher. */
+/** Displays coordinates, resolved place/country, Köppen climate, SMU reference, and unit switcher. */
 export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(({
   observation,
   selectedCoordinate,
-  datasetId,
+  datasetId: _datasetId,
   profiles,
   activeProfileIndex = 0,
   onProfileChange,
@@ -151,12 +151,6 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
 
   const unitProfiles = profiles ?? observation.profiles ?? []
   const metadata = observation.metadata
-  const coverage = metadata?.coverage_description || 'Global Coverage'
-  const rawVersion = (metadata?.dataset_version || '2.0').replace(/^v/i, '')
-  const datasetLabel = `${datasetId.replace(/_/g, ' ').toUpperCase()} (v${rawVersion})`
-  const sourceLabel = metadata?.source || 'HWSD'
-  const library = metadata?.library
-  const coverageCode = metadata?.codes?.coverage
   const koppenDisplay = formatKoppenDisplay(observation.environmental_context?.koppen_climate)
 
   const uniqueRefs = useMemo(() => {
@@ -173,8 +167,8 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   return (
     <CollapsibleSection title="Site Overview & Soil Units" sessionKey="gse_collapse_obs">
       <div className="flex flex-col gap-3 mt-1">
-        {/* Place / Country & Coordinates + Climate */}
-        <div className="flex flex-col gap-1.5 pb-2 border-b border-theme-border-sec">
+        {/* Place / Country, Coordinates, Climate & SMU Reference */}
+        <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-mono text-[12.5px] font-bold text-theme-text">
               <span>{latText}</span>
@@ -187,35 +181,26 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
               </span>
             )}
           </div>
-          {placeInfo && (
-            <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="text-theme-text font-semibold truncate">
-                {placeInfo.place || placeInfo.region || placeInfo.country}
-              </span>
-              {placeInfo.country && (
-                <span className="px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-border text-[11px] font-bold text-theme-text shrink-0">
-                  {placeInfo.country}
-                </span>
+          {(placeInfo || uniqueRefs.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+              {placeInfo ? (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-theme-text font-semibold truncate">
+                    {placeInfo.place || placeInfo.region || placeInfo.country}
+                  </span>
+                  {placeInfo.country && (
+                    <span className="px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-border text-[11px] font-bold text-theme-text shrink-0">
+                      {placeInfo.country}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span />
               )}
-            </div>
-          )}
-        </div>
-
-        {/* Full Dataset & Metadata Details */}
-        <div className="flex flex-col gap-1">
-          <MetaRow label="Dataset" value={datasetLabel} />
-          <MetaRow label="Source" value={sourceLabel} />
-          <MetaRow
-            label="Coverage Region"
-            value={coverageCode !== null && coverageCode !== undefined ? `${coverage} (${coverageCode})` : coverage}
-          />
-          <MetaRow label="Taxonomic Library" value={library} />
-          {uniqueRefs.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
               {uniqueRefs.map(([key, val], idx) => (
                 <span
                   key={idx}
-                  className="px-2 py-0.5 bg-theme-btn-bg border border-theme-border rounded-md text-[11px] font-mono inline-flex gap-1 items-center select-all"
+                  className="px-2 py-0.5 bg-theme-btn-bg border border-theme-border rounded-md text-[11px] font-mono inline-flex gap-1 items-center select-all shrink-0"
                 >
                   <span className="text-theme-text-muted uppercase font-sans font-bold">{key}:</span>
                   <span className="text-theme-text font-bold">{val}</span>
