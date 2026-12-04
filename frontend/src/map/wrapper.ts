@@ -138,9 +138,13 @@ function createMockGridGeoJSON(bounds: [[number, number], [number, number]], sty
 
 function resolveTileUrl(rawUrl: string): string {
   const config = configService.get()
-  return rawUrl.startsWith('http')
+  const base = rawUrl.startsWith('http')
     ? rawUrl
     : `${config.apiBaseUrl}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`
+  if (base.includes('.mvt') && !/[?&]v=3\b/.test(base)) {
+    return `${base}${base.includes('?') ? '&' : '?'}v=3`
+  }
+  return base
 }
 
 function getMapLibreStyleExpression(styleRule: any, fallbackColor: string = '#06b6d4'): any {
