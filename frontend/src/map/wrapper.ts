@@ -225,7 +225,7 @@ export class MapLibreRenderer implements MapRenderer {
       const isGlobal = bounds && bounds[0][0] <= -180 && bounds[1][0] >= 180
 
       if (typeof maplibregl.setMaxParallelImageRequests === 'function') {
-        maplibregl.setMaxParallelImageRequests(10)
+        maplibregl.setMaxParallelImageRequests(16)
       }
 
       this.mapInstance = new maplibregl.Map({
@@ -235,7 +235,7 @@ export class MapLibreRenderer implements MapRenderer {
         zoom: options.zoom,
         maxBounds: isGlobal ? undefined : bounds,
         renderWorldCopies: false,
-        maxTileCacheSize: 800,
+        maxTileCacheSize: 1024,
         fadeDuration: 0,
         refreshExpiredTiles: false,
         cancelPendingTileRequestsWhileZooming: true,

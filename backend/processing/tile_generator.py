@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import mapbox_vector_tile  # type: ignore[import-untyped]
+import numpy as np  # type: ignore[import-not-found]
 import shapely  # type: ignore[import-untyped]
 
 from backend.spatial.compressed_raster import BILZReader, parse_hdr_file
@@ -74,30 +75,33 @@ _GRID_PROJECTION_CACHE_SIZE = 4096
 _LOW_ZOOM_64_MAX = 0
 _MID_ZOOM_128_MAX = 4
 _STENCIL_MIN_LAND_VOTES = 3
-_OVERVIEW_QUANT_MAX_ZOOM = 3
+_OVERVIEW_512_MAX_ZOOM = 3
+_OVERVIEW_512_SIZE = 512
+_OVERVIEW_QUANT_MAX_ZOOM = 2
 _OVERVIEW_DENSE_SMU_THRESHOLD = 64
 _MVT_CMD_MOVETO_ONE = 9
 _MVT_CMD_CLOSEPATH = 15
 _PROTO_UINT32_MASK = 0xFFFFFFFF
 _VARINT_CONT_BIT = 0x80
+_UINT16_LUT_SIZE = 65536
 
 _OVERVIEW_QUANT_STEPS: dict[str, float] = {
-    "ph": 0.25,
-    "total_n": 0.25,
-    "gypsum_pct": 0.25,
-    "organic_carbon": 0.2,
-    "bulk_density": 0.2,
-    "elec_cond": 0.2,
-    "cec_soil": 1.0,
-    "caco3_pct": 1.0,
-    "esp_pct": 1.0,
-    "coarse_fragments": 2.0,
-    "base_saturation": 2.0,
-    "sand_pct": 2.0,
-    "silt_pct": 2.0,
-    "clay_pct": 2.0,
-    "awc_mm": 2.0,
-    "share_pct": 2.0,
+    "ph": 0.15,
+    "total_n": 0.15,
+    "gypsum_pct": 0.15,
+    "organic_carbon": 0.15,
+    "bulk_density": 0.15,
+    "elec_cond": 0.15,
+    "cec_soil": 0.5,
+    "caco3_pct": 0.5,
+    "esp_pct": 0.5,
+    "coarse_fragments": 1.0,
+    "base_saturation": 1.0,
+    "sand_pct": 1.0,
+    "silt_pct": 1.0,
+    "clay_pct": 1.0,
+    "awc_mm": 1.0,
+    "share_pct": 1.0,
 }
 
 _DOUBLE_STRUCT = struct.Struct("<d")
@@ -163,21 +167,24 @@ def _split_and_compress_loop(
     raw: list[int], cell_step: int
 ) -> list[list[tuple[int, int]]]:
     """Split pinch-point cycles at repeated vertices, drop colinears, and scale."""
-    stack: list[int] = []
-    pos: dict[int, int] = {}
-    simple_loops: list[list[int]] = []
-    for vertex in raw:
-        if vertex in pos:
-            start = pos[vertex]
-            sub = stack[start:]
-            for sv in sub:
-                del pos[sv]
-            del stack[start:]
-            simple_loops.append(sub)
-        pos[vertex] = len(stack)
-        stack.append(vertex)
-    if stack:
-        simple_loops.append(stack)
+    if len(set(raw)) == len(raw):
+        simple_loops = [raw]
+    else:
+        stack: list[int] = []
+        pos: dict[int, int] = {}
+        simple_loops = []
+        for vertex in raw:
+            if vertex in pos:
+                start = pos[vertex]
+                sub = stack[start:]
+                for sv in sub:
+                    del pos[sv]
+                del stack[start:]
+                simple_loops.append(sub)
+            pos[vertex] = len(stack)
+            stack.append(vertex)
+        if stack:
+            simple_loops.append(stack)
 
     rings: list[list[tuple[int, int]]] = []
     min_loop_len = 3
@@ -284,37 +291,44 @@ def _trace_group_polygons(
 
 
 def _trace_grid_polygons(
-    gid_grid: list[int],
+    gid_grid: list[int] | Any,
     n_rows: int,
     n_cols: int,
     cell_step: int,
 ) -> dict[int, list[list[list[tuple[int, int]]]]]:
-    """Extract oriented polygon ring sets directly from a label grid."""
-    adj_by_gid: dict[int, dict[int, list[int]]] = defaultdict(lambda: defaultdict(list))
-    stride = 1 << _VERTEX_SHIFT
-    for r in range(n_rows):
-        base = r * n_cols
-        prev_base = base - n_cols
-        next_base = base + n_cols
-        row_v = r << _VERTEX_SHIFT
-        next_row_v = row_v + stride
-        for c in range(n_cols):
-            g = gid_grid[base + c]
-            if g < 0:
-                continue
-            adj = adj_by_gid[g]
-            tl = row_v | c
-            if r == 0 or gid_grid[prev_base + c] != g:
-                adj[tl].append(tl + 1)
-            if c + 1 == n_cols or gid_grid[base + c + 1] != g:
-                adj[tl + 1].append(next_row_v | (c + 1))
-            if r + 1 == n_rows or gid_grid[next_base + c] != g:
-                adj[next_row_v | (c + 1)].append(next_row_v | c)
-            if c == 0 or gid_grid[base + c - 1] != g:
-                adj[next_row_v | c].append(tl)
+    """Extract oriented polygon ring sets directly from a label grid via NumPy."""
+    cgrid = np.asarray(gid_grid, dtype=np.int32).reshape(n_rows, n_cols)
+    padded = np.full((n_rows + 2, n_cols + 2), -1, dtype=np.int32)
+    padded[1:-1, 1:-1] = cgrid
+    valid = cgrid >= 0
+    adjs: dict[int, dict[int, list[int]]] = {}
+
+    edge_specs = (
+        (valid & (padded[:-2, 1:-1] != cgrid), 0, 0, 0, 1),
+        (valid & (padded[1:-1, 2:] != cgrid), 0, 1, 1, 1),
+        (valid & (padded[2:, 1:-1] != cgrid), 1, 1, 1, 0),
+        (valid & (padded[1:-1, :-2] != cgrid), 1, 0, 0, 0),
+    )
+    for mask, dr0, dc0, dr1, dc1 in edge_specs:
+        rs, cs = np.nonzero(mask)
+        if len(rs) == 0:
+            continue
+        gs = cgrid[rs, cs]
+        u_vals = ((rs + dr0) << _VERTEX_SHIFT) | (cs + dc0)
+        v_vals = ((rs + dr1) << _VERTEX_SHIFT) | (cs + dc1)
+        for g_val, u_val, v_val in zip(gs.tolist(), u_vals.tolist(), v_vals.tolist()):
+            adj = adjs.get(g_val)
+            if adj is None:
+                adjs[g_val] = {u_val: [v_val]}
+            else:
+                lst = adj.get(u_val)
+                if lst is None:
+                    adj[u_val] = [v_val]
+                else:
+                    lst.append(v_val)
 
     result: dict[int, list[list[list[tuple[int, int]]]]] = {}
-    for gid, adj in adj_by_gid.items():
+    for gid, adj in adjs.items():
         polys = _trace_group_polygons(adj, cell_step)
         if polys:
             result[gid] = polys
@@ -527,9 +541,8 @@ def _vote_stencil_row(
 
 
 def _tile_grid_size(z: int) -> int:
-    """Return full 256x256 tile sampling resolution across zooms."""
-    _ = z
-    return GRID_SIZE
+    """Use crisp 512x512 overview grids (z<=3) and 256x256 detail grids (z>=4)."""
+    return _OVERVIEW_512_SIZE if z <= _OVERVIEW_512_MAX_ZOOM else GRID_SIZE
 
 
 @lru_cache(maxsize=_GRID_PROJECTION_CACHE_SIZE)
@@ -1176,9 +1189,8 @@ class TileGenerator:
         if self._bilz_reader is not None:
             start = col_min * 2
             end = (col_min + row_width) * 2
-            get_row = self._bilz_reader.get_row
-            for r in unique_rows:
-                full_row = get_row(r)
+            rows_map = self._bilz_reader.get_rows(unique_rows)
+            for r, full_row in rows_map.items():
                 if full_row is not None:
                     row_buffers[r] = memoryview(full_row)[start:end]
             return row_buffers
@@ -1526,138 +1538,151 @@ class TileGenerator:
         ]
         return row_offsets, rel_cols, col_min, row_width, unique_row_set
 
-    def _load_tile_grid_direct(
-        self,
-        rows: Sequence[int],
-        cols: Sequence[int],
-        grid: list[int | None],
-    ) -> list[int | None]:
-        """Populate tile SMU grid via direct nearest sampling of raster rows."""
+    def _load_tile_grid_direct_np(
+        self, rows: Sequence[int], cols: Sequence[int]
+    ) -> Any:
+        """Populate tile SMU uint16 array via direct vectorized NumPy sampling."""
+        n_rows = len(rows)
         n_cols = len(cols)
-        nodata_vals = (0, self.nodata)
-        unique_rows = sorted(set(rows))
-        col_min, col_max = cols[0], cols[-1]
-        if col_min > col_max:
-            col_min, col_max = min(cols), max(cols)
+        cols_np = np.asarray(cols, dtype=np.int32)
+        rows_np = np.asarray(rows, dtype=np.int32)
+        u_rows, inv_rows = np.unique(rows_np, return_inverse=True)
+        col_min, col_max = int(cols_np.min()), int(cols_np.max())
         row_width = col_max - col_min + 1
-        row_buffers = self._read_tile_rows(unique_rows, col_min, row_width)
+        row_buffers = self._read_tile_rows(u_rows.tolist(), col_min, row_width)
         if not row_buffers:
-            return grid
+            return np.zeros((n_rows, n_cols), dtype=np.uint16)
 
         min_buf_len = row_width * 2
-        col_deltas = [c - col_min for c in cols]
-        row_vals_cache: dict[int, list[int | None]] = {}
-        for j, r_idx in enumerate(rows):
-            cached = row_vals_cache.get(r_idx)
-            if cached is None:
-                buf = row_buffers.get(r_idx)
-                if not buf or len(buf) < min_buf_len:
-                    cached = [None] * n_cols
-                else:
-                    pixels = _decode_uint16_row(buf)
-                    cached = [
-                        None if (val := pixels[d]) in nodata_vals else val
-                        for d in col_deltas
-                    ]
-                row_vals_cache[r_idx] = cached
-            grid[j * n_cols : (j + 1) * n_cols] = cached
-        return grid
+        rel_c = cols_np - col_min
+        sampled_u = np.zeros((len(u_rows), n_cols), dtype=np.uint16)
+        for idx, r_idx in enumerate(u_rows.tolist()):
+            buf = row_buffers.get(r_idx)
+            if buf and len(buf) >= min_buf_len:
+                sampled_u[idx] = np.frombuffer(buf, dtype="<u2", count=row_width)[rel_c]
 
-    def _load_tile_grid_stencil(
-        self,
-        rows: Sequence[int],
-        cols: Sequence[int],
-        grid: list[int | None],
-    ) -> list[int | None]:
-        """Populate overview SMU grid using a 3x3 modal majority stencil."""
+        grid_u = sampled_u[inv_rows]
+        if self.nodata not in (0,):
+            grid_u[grid_u == self.nodata] = 0
+        return grid_u
+
+    def _load_tile_grid_stencil_np(
+        self, rows: Sequence[int], cols: Sequence[int]
+    ) -> Any:
+        """Populate overview SMU uint16 array with vectorized 3x3 modal stencil."""
+        n_rows = len(rows)
         n_cols = len(cols)
-        nodata_vals = (0, self.nodata)
         row_offsets, rel_cols, col_min, row_width, unique_row_set = (
             self._compute_stencil_plan(rows, cols)
         )
         row_buffers = self._read_tile_rows(sorted(unique_row_set), col_min, row_width)
         if not row_buffers:
-            return grid
+            return np.zeros((n_rows, n_cols), dtype=np.uint16)
 
+        rm_idx = np.array([t[0] for t in row_offsets], dtype=np.int32)
+        r0_idx = np.array([t[1] for t in row_offsets], dtype=np.int32)
+        rp_idx = np.array([t[2] for t in row_offsets], dtype=np.int32)
+        u_rows, inv_all = np.unique(
+            np.concatenate([rm_idx, r0_idx, rp_idx]), return_inverse=True
+        )
+        inv_m = inv_all[:n_rows]
+        inv_0 = inv_all[n_rows : 2 * n_rows]
+        inv_p = inv_all[2 * n_rows :]
+
+        rel_all = np.concatenate(
+            [
+                np.array([c[0] for c in rel_cols], dtype=np.int32),
+                np.array([c[1] for c in rel_cols], dtype=np.int32),
+                np.array([c[2] for c in rel_cols], dtype=np.int32),
+            ]
+        )
         min_buf_len = row_width * 2
-        decoded = {
-            r_idx: _decode_uint16_row(buf)
-            for r_idx, buf in row_buffers.items()
-            if buf and len(buf) >= min_buf_len
-        }
-        prev_triple: tuple[int, int, int] | None = None
-        cached_row: list[int | None] = []
-        for j, r_triple in enumerate(row_offsets):
-            rm, r0, rp = r_triple
-            if r_triple == prev_triple:
-                row_vals = cached_row
-            else:
-                p0 = decoded.get(r0)
-                if p0 is None:
-                    row_vals = [None] * n_cols
-                else:
-                    pm = decoded.get(rm)
-                    pp = decoded.get(rp)
-                    row_vals = _vote_stencil_row(
-                        pm if pm is not None else p0,
-                        p0,
-                        pp if pp is not None else p0,
-                        rel_cols,
-                        nodata_vals,
-                    )
-                prev_triple = r_triple
-                cached_row = row_vals
-            grid[j * n_cols : (j + 1) * n_cols] = row_vals
-        return grid
+        u_buf = np.zeros((len(u_rows), 3 * n_cols), dtype=np.uint16)
+        for idx, r_idx in enumerate(u_rows.tolist()):
+            buf = row_buffers.get(r_idx)
+            if buf and len(buf) >= min_buf_len:
+                u_buf[idx] = np.frombuffer(buf, dtype="<u2", count=row_width)[rel_all]
 
-    def _load_tile_grid(
-        self, z: int, x: int, y: int
-    ) -> tuple[list[int | None], int, int]:
-        """Read raster rows directly into a flat `n_rows x n_cols` SMU grid."""
+        center = u_buf[inv_0, n_cols : 2 * n_cols]
+        stack = np.stack(
+            [
+                u_buf[inv_m, :n_cols],
+                u_buf[inv_m, n_cols : 2 * n_cols],
+                u_buf[inv_m, 2 * n_cols :],
+                u_buf[inv_0, :n_cols],
+                center,
+                u_buf[inv_0, 2 * n_cols :],
+                u_buf[inv_p, :n_cols],
+                u_buf[inv_p, n_cols : 2 * n_cols],
+                u_buf[inv_p, 2 * n_cols :],
+            ],
+            axis=0,
+        )
+        uniform = (stack == stack[4:5]).all(axis=0)
+        out = center.copy()
+        out[uniform & ((out == 0) | (out == self.nodata))] = 0
+
+        rs, cs = np.nonzero(~uniform)
+        if len(rs):
+            vals = stack[:, rs, cs].T
+            valid = (vals != 0) & (vals != self.nodata)
+            keep = valid.sum(axis=1) >= _STENCIL_MIN_LAND_VOTES
+            out[rs[~keep], cs[~keep]] = 0
+            if np.any(keep):
+                vk = vals[keep]
+                v_mask = valid[keep]
+                cnts = ((vk[:, :, None] == vk[:, None, :]) & v_mask[:, None, :]).sum(
+                    axis=2
+                )
+                scores = cnts * 2
+                scores[:, 4] += 1
+                scores[~v_mask] = -1
+                out[rs[keep], cs[keep]] = vk[np.arange(len(vk)), scores.argmax(axis=1)]
+
+        if self.nodata != 0:
+            out[out == self.nodata] = 0
+        return out
+
+    def _load_tile_grid_np(self, z: int, x: int, y: int) -> Any:
+        """Read raster rows directly into an `n_rows x n_cols` uint16 SMU array."""
         cols, rows = self._compute_tile_grid_cached(z, x, y)
-        n_rows = len(rows)
-        n_cols = len(cols)
-        grid: list[int | None] = [None] * (n_rows * n_cols)
         use_stencil = (
             z <= _MID_ZOOM_128_MAX
-            and self.nrows >= n_rows
-            and self.ncols >= n_cols
+            and self.nrows >= GRID_SIZE
+            and self.ncols >= GRID_SIZE
         )
         if use_stencil:
-            self._load_tile_grid_stencil(rows, cols, grid)
-        else:
-            self._load_tile_grid_direct(rows, cols, grid)
-        return grid, n_rows, n_cols
+            return self._load_tile_grid_stencil_np(rows, cols)
+        return self._load_tile_grid_direct_np(rows, cols)
 
     def tile_has_land(self, z: int, x: int, y: int) -> bool:
         """Return True if the raster tile (z, x, y) contains at least one land SMU."""
-        smu_grid, _, _ = self._load_tile_grid(z, x, y)
-        return any(cell is not None for cell in smu_grid)
+        return bool(np.any(self._load_tile_grid_np(z, x, y)))
 
     @staticmethod
-    def _build_grid_groups(
-        smu_grid: list[int | None],
+    def _build_grid_groups_np(
+        smu_grid: Any,
         z: int,
         caches: dict[str, dict[int, Any]],
-    ) -> tuple[list[int], dict[int, tuple[int, dict[str, Any]]]]:
-        """Map an SMU grid into grouped integer label IDs and feature metadata."""
+    ) -> tuple[Any, dict[int, tuple[int, dict[str, Any]]]]:
+        """Map an SMU uint16 grid into int32 group IDs and feature metadata."""
+        distinct_smus = [int(s) for s in np.unique(smu_grid).tolist() if s > 0]
+        if not distinct_smus:
+            return None, {}
+
         active_caches = [
             (prop_name, cache)
             for prop_name, cache_key in _PROP_CACHE_MAPPING
             if (cache := caches.get(cache_key)) is not None
         ]
-        distinct_smus = {s for s in smu_grid if s is not None}
-        if not distinct_smus:
-            return [], {}
-
-        smu_to_gid: dict[int, int] = {}
-        group_meta: dict[int, tuple[int, dict[str, Any]]] = {}
         use_overview_merge = (
             z <= _OVERVIEW_QUANT_MAX_ZOOM
             and len(active_caches) == 1
             and len(distinct_smus) > _OVERVIEW_DENSE_SMU_THRESHOLD
         )
 
+        lut = np.full(_UINT16_LUT_SIZE, -1, dtype=np.int32)
+        group_meta: dict[int, tuple[int, dict[str, Any]]] = {}
         if use_overview_merge:
             prop_name, layer_cache = active_caches[0]
             val_to_gid: dict[Any, int] = {}
@@ -1672,31 +1697,29 @@ class TileGenerator:
                     gid = len(group_meta)
                     val_to_gid[val_key] = gid
                     group_meta[gid] = (smu_id, {"smu_id": smu_id, prop_name: val_q})
-                smu_to_gid[smu_id] = gid
+                lut[smu_id] = gid
         else:
             for smu_id in distinct_smus:
                 props = _collect_smu_props(smu_id, active_caches)
                 if props is None:
                     continue
-                smu_to_gid[smu_id] = smu_id
+                lut[smu_id] = smu_id
                 group_meta[smu_id] = (smu_id, props)
 
         if not group_meta:
-            return [], {}
-        gid_grid = [
-            -1 if cell is None else smu_to_gid.get(cell, -1) for cell in smu_grid
-        ]
-        return gid_grid, group_meta
+            return None, {}
+        return lut[smu_grid], group_meta
 
     def generate_tile(
         self, z: int, x: int, y: int, caches: dict[str, dict[int, Any]]
     ) -> bytes:
-        """Render a soil property MVT for z/x/y at crisp 256x256 resolution."""
-        smu_grid, n_rows, n_cols = self._load_tile_grid(z, x, y)
-        gid_grid, group_meta = self._build_grid_groups(smu_grid, z, caches)
-        if not group_meta:
+        """Render a soil property MVT for z/x/y at 512px overview / 256px detail."""
+        smu_grid = self._load_tile_grid_np(z, x, y)
+        gid_grid, group_meta = self._build_grid_groups_np(smu_grid, z, caches)
+        if not group_meta or gid_grid is None:
             return _EMPTY_TILE_BYTES
 
+        n_rows, n_cols = gid_grid.shape
         cell_step = TILE_EXTENT // n_rows
         polys_by_gid = _trace_grid_polygons(gid_grid, n_rows, n_cols, cell_step)
         if not polys_by_gid:

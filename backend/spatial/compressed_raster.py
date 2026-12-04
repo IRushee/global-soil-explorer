@@ -233,6 +233,58 @@ class BILZReader:
 
         return row_bytes
 
+    def _decompress_missing(
+        self, missing: list[tuple[int, int, int]], raw_misses: list[tuple[int, bytes]]
+    ) -> list[tuple[int, bytes]]:
+        """Decompress missing `.bilz` rows using lock-free pread when available."""
+        if self._fd is not None:
+            fd = self._fd
+            return [
+                (row, zlib.decompress(os.pread(fd, comp_len, offset)))
+                for row, offset, comp_len in missing
+            ]
+        return [(row, zlib.decompress(comp)) for row, comp in raw_misses]
+
+    def get_rows(
+        self, rows: list[int] | tuple[int, ...]
+    ) -> dict[int, bytes | None]:
+        """Batch-fetch decompressed rows, checking LRU cache in a single lock."""
+        results: dict[int, bytes | None] = {}
+        missing: list[tuple[int, int, int]] = []
+        raw_misses: list[tuple[int, bytes]] = []
+
+        with self._lock:
+            for row in rows:
+                if row < 0 or row >= self.nrows or row in results:
+                    continue
+                offset, comp_len = self._row_index[row]
+                if comp_len == 0:
+                    results[row] = None
+                    continue
+                cached = self._row_cache.get(row)
+                if cached is not None:
+                    self._row_cache.move_to_end(row)
+                    results[row] = cached
+                else:
+                    missing.append((row, offset, comp_len))
+
+            if missing and self._fd is None:
+                for row, offset, comp_len in missing:
+                    self._file.seek(offset)
+                    raw_misses.append((row, self._file.read(comp_len)))
+
+        if missing:
+            decompressed = self._decompress_missing(missing, raw_misses)
+            with self._lock:
+                for row, row_bytes in decompressed:
+                    results[row] = row_bytes
+                    self._row_cache[row] = row_bytes
+                    self._row_cache.move_to_end(row)
+                while len(self._row_cache) > self._row_cache_size:
+                    self._row_cache.popitem(last=False)
+
+        return results
+
     def read_pixel(self, row: int, col: int) -> int | None:
         """Read a single uint16 pixel at (row, col), returning None for NoData/0."""
         if col < 0 or col >= self.ncols:

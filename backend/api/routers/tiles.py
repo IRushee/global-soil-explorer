@@ -20,7 +20,9 @@ MAX_ZOOM = 18
 VALID_HORIZONS = {"D1", "D2", "D3", "D4", "D5", "D6", "D7"}
 _MAX_TILE_CACHE_SIZE = 4096
 _MAX_EMPTY_COORDS_SIZE = 16384
-_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400"
+_CACHE_CONTROL = (
+    "public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800"
+)
 
 _TILE_CACHE_LOCK = threading.Lock()
 _LAYER_CACHE_LOCK = threading.Lock()
@@ -184,7 +186,7 @@ def get_tile(  # noqa: PLR0913
     horizon_upper = horizon.upper()
     norm_horizon = horizon_upper if horizon_upper in VALID_HORIZONS else "D1"
     empty_coord = (z, x, y)
-    cache_key = f"v2_{layer_id}:{norm_horizon}:{z}:{x}:{y}"
+    cache_key = f"v3_{layer_id}:{norm_horizon}:{z}:{x}:{y}"
 
     tile_mvt: bytes | None = None
     etag = ""

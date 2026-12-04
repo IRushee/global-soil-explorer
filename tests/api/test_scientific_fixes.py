@@ -613,7 +613,8 @@ def test_native_grid_tracer_nested_holes_and_overview_256(tmp_path: Path) -> Non
         _trace_grid_polygons,
     )
 
-    assert _tile_grid_size(0) == 256
+    assert _tile_grid_size(0) == 512
+    assert _tile_grid_size(3) == 512
     assert _tile_grid_size(4) == 256
 
     # 8x8 grid: group 1 outer ring with 4x4 hole and diagonal hole pair; group 2 inside
