@@ -435,14 +435,38 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       'dark',
     ])
     const setLayoutProperty = vi.fn()
+    const easeTo = vi.fn()
+    const flyTo = vi.fn()
     ;(renderer as any).mapInstance = {
       getLayer: vi.fn(() => true),
       setLayoutProperty,
+      easeTo,
+      flyTo,
+      getZoom: vi.fn(() => 4),
       remove: vi.fn(),
     }
     renderer.setBasemapStyle('dark')
     expect(setLayoutProperty).toHaveBeenCalledWith('dark-layer', 'visibility', 'visible')
     expect(setLayoutProperty).toHaveBeenCalledWith('satellite-layer', 'visibility', 'none')
+
+    // Smooth camera transitions & full-bleed viewport padding around drawers
+    renderer.setPadding({ left: 320, right: 420 })
+    expect(easeTo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        padding: expect.objectContaining({ left: 320, right: 420 }),
+        duration: 280,
+      })
+    )
+    renderer.setZoom(6)
+    expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 6, duration: 240 }))
+    renderer.flyTo(28.6, 77.2, 8)
+    expect(flyTo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        center: [77.2, 28.6],
+        zoom: 8,
+        padding: expect.objectContaining({ left: 320, right: 420 }),
+      })
+    )
     renderer.destroy()
   })
 

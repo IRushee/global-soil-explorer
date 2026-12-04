@@ -64,10 +64,12 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(
 
       <div
         id={contentId}
-        hidden={collapsed}
-        className={`transition-all duration-200 ${collapsed ? 'max-h-0 overflow-hidden opacity-0' : 'opacity-100'}`}
+        aria-hidden={collapsed}
+        className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out ${
+          collapsed ? 'grid-rows-[0fr] opacity-0 pointer-events-none' : 'grid-rows-[1fr] opacity-100'
+        }`}
       >
-        {children}
+        <div className="overflow-hidden">{children}</div>
       </div>
     </div>
   )

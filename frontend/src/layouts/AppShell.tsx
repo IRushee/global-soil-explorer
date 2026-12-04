@@ -754,16 +754,19 @@ export const AppShell: React.FC = () => {
     }
   }, [loading, isInitialized])
 
-  // Trigger map resize when sidebar or infoPanel toggles (accounts for 300ms CSS transition)
+  // Sync viewport padding cleanly with open desktop panels without shrinking full-bleed map
   useEffect(() => {
-    if (isInitialized) {
-      scientificRenderingEngine.resize()
-      const timer = setTimeout(() => {
-        scientificRenderingEngine.resize()
-      }, 310)
-      return () => clearTimeout(timer)
-    }
-  }, [sidebarOpen, infoPanelOpen, isInitialized])
+    if (!isInitialized) return
+    const nextPadding = isMobile
+      ? { top: 24, bottom: 24, left: 20, right: 20 }
+      : {
+          top: 24,
+          bottom: 24,
+          left: sidebarOpen ? Math.min(leftPanelWidth, 340) + 84 : 72,
+          right: infoPanelOpen ? Math.min(rightPanelWidth, 440) + 28 : 24,
+        }
+    scientificRenderingEngine.setPadding(nextPadding, !(isResizingLeft || isResizingRight))
+  }, [sidebarOpen, infoPanelOpen, leftPanelWidth, rightPanelWidth, isMobile, isResizingLeft, isResizingRight, isInitialized])
 
   // Defer map resize until panel drag-resizing finishes (avoids 60fps resize thrashing)
   useEffect(() => {
@@ -1657,271 +1660,265 @@ export const AppShell: React.FC = () => {
 
       {/* Left & Right Drawers */}
       <div className="absolute inset-0 pointer-events-none z-15">
-        {/* Left Side Panel Drawer */}
+        {/* Left Side Panel Drawer (smooth GPU transform slide over full-bleed map) */}
         <aside
           aria-label="Explorer Sidebar"
+          aria-hidden={!sidebarOpen}
           style={
             !isMobile
-              ? { width: sidebarOpen ? `min(${leftPanelWidth}px, calc(100vw - 5rem))` : 0 }
+              ? { width: `min(${leftPanelWidth}px, calc(100vw - 5rem))` }
               : undefined
           }
-          className={`absolute top-16 left-[68px] border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-5rem)] pointer-events-auto z-15 flex flex-col ${
+          className={`absolute top-16 left-[68px] right-3 md:right-auto p-3 gap-2.5 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-5rem)] z-15 flex flex-col will-change-transform ${
             sidebarOpen
-              ? 'right-3 md:right-auto p-3 gap-2.5'
-              : 'w-0 overflow-hidden border-none pointer-events-none'
-          } ${isResizingLeft ? '' : 'transition-all duration-300'}`}
+              ? 'translate-x-0 opacity-100 pointer-events-auto visible'
+              : '-translate-x-6 opacity-0 pointer-events-none invisible'
+          } ${isResizingLeft ? '' : 'transition-[transform,opacity,visibility] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'}`}
         >
-          {sidebarOpen && (
-            <>
-              <div
-                onMouseDown={handleLeftPanelMouseDown}
-                className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
-              />
-              <div className="flex flex-col h-full w-full select-none justify-between gap-2.5 min-h-0">
-                <div className="flex flex-col gap-2.5 flex-1 min-h-0">
-                  <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
-                    <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
-                      {activeTab === 'data' && 'Explorer'}
-                      {activeTab === 'workspace' && 'Workspace'}
-                      {activeTab === 'settings' && 'Settings'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => useGlobalStore.getState().setSidebarOpen(false)}
-                      className="p-1 rounded-md hover:bg-theme-btn-bg text-stone-900 dark:text-slate-200 cursor-pointer transition-colors"
-                      title="Close Drawer"
-                      aria-label="Close Explorer Drawer"
-                    >
-                      <X className="w-4 h-4 stroke-[2]" />
-                    </button>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto pr-0.5">
-                    {renderSidebarContent()}
-                  </div>
-                </div>
-
-                <div className="pt-1.5 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[11px] text-theme-text-muted font-semibold tracking-wide">
-                  <span className="inline-flex items-center gap-1.5">
-                    <BrandLogo className="w-4 h-4 shrink-0" />
-                    <span>Global Soil Explorer</span>
-                  </span>
-                  <span className="font-mono">HWSD v2.0</span>
-                </div>
+          <div
+            onMouseDown={handleLeftPanelMouseDown}
+            className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
+          />
+          <div className="flex flex-col h-full w-full select-none justify-between gap-2.5 min-h-0">
+            <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+              <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
+                <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
+                  {activeTab === 'data' && 'Explorer'}
+                  {activeTab === 'workspace' && 'Workspace'}
+                  {activeTab === 'settings' && 'Settings'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => useGlobalStore.getState().setSidebarOpen(false)}
+                  className="p-1 rounded-md hover:bg-theme-btn-bg text-stone-900 dark:text-slate-200 cursor-pointer transition-colors"
+                  title="Close Drawer"
+                  aria-label="Close Explorer Drawer"
+                >
+                  <X className="w-4 h-4 stroke-[2]" />
+                </button>
               </div>
-            </>
-          )}
+
+              <div className="flex-1 overflow-y-auto pr-0.5">
+                {renderSidebarContent()}
+              </div>
+            </div>
+
+            <div className="pt-1.5 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[11px] text-theme-text-muted font-semibold tracking-wide">
+              <span className="inline-flex items-center gap-1.5">
+                <BrandLogo className="w-4 h-4 shrink-0" />
+                <span>Global Soil Explorer</span>
+              </span>
+              <span className="font-mono">HWSD v2.0</span>
+            </div>
+          </div>
         </aside>
 
-        {/* Right Side Group (Scientific Info Panel) */}
+        {/* Right Side Group (Scientific Info Panel - smooth GPU slide) */}
         <aside
           aria-label="Scientific Profile Panel"
+          aria-hidden={!infoPanelOpen}
           style={
             !isMobile
-              ? { width: infoPanelOpen ? `min(${rightPanelWidth}px, calc(100vw - 5rem))` : 0 }
+              ? { width: `min(${rightPanelWidth}px, calc(100vw - 5rem))` }
               : undefined
           }
-          className={`absolute top-16 md:top-4 right-3 md:right-4 flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] pointer-events-auto z-15 ${
+          className={`absolute top-16 md:top-4 right-3 md:right-4 left-16 bottom-3 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] z-15 will-change-transform ${
             infoPanelOpen
-              ? 'left-16 bottom-3 md:left-auto md:bottom-auto'
-              : 'w-0 h-0 overflow-hidden border-none pointer-events-none'
-          } ${isResizingRight ? '' : 'transition-all duration-300'}`}
+              ? 'translate-x-0 opacity-100 pointer-events-auto visible'
+              : 'translate-x-8 opacity-0 pointer-events-none invisible'
+          } ${isResizingRight ? '' : 'transition-[transform,opacity,visibility] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'}`}
         >
-          {infoPanelOpen && (
-            <>
-              <div
-                onMouseDown={handleRightPanelMouseDown}
-                className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
-              />
+          <div
+            onMouseDown={handleRightPanelMouseDown}
+            className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
+          />
 
-              {/* Panel Header */}
-              <div className="px-3.5 md:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-2">
-                <h2 className="font-black text-theme-text tracking-wider text-[14px] md:text-[15px] uppercase truncate">
-                  Scientific Profile
-                </h2>
+          {/* Panel Header */}
+          <div className="px-3.5 md:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-2">
+            <h2 className="font-black text-theme-text tracking-wider text-[14px] md:text-[15px] uppercase truncate">
+              Scientific Profile
+            </h2>
 
-                <div className="flex items-center gap-1 ml-auto shrink-0">
-                  {(historyCounts.undoCount > 0 || historyCounts.redoCount > 0) && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void handleUndo()}
-                        disabled={historyCounts.undoCount === 0}
-                        className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                          historyCounts.undoCount > 0
-                            ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                            : 'text-theme-text-muted opacity-30 cursor-not-allowed'
-                        }`}
-                        title="Undo Location (Ctrl/Cmd+Z)"
-                        aria-label="Undo Location"
-                      >
-                        <Undo2 className="w-4 h-4 stroke-[2]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRedo()}
-                        disabled={historyCounts.redoCount === 0}
-                        className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                          historyCounts.redoCount > 0
-                            ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                            : 'text-theme-text-muted opacity-30 cursor-not-allowed'
-                        }`}
-                        title="Redo Location (Ctrl/Cmd+Shift+Z)"
-                        aria-label="Redo Location"
-                      >
-                        <Redo2 className="w-4 h-4 stroke-[2]" />
-                      </button>
-                    </>
-                  )}
-
+            <div className="flex items-center gap-1 ml-auto shrink-0">
+              {(historyCounts.undoCount > 0 || historyCounts.redoCount > 0) && (
+                <>
                   <button
                     type="button"
-                    onClick={handleCopyCoordinates}
-                    disabled={!selectedCoordinate}
+                    onClick={() => void handleUndo()}
+                    disabled={historyCounts.undoCount === 0}
                     className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                      selectedCoordinate
+                      historyCounts.undoCount > 0
                         ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed'
                     }`}
-                    title="Copy Coordinates"
-                    aria-label="Copy Coordinates"
+                    title="Undo Location (Ctrl/Cmd+Z)"
+                    aria-label="Undo Location"
                   >
-                    <Copy className="w-4 h-4 stroke-[2]" />
+                    <Undo2 className="w-4 h-4 stroke-[2]" />
                   </button>
-
                   <button
                     type="button"
-                    onClick={handleShareObservation}
-                    disabled={!activeObservation}
+                    onClick={() => void handleRedo()}
+                    disabled={historyCounts.redoCount === 0}
                     className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                      activeObservation
+                      historyCounts.redoCount > 0
                         ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed'
                     }`}
-                    title="Share Observation Link"
-                    aria-label="Share Observation Link"
+                    title="Redo Location (Ctrl/Cmd+Shift+Z)"
+                    aria-label="Redo Location"
                   >
-                    <Share2 className="w-4 h-4 stroke-[2]" />
+                    <Redo2 className="w-4 h-4 stroke-[2]" />
                   </button>
-
-                  <div className="w-px h-4 bg-theme-border/40 mx-0.5 shrink-0" />
-
-                  <button
-                    type="button"
-                    onClick={() => useGlobalStore.getState().setInfoPanelOpen(false)}
-                    className="p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
-                    title="Collapse Scientific Panel"
-                    aria-label="Collapse Scientific Panel"
-                    aria-expanded={infoPanelOpen}
-                  >
-                    <ChevronRight className="w-4 h-4 stroke-[2]" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Export & Compare Action Bar */}
-              {activeObservation && (
-                <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex items-center justify-between gap-2 shrink-0 select-none">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={handleTogglePinSite}
-                      aria-pressed={isActiveSitePinned}
-                      aria-label={isActiveSitePinned ? 'Unpin Site A' : 'Pin as Site A for Comparison'}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                        isActiveSitePinned
-                          ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/50'
-                          : 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:border-teal-600/40'
-                      }`}
-                    >
-                      {isActiveSitePinned ? (
-                        <>
-                          <PinOff className="w-3 h-3" />
-                          <span>Unpin Site A</span>
-                        </>
-                      ) : (
-                        <>
-                          <Pin className="w-3 h-3" />
-                          <span>{pinnedObservation ? 'Replace Site A' : 'Pin Site A'}</span>
-                        </>
-                      )}
-                    </button>
-                    {pinnedObservation && !isActiveSitePinned && (
-                      <span className="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 text-[10px] font-mono font-bold shrink-0">
-                        Site A Ready
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Export Menu */}
-                  <div ref={exportMenuContainerRef} className="relative shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setIsExportMenuOpen((prev) => !prev)}
-                      aria-expanded={isExportMenuOpen}
-                      aria-haspopup="menu"
-                      aria-label="Export Observation Menu"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-600/40 transition-colors cursor-pointer"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>Export</span>
-                      <ChevronDown className="w-3 h-3" />
-                    </button>
-
-                    {isExportMenuOpen && (
-                      <div
-                        role="menu"
-                        aria-label="Observation Export Formats"
-                        className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleExportFormat('csv')}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                        >
-                          <span>CSV Table</span>
-                          <span className="text-[10px] font-mono text-theme-text-muted">.csv</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleExportFormat('geojson')}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                        >
-                          <span>GeoJSON Feature</span>
-                          <span className="text-[10px] font-mono text-theme-text-muted">.geojson</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleExportFormat('json')}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                        >
-                          <span>Raw JSON</span>
-                          <span className="text-[10px] font-mono text-theme-text-muted">.json</span>
-                        </button>
-                        <div className="h-px bg-theme-border-sec my-0.5" />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleExportFormat('citation')}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-1.5"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                          <span>Copy Citation</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                </>
               )}
 
-              <div className="flex-1 overflow-y-auto">
-                {renderScientificProfile()}
+              <button
+                type="button"
+                onClick={handleCopyCoordinates}
+                disabled={!selectedCoordinate}
+                className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                  selectedCoordinate
+                    ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
+                    : 'text-theme-text-muted opacity-30 cursor-not-allowed'
+                }`}
+                title="Copy Coordinates"
+                aria-label="Copy Coordinates"
+              >
+                <Copy className="w-4 h-4 stroke-[2]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareObservation}
+                disabled={!activeObservation}
+                className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                  activeObservation
+                    ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
+                    : 'text-theme-text-muted opacity-30 cursor-not-allowed'
+                }`}
+                title="Share Observation Link"
+                aria-label="Share Observation Link"
+              >
+                <Share2 className="w-4 h-4 stroke-[2]" />
+              </button>
+
+              <div className="w-px h-4 bg-theme-border/40 mx-0.5 shrink-0" />
+
+              <button
+                type="button"
+                onClick={() => useGlobalStore.getState().setInfoPanelOpen(false)}
+                className="p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                title="Collapse Scientific Panel"
+                aria-label="Collapse Scientific Panel"
+                aria-expanded={infoPanelOpen}
+              >
+                <ChevronRight className="w-4 h-4 stroke-[2]" />
+              </button>
+            </div>
+          </div>
+
+          {/* Export & Compare Action Bar */}
+          {activeObservation && (
+            <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex items-center justify-between gap-2 shrink-0 select-none">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleTogglePinSite}
+                  aria-pressed={isActiveSitePinned}
+                  aria-label={isActiveSitePinned ? 'Unpin Site A' : 'Pin as Site A for Comparison'}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                    isActiveSitePinned
+                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/50'
+                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:border-teal-600/40'
+                  }`}
+                >
+                  {isActiveSitePinned ? (
+                    <>
+                      <PinOff className="w-3 h-3" />
+                      <span>Unpin Site A</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pin className="w-3 h-3" />
+                      <span>{pinnedObservation ? 'Replace Site A' : 'Pin Site A'}</span>
+                    </>
+                  )}
+                </button>
+                {pinnedObservation && !isActiveSitePinned && (
+                  <span className="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 text-[10px] font-mono font-bold shrink-0">
+                    Site A Ready
+                  </span>
+                )}
               </div>
-            </>
+
+              {/* Export Menu */}
+              <div ref={exportMenuContainerRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                  aria-expanded={isExportMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Export Observation Menu"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-600/40 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Export</span>
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+
+                {isExportMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Observation Export Formats"
+                    className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleExportFormat('csv')}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                    >
+                      <span>CSV Table</span>
+                      <span className="text-[10px] font-mono text-theme-text-muted">.csv</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleExportFormat('geojson')}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                    >
+                      <span>GeoJSON Feature</span>
+                      <span className="text-[10px] font-mono text-theme-text-muted">.geojson</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleExportFormat('json')}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                    >
+                      <span>Raw JSON</span>
+                      <span className="text-[10px] font-mono text-theme-text-muted">.json</span>
+                    </button>
+                    <div className="h-px bg-theme-border-sec my-0.5" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleExportFormat('citation')}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-1.5"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                      <span>Copy Citation</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
+
+          <div className="flex-1 overflow-y-auto">
+            {renderScientificProfile()}
+          </div>
         </aside>
       </div>
 
@@ -2024,7 +2021,7 @@ export const AppShell: React.FC = () => {
           className={`absolute top-4 right-3 md:right-4 z-20 ${
             isMobile && infoPanelOpen ? 'hidden' : 'flex'
           } flex-col gap-2 font-sans items-end pointer-events-auto ${
-            isResizingRight ? '' : 'transition-all duration-300'
+            isResizingRight ? '' : 'transition-[right,opacity,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
           style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
         >
