@@ -449,14 +449,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(setLayoutProperty).toHaveBeenCalledWith('dark-layer', 'visibility', 'visible')
     expect(setLayoutProperty).toHaveBeenCalledWith('satellite-layer', 'visibility', 'none')
 
-    // Smooth camera transitions & full-bleed viewport padding around drawers
-    renderer.setPadding({ left: 320, right: 420 })
-    expect(easeTo).toHaveBeenCalledWith(
-      expect.objectContaining({
-        padding: expect.objectContaining({ left: 320, right: 420 }),
-        duration: 280,
-      })
-    )
+    // Smooth camera transitions (easeTo on zoom & flyTo without pushing map edges)
     renderer.setZoom(6)
     expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 6, duration: 240 }))
     renderer.flyTo(28.6, 77.2, 8)
@@ -464,7 +457,6 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       expect.objectContaining({
         center: [77.2, 28.6],
         zoom: 8,
-        padding: expect.objectContaining({ left: 320, right: 420 }),
       })
     )
     renderer.destroy()

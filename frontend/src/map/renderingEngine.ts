@@ -58,12 +58,6 @@ export class ScientificRenderingEngine {
     }
   }
 
-  setPadding(padding: { top?: number; bottom?: number; left?: number; right?: number }, animate = true): void {
-    if (this.initialized) {
-      mapRenderer.setPadding?.(padding, animate)
-    }
-  }
-
   getCenter(): [number, number] | null {
     return this.initialized ? mapRenderer.getCenter() : null
   }

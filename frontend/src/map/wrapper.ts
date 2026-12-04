@@ -230,7 +230,6 @@ export class MapLibreRenderer implements MapRenderer {
   private layerOrder: string[] = []
   private projection: 'globe' | 'mercator' = 'globe'
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
-  private viewportPadding = { top: 24, bottom: 24, left: 24, right: 24 }
 
   initialize(containerId: string, options: MapOptions): void {
     if (this.mapInstance) {
@@ -459,23 +458,6 @@ export class MapLibreRenderer implements MapRenderer {
     this.mapInstance.setMaxBounds(bounds)
   }
 
-  setPadding(padding: { top?: number; bottom?: number; left?: number; right?: number }, animate = true): void {
-    this.viewportPadding = {
-      top: padding.top ?? this.viewportPadding.top,
-      bottom: padding.bottom ?? this.viewportPadding.bottom,
-      left: padding.left ?? this.viewportPadding.left,
-      right: padding.right ?? this.viewportPadding.right,
-    }
-    if (!this.mapInstance || !this.isMapReady) return
-    if (typeof (this.mapInstance as any).easeTo === 'function') {
-      ;(this.mapInstance as any).easeTo({
-        padding: this.viewportPadding,
-        duration: animate ? 280 : 0,
-        easing: (t: number) => 1 - Math.pow(1 - t, 3),
-      })
-    }
-  }
-
   setBasemapStyle(basemap: string): void {
     if (!this.mapInstance) return
     if (!this.isMapReady) {
@@ -546,7 +528,6 @@ export class MapLibreRenderer implements MapRenderer {
     this.mapInstance.flyTo({
       center: [lon, lat],
       zoom: zoom !== undefined ? zoom : this.mapInstance.getZoom(),
-      padding: this.viewportPadding,
       essential: true,
       duration: 1100,
       curve: 1.3,
@@ -563,10 +544,10 @@ export class MapLibreRenderer implements MapRenderer {
     logger.info('Fitting map to bounds:', bounds)
     this.mapInstance.fitBounds(bounds, {
       padding: {
-        top: this.viewportPadding.top + 48,
-        bottom: this.viewportPadding.bottom + 48,
-        left: this.viewportPadding.left + 24,
-        right: this.viewportPadding.right + 24,
+        top: 80,
+        bottom: 80,
+        left: 50,
+        right: 50,
         ...options?.padding
       },
       duration: 900,

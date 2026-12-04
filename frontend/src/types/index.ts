@@ -267,7 +267,6 @@ export interface MapRenderer {
   getCenter(): [number, number] | null
   getZoom(): number | null
   setMaxBounds(bounds: [[number, number], [number, number]]): void
-  setPadding?(padding: { top?: number; bottom?: number; left?: number; right?: number }, animate?: boolean): void
   setBasemapStyle(basemap: string): void
   setProjection?(projection: 'globe' | 'mercator'): void
   setCursor(cursorType: string): void

@@ -754,19 +754,15 @@ export const AppShell: React.FC = () => {
     }
   }, [loading, isInitialized])
 
-  // Sync viewport padding cleanly with open desktop panels without shrinking full-bleed map
+  // Keep MapLibre canvas sized cleanly across transitions without adding viewport padding
   useEffect(() => {
     if (!isInitialized) return
-    const nextPadding = isMobile
-      ? { top: 24, bottom: 24, left: 20, right: 20 }
-      : {
-          top: 24,
-          bottom: 24,
-          left: sidebarOpen ? Math.min(leftPanelWidth, 340) + 84 : 72,
-          right: infoPanelOpen ? Math.min(rightPanelWidth, 440) + 28 : 24,
-        }
-    scientificRenderingEngine.setPadding(nextPadding, !(isResizingLeft || isResizingRight))
-  }, [sidebarOpen, infoPanelOpen, leftPanelWidth, rightPanelWidth, isMobile, isResizingLeft, isResizingRight, isInitialized])
+    scientificRenderingEngine.resize()
+    const timer = setTimeout(() => {
+      scientificRenderingEngine.resize()
+    }, 310)
+    return () => clearTimeout(timer)
+  }, [sidebarOpen, infoPanelOpen, isInitialized])
 
   // Defer map resize until panel drag-resizing finishes (avoids 60fps resize thrashing)
   useEffect(() => {
