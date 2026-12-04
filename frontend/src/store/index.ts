@@ -136,7 +136,7 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   center: [worldStudyAreaCenterLongitude(defaultStudyArea), worldStudyAreaCenterLatitude(defaultStudyArea)],
   zoom: defaultStudyArea.defaultZoom,
   basemap: defaultStudyArea.availableBasemaps[0] || 'satellite',
-  mapProjection: readStoredString('gse_projection', ['globe', 'mercator'] as const, 'globe'),
+  mapProjection: readStoredString('gse_projection', ['globe', 'mercator'] as const, 'mercator'),
   overlays: [],
   setCenter: (center) => set({ center }),
   setZoom: (zoom) => set({ zoom }),

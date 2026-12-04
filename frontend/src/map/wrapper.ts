@@ -253,6 +253,11 @@ export class MapLibreRenderer implements MapRenderer {
 
       const bounds = options.maxBounds
       const isGlobal = bounds && bounds[0][0] <= -180 && bounds[1][0] >= 180
+      const containerEl = document.getElementById(containerId)
+      const containerHeight = containerEl?.clientHeight || window.innerHeight || 768
+      const mercatorFullHeightMinZoom = Math.max(1.25, Math.log2(Math.max(containerHeight, 512) / 512) + 0.05)
+      const activeMinZoom = this.projection === 'globe' ? 1.5 : mercatorFullHeightMinZoom
+      const initialZoom = Math.max(options.zoom ?? activeMinZoom, activeMinZoom)
 
       if (typeof maplibregl.setMaxParallelImageRequests === 'function') {
         maplibregl.setMaxParallelImageRequests(16)
@@ -262,9 +267,11 @@ export class MapLibreRenderer implements MapRenderer {
         container: containerId,
         style: resolvedStyle,
         center: options.center,
-        zoom: options.zoom,
+        zoom: initialZoom,
+        minZoom: isGlobal ? activeMinZoom : undefined,
         maxBounds: isGlobal ? undefined : bounds,
-        renderWorldCopies: false,
+        renderWorldCopies: isGlobal && this.projection !== 'globe',
+        attributionControl: { compact: true },
         maxTileCacheSize: 1024,
         fadeDuration: 0,
         refreshExpiredTiles: false,
@@ -272,6 +279,14 @@ export class MapLibreRenderer implements MapRenderer {
         crossSourceCollisions: false,
         trackResize: true,
       })
+
+      const collapseAttribution = () => {
+        const attrib = this.mapInstance?.getContainer?.()?.querySelector('.maplibregl-ctrl-attrib')
+        attrib?.classList.remove('maplibregl-compact-show')
+        attrib?.removeAttribute('open')
+      }
+      collapseAttribution()
+      this.mapInstance.once?.('idle', collapseAttribution)
 
       this.mapInstance.on('error', (e: any) => {
         logger.warn('MapLibre runtime error:', e?.error?.message || e?.error || e)
@@ -489,6 +504,18 @@ export class MapLibreRenderer implements MapRenderer {
       try {
         logger.info(`Setting map projection: ${projection}`)
         ;(this.mapInstance as any).setProjection({ type: projection })
+        if (typeof (this.mapInstance as any).setRenderWorldCopies === 'function') {
+          ;(this.mapInstance as any).setRenderWorldCopies(projection !== 'globe')
+        }
+        if (typeof (this.mapInstance as any).setMinZoom === 'function') {
+          const h = this.mapInstance.getContainer?.()?.clientHeight || window.innerHeight || 768
+          const nextMinZoom =
+            projection === 'globe' ? 1.5 : Math.max(1.25, Math.log2(Math.max(h, 512) / 512) + 0.05)
+          ;(this.mapInstance as any).setMinZoom(nextMinZoom)
+          if (this.mapInstance.getZoom() < nextMinZoom) {
+            this.setZoom(nextMinZoom)
+          }
+        }
       } catch (err) {
         logger.warn(`Failed to set map projection ${projection}:`, err)
       }
@@ -773,6 +800,11 @@ export class MapLibreRenderer implements MapRenderer {
   resize(): void {
     if (this.mapInstance) {
       this.mapInstance.resize()
+      if (this.projection !== 'globe' && typeof (this.mapInstance as any).setMinZoom === 'function') {
+        const h = this.mapInstance.getContainer?.()?.clientHeight || window.innerHeight || 768
+        const nextMinZoom = Math.max(1.25, Math.log2(Math.max(h, 512) / 512) + 0.05)
+        ;(this.mapInstance as any).setMinZoom(nextMinZoom)
+      }
     }
   }
 

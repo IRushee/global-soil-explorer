@@ -14,7 +14,7 @@ const worldStudyArea: StudyArea = {
     [180, 90],
   ],
   availableDatasets: ['hwsd_v2'],
-  defaultZoom: 2,
+  defaultZoom: 2.15,
   maxZoom: 18,
   availableBasemaps: ['satellite', 'terrain', 'streets', 'light', 'dark'],
   tileEndpoint: '/tiles/world/{z}/{x}/{y}.mvt',

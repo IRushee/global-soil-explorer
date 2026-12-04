@@ -598,7 +598,7 @@ export const AppShell: React.FC = () => {
 
   const handleZoomOut = useCallback(() => {
     const z = scientificRenderingEngine.getZoom()
-    if (z !== null) scientificRenderingEngine.setZoom(Math.max(z - 1, 1))
+    if (z !== null) scientificRenderingEngine.setZoom(Math.max(z - 1, 1.3))
   }, [])
 
   // Close popovers on outside click & handle global keyboard shortcuts
@@ -1104,8 +1104,8 @@ export const AppShell: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <BrandLogo className="w-6 h-6 shrink-0" />
-                <h3 className="text-[15px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent truncate">
-                  Welcome to Global Soil Explorer
+                <h3 className="text-[14px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent truncate">
+                  Global Soil Explorer
                 </h3>
               </div>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 shrink-0">
@@ -1641,7 +1641,10 @@ export const AppShell: React.FC = () => {
         : 'Switch to Light Theme'
 
   return (
-    <div className="relative w-screen h-dvh overflow-hidden bg-theme-bg select-none font-sans text-theme-text">
+    <div
+      data-right-panel-open={infoPanelOpen ? 'true' : undefined}
+      className="relative w-screen h-dvh overflow-hidden bg-theme-bg select-none font-sans text-theme-text"
+    >
       {/* 1. Scientific Rendering Engine Map Layer Container */}
       <div
         id="map-canvas-container"
