@@ -1,0 +1,17 @@
+{
+  "name": "Global Soil Explorer",
+  "short_name": "gsoil",
+  "description": "Open-source Web GIS for global FAO HWSD v2.0 soil properties, depth horizons, and zonal statistics.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0d9488",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

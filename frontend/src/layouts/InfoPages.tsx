@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Globe, History, Lock, ShieldCheck, Bot, Award, GitPullRequest } from 'lucide-react'
+import { BrandLogo } from '../components/BrandLogo'
 
 interface InfoPageLayoutProps {
   title: string
@@ -29,6 +30,7 @@ const InfoPageLayout: React.FC<InfoPageLayoutProps> = ({
             to="/"
             className="inline-flex items-center gap-2 text-sm font-semibold text-teal-800 dark:text-teal-400 hover:text-teal-950 dark:hover:text-teal-300 transition-colors"
           >
+            <BrandLogo className="w-6 h-6 shrink-0" />
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Explorer</span>
           </Link>

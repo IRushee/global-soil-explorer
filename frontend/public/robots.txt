@@ -2,7 +2,7 @@
 User-agent: *
 Allow: /
 
-# AI Search & Assistant Crawlers
+# AI Search, Answer Engines & Coding Assistants
 User-agent: GPTBot
 Allow: /
 
@@ -15,6 +15,9 @@ Allow: /
 User-agent: ClaudeBot
 Allow: /
 
+User-agent: Claude-SearchBot
+Allow: /
+
 User-agent: anthropic-ai
 Allow: /
 
@@ -24,8 +27,18 @@ Allow: /
 User-agent: Google-Extended
 Allow: /
 
+User-agent: GoogleOther
+Allow: /
+
 User-agent: Applebot-Extended
 Allow: /
 
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
 Sitemap: https://gsoil.vercel.app/sitemap.xml
-# LLM Context: https://gsoil.vercel.app/llms.txt
+# LLM Summary: https://gsoil.vercel.app/llms.txt
+# Full LLM Reference: https://gsoil.vercel.app/llms-full.txt

@@ -1,0 +1,79 @@
+# Global Soil Explorer (gsoil) — Complete Agent & API Reference
+
+> Interactive Web GIS platform (`https://gsoil.vercel.app/`) exposing the FAO & IIASA Harmonized World Soil Database v2.0 (HWSD v2.0) at 30 arc-second (~1 km) spatial resolution across seven standardized depth horizons (`D1`–`D7`, 0–200 cm).
+
+## 1. Authoritative Endpoints
+
+- **Web Interface**: `https://gsoil.vercel.app/`
+- **Edge API Proxy Base**: `https://global-soil-explorer.irushee.workers.dev/v1`
+- **Direct API Origin**: `https://global-soil-explorer-api.vercel.app`
+- **Source Code**: `https://github.com/IRushee/global-soil-explorer`
+
+### Point Lookup (`GET /v1/soil`)
+
+Query exact mapping unit composition, taxonomy, and depth layers for any coordinate on Earth:
+
+```http
+GET https://global-soil-explorer.irushee.workers.dev/v1/soil?latitude=28.6139&longitude=77.2090
+```
+
+Returns JSON with:
+- `coordinate`: `{ latitude, longitude }`
+- `environmental_context`: `{ koppen_climate }`
+- `metadata`: `{ coverage_description, library, source, dataset_version, reference_identifiers: [["SMU_ID", "..."]] }`
+- `profiles[]`: Ranked Soil Mapping Unit components with `composition_share` (%), `classification` (WRB 2022 `wrb4_name`, WRB 2006 `wrb2_name`, FAO-90), `hydrologic_context` (drainage, water regime, impermeable layer), `land_limitations` (root depth, obstacles, phases), and `layers[]` (`D1`–`D7`).
+- Non-soil / ocean / ice coordinates strictly return HTTP `204 No Content` (zero synthetic interpolation).
+
+### Mapbox Vector Tiles (`GET /tiles/{layer_id}/{z}/{x}/{y}.mvt`)
+
+High-resolution `256x256` grid contour MVT v2 tiles aligned to Web Mercator:
+
+```http
+GET https://global-soil-explorer-api.vercel.app/tiles/hwsd_ph/2/2/1.mvt?horizon=D1
+```
+
+## 2. Standard Depth Horizons (HWSD v2.0)
+
+- `D1`: 0 – 20 cm (Topsoil)
+- `D2`: 20 – 40 cm
+- `D3`: 40 – 60 cm
+- `D4`: 60 – 80 cm
+- `D5`: 80 – 100 cm
+- `D6`: 100 – 150 cm
+- `D7`: 150 – 200 cm (Deep subsoil)
+
+## 3. Complete Catalog of 23 Map Layers
+
+### Physical & Texture
+- `hwsd_texture` — Soil Texture Class (coarse / medium / fine / peat)
+- `hwsd_texture_usda` — USDA 12-Class Soil Texture
+- `hwsd_sand` — Sand Fraction (`% weight`)
+- `hwsd_silt` — Silt Fraction (`% weight`)
+- `hwsd_clay` — Clay Fraction (`% weight`)
+- `hwsd_bd` — Bulk Density (`g/cm3`)
+- `hwsd_coarse` — Coarse Fragments (`% vol`)
+- `hwsd_awc` — Profile Available Water Capacity (`mm`)
+
+### Chemical & Fertility
+- `hwsd_ph` — Soil pH in Water (`pH H2O`)
+- `hwsd_oc` — Organic Carbon (`% weight`)
+- `hwsd_total_n` — Total Nitrogen (`g/kg`)
+- `hwsd_cec` — Cation Exchange Capacity (`cmol(+)/kg`)
+- `hwsd_bs` — Base Saturation (`%`)
+- `hwsd_ec` — Electrical Conductivity / Salinity (`dS/m`)
+- `hwsd_caco3` — Calcium Carbonate Equivalent (`%`)
+- `hwsd_gypsum` — Gypsum Content (`%`)
+- `hwsd_esp` — Exchangeable Sodium Percentage (`%`)
+
+### Classification, Hydrology & Coverage Masks
+- `hwsd_wrb` — WRB Soil Reference Group (`32` major groups)
+- `hwsd_drainage` — Soil Drainage Class (`7` classes, Excessively drained to Very poorly drained)
+- `hwsd_root_depth` — Depth Limitation to Roots (`D1`–`D7` rootability classes)
+- `hwsd_koppen` — Köppen-Geiger Climate Zone (`A`–`E`)
+- `hwsd_share` — Dominant Soil Unit Share (`%`)
+- `hwsd_mask` — Land / Soil Coverage Mask
+
+## 4. Citation
+
+- **Platform**: Global Soil Explorer (`https://gsoil.vercel.app/`), MIT License.
+- **Underlying Dataset**: FAO & IIASA (2023). *Harmonized World Soil Database version 2.0*. Rome and Laxenburg. https://doi.org/10.4060/cc3823en

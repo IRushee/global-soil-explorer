@@ -18,6 +18,7 @@ import {
   observationToGeoJson,
 } from '../utils/formatters'
 import { SearchBox } from '../components/SearchAndNavigation'
+import { BrandLogo } from '../components/BrandLogo'
 import { MapHoverOverlay } from '../components/MapHoverOverlay'
 import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
@@ -1086,9 +1087,12 @@ export const AppShell: React.FC = () => {
           {/* Hero Summary */}
           <div className="flex flex-col gap-2 pb-3 border-b border-theme-border">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[15px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent">
-                Welcome to Global Soil Explorer
-              </h3>
+              <div className="flex items-center gap-2 min-w-0">
+                <BrandLogo className="w-6 h-6 shrink-0" />
+                <h3 className="text-[15px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent truncate">
+                  Welcome to Global Soil Explorer
+                </h3>
+              </div>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 shrink-0">
                 HWSD v2.0
               </span>
@@ -1656,7 +1660,10 @@ export const AppShell: React.FC = () => {
                 </div>
 
                 <div className="pt-1.5 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[11px] text-theme-text-muted font-semibold tracking-wide">
-                  <span>Global Soil Explorer</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <BrandLogo className="w-4 h-4 shrink-0" />
+                    <span>Global Soil Explorer</span>
+                  </span>
                   <span className="font-mono">HWSD v2.0</span>
                 </div>
               </div>
@@ -1878,9 +1885,18 @@ export const AppShell: React.FC = () => {
 
       {/* Floating Center Controls */}
       <div className="absolute inset-0 pointer-events-none z-20">
-        {/* Unified Search controls (overflow-visible so autocomplete dropdown renders cleanly) */}
+        {/* Unified Search controls + Brand Logo */}
         <div className="absolute top-4 left-4 z-20 flex items-center gap-2 pointer-events-auto select-none">
-          <div className="shadow-premium rounded-xl overflow-visible w-[calc(100vw-5.5rem)] sm:w-80 shrink-0">
+          <button
+            type="button"
+            onClick={handleHomeReset}
+            title="Global Soil Explorer — Reset View"
+            aria-label="Global Soil Explorer"
+            className="shrink-0 rounded-xl shadow-premium hover:scale-[1.03] active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          >
+            <BrandLogo className="w-10 h-10" />
+          </button>
+          <div className="shadow-premium rounded-xl overflow-visible w-[calc(100vw-8.5rem)] sm:w-80 shrink-0">
             <SearchBox
               isHeader={true}
               placeholder="Search places or coordinates"
