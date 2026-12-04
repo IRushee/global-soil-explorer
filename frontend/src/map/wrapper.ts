@@ -228,8 +228,13 @@ export class MapLibreRenderer implements MapRenderer {
   private queue: (() => void)[] = []
   private addedLayers: Map<string, OverlayLayer> = new Map()
   private layerOrder: string[] = []
-  private projection: 'globe' | 'mercator' = 'globe'
+  private projection: 'globe' | 'mercator' = 'mercator'
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
+
+  private getMercatorMinZoom(): number {
+    const h = this.mapInstance?.getContainer?.()?.clientHeight || window.innerHeight || 768
+    return Math.max(1.45, Math.log2(Math.max(h, 512) / 512) + 0.25)
+  }
 
   initialize(containerId: string, options: MapOptions): void {
     if (this.mapInstance) {
@@ -237,7 +242,7 @@ export class MapLibreRenderer implements MapRenderer {
       return
     }
 
-    this.projection = options.projection || 'globe'
+    this.projection = options.projection || 'mercator'
     logger.info(`Initializing MapLibre GL on container: ${containerId}`, options)
 
     // Test runner or headless fallback safety
@@ -255,7 +260,7 @@ export class MapLibreRenderer implements MapRenderer {
       const isGlobal = bounds && bounds[0][0] <= -180 && bounds[1][0] >= 180
       const containerEl = document.getElementById(containerId)
       const containerHeight = containerEl?.clientHeight || window.innerHeight || 768
-      const mercatorFullHeightMinZoom = Math.max(1.25, Math.log2(Math.max(containerHeight, 512) / 512) + 0.05)
+      const mercatorFullHeightMinZoom = Math.max(1.45, Math.log2(Math.max(containerHeight, 512) / 512) + 0.25)
       const activeMinZoom = this.projection === 'globe' ? 1.5 : mercatorFullHeightMinZoom
       const initialZoom = Math.max(options.zoom ?? activeMinZoom, activeMinZoom)
 
@@ -508,9 +513,7 @@ export class MapLibreRenderer implements MapRenderer {
           ;(this.mapInstance as any).setRenderWorldCopies(projection !== 'globe')
         }
         if (typeof (this.mapInstance as any).setMinZoom === 'function') {
-          const h = this.mapInstance.getContainer?.()?.clientHeight || window.innerHeight || 768
-          const nextMinZoom =
-            projection === 'globe' ? 1.5 : Math.max(1.25, Math.log2(Math.max(h, 512) / 512) + 0.05)
+          const nextMinZoom = projection === 'globe' ? 1.5 : this.getMercatorMinZoom()
           ;(this.mapInstance as any).setMinZoom(nextMinZoom)
           if (this.mapInstance.getZoom() < nextMinZoom) {
             this.setZoom(nextMinZoom)
@@ -801,9 +804,7 @@ export class MapLibreRenderer implements MapRenderer {
     if (this.mapInstance) {
       this.mapInstance.resize()
       if (this.projection !== 'globe' && typeof (this.mapInstance as any).setMinZoom === 'function') {
-        const h = this.mapInstance.getContainer?.()?.clientHeight || window.innerHeight || 768
-        const nextMinZoom = Math.max(1.25, Math.log2(Math.max(h, 512) / 512) + 0.05)
-        ;(this.mapInstance as any).setMinZoom(nextMinZoom)
+        ;(this.mapInstance as any).setMinZoom(this.getMercatorMinZoom())
       }
     }
   }

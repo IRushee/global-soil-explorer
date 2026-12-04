@@ -227,11 +227,11 @@ button, input, select, a, [role="button"] {
 
 @media (min-width: 768px) {
   [data-right-panel-open="true"] .maplibregl-ctrl-bottom-right {
-    right: 25.25rem;
+    right: var(--map-attrib-right, 25.25rem);
   }
 
   [data-right-panel-open="true"] .maplibregl-ctrl-attrib.maplibregl-compact-show {
-    max-width: min(360px, calc(100vw - 29rem));
+    max-width: min(360px, calc(100vw - var(--map-attrib-right, 25.25rem) - 3.75rem));
   }
 }
 

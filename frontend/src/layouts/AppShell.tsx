@@ -313,7 +313,7 @@ export const AppShell: React.FC = () => {
   })
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
     const saved = localStorage.getItem('gse_left_panel_width')
-    return saved ? parseInt(saved, 10) : 272
+    return saved ? parseInt(saved, 10) : 304
   })
   const [isResizingLeft, setIsResizingLeft] = useState(false)
   const [isResizingRight, setIsResizingRight] = useState(false)
@@ -598,8 +598,9 @@ export const AppShell: React.FC = () => {
 
   const handleZoomOut = useCallback(() => {
     const z = scientificRenderingEngine.getZoom()
-    if (z !== null) scientificRenderingEngine.setZoom(Math.max(z - 1, 1.3))
-  }, [])
+    const floorZoom = activeStudyArea.id === 'world' && mapProjection !== 'globe' ? 1.45 : 1
+    if (z !== null) scientificRenderingEngine.setZoom(Math.max(z - 1, floorZoom))
+  }, [activeStudyArea.id, mapProjection])
 
   // Close popovers on outside click & handle global keyboard shortcuts
   useEffect(() => {
@@ -1064,7 +1065,7 @@ export const AppShell: React.FC = () => {
     const store = useGlobalStore.getState()
     if (activeStudyArea.id === 'world') {
       scientificRenderingEngine.setMaxBounds(undefined as any)
-      scientificRenderingEngine.flyTo(20, 0, 2.2)
+      scientificRenderingEngine.flyTo(20, 0, activeStudyArea.defaultZoom)
     } else {
       const leftPadding = sidebarOpen ? 64 + leftPanelWidth + 20 : 50
       const rightPadding = infoPanelOpen ? 16 + rightPanelWidth + 20 : 50
@@ -1512,7 +1513,7 @@ export const AppShell: React.FC = () => {
               </div>
               <div className="flex flex-col gap-1.5 pt-1 border-t border-theme-border-sec">
                 <span className="text-theme-text-muted text-[12px]">Basemap</span>
-                <div role="group" aria-label="Basemap Selection" className="grid grid-cols-5 gap-1">
+                <div role="group" aria-label="Basemap Selection" className="grid grid-cols-3 gap-1.5">
                   {availableBasemaps.map((bm) => {
                     const isSelected = basemap === bm.id
                     const Icon = bm.Icon
@@ -1643,6 +1644,11 @@ export const AppShell: React.FC = () => {
   return (
     <div
       data-right-panel-open={infoPanelOpen ? 'true' : undefined}
+      style={
+        !isMobile && infoPanelOpen
+          ? ({ '--map-attrib-right': `${rightPanelWidth + 20}px` } as React.CSSProperties)
+          : undefined
+      }
       className="relative w-screen h-dvh overflow-hidden bg-theme-bg select-none font-sans text-theme-text"
     >
       {/* 1. Scientific Rendering Engine Map Layer Container */}
@@ -1668,7 +1674,7 @@ export const AppShell: React.FC = () => {
               ? { width: `min(${leftPanelWidth}px, calc(100vw - 5rem))` }
               : undefined
           }
-          className={`absolute top-16 left-[68px] right-3 md:right-auto p-3 gap-2.5 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-5rem)] z-15 flex flex-col will-change-transform ${
+          className={`absolute top-16 left-[68px] right-3 md:right-auto p-3 gap-2.5 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
             sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-6 opacity-0 pointer-events-none invisible'
@@ -1697,7 +1703,7 @@ export const AppShell: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto pr-0.5">
+              <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
                 {renderSidebarContent()}
               </div>
             </div>
@@ -1721,7 +1727,7 @@ export const AppShell: React.FC = () => {
               ? { width: `min(${rightPanelWidth}px, calc(100vw - 5rem))` }
               : undefined
           }
-          className={`absolute top-16 md:top-4 right-3 md:right-4 left-16 bottom-3 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] z-15 will-change-transform ${
+          className={`absolute top-16 md:top-4 right-3 md:right-4 left-16 bottom-14 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
             infoPanelOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : 'translate-x-8 opacity-0 pointer-events-none invisible'
