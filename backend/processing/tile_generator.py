@@ -105,6 +105,8 @@ _OVERVIEW_QUANT_STEPS: dict[str, float] = {
 }
 
 _DOUBLE_STRUCT = struct.Struct("<d")
+_MIN_LOOP_LEN = 3
+_LINETO_LUT_LEN = 2048
 
 
 def _encode_varint(n: int, out: bytearray) -> None:
@@ -118,6 +120,28 @@ def _encode_varint(n: int, out: bytearray) -> None:
 def _zigzag32(v: int) -> int:
     """Encode a signed 32-bit integer as MVT zigzag unsigned int."""
     return (v << 1) if v >= 0 else ((-v) << 1) - 1
+
+
+def _encode_zigzag_bytes(v: int) -> bytes:
+    """Fallback varint byte encoder for out-of-range MVT coordinate deltas."""
+    buf = bytearray()
+    _encode_varint(_zigzag32(v), buf)
+    return bytes(buf)
+
+
+def _encode_varint_bytes(n: int) -> bytes:
+    """Encode a single unsigned integer to MVT varint bytes."""
+    buf = bytearray()
+    _encode_varint(n, buf)
+    return bytes(buf)
+
+
+_ZIGZAG_DELTA_BYTES: tuple[bytes, ...] = tuple(
+    _encode_zigzag_bytes(d) for d in range(-TILE_EXTENT, TILE_EXTENT + 1)
+)
+_LINETO_CMD_BYTES: tuple[bytes, ...] = tuple(
+    _encode_varint_bytes(2 | (cnt << 3)) for cnt in range(_LINETO_LUT_LEN)
+)
 
 
 def _ring_area2_and_bbox(
@@ -163,57 +187,101 @@ _VERTEX_SHIFT = 10
 _VERTEX_MASK = (1 << _VERTEX_SHIFT) - 1
 
 
-def _split_and_compress_loop(
-    raw: list[int], cell_step: int
-) -> list[list[tuple[int, int]]]:
-    """Split pinch-point cycles at repeated vertices, drop colinears, and scale."""
-    if len(set(raw)) == len(raw):
-        simple_loops = [raw]
-    else:
-        stack: list[int] = []
-        pos: dict[int, int] = {}
-        simple_loops = []
-        for vertex in raw:
-            if vertex in pos:
-                start = pos[vertex]
-                sub = stack[start:]
-                for sv in sub:
-                    del pos[sv]
-                del stack[start:]
-                simple_loops.append(sub)
-            pos[vertex] = len(stack)
-            stack.append(vertex)
-        if stack:
-            simple_loops.append(stack)
+def _compress_and_measure_simple(
+    pts_packed: list[int],
+    cell_step: int,
+) -> tuple[int, int, int, int, int, list[tuple[int, int]]] | None:
+    """Drop colinear vertices, scale, and compute area2 + bbox in one pass."""
+    n = len(pts_packed)
+    if n < _MIN_LOOP_LEN:
+        return None
+    mask = _VERTEX_MASK
+    shift = _VERTEX_SHIFT
+    prev_packed = pts_packed[-1]
+    cur_packed = pts_packed[0]
+    compressed: list[tuple[int, int]] = []
+    minx = 1 << 30
+    miny = 1 << 30
+    maxx = -1
+    maxy = -1
+    area2 = 0
+    has_prev_pt = False
+    sx0 = sy0 = px = py = 0
 
-    rings: list[list[tuple[int, int]]] = []
-    min_loop_len = 3
+    for idx in range(n):
+        nxt_packed = pts_packed[idx + 1] if idx + 1 < n else pts_packed[0]
+        if ((cur_packed - prev_packed) & 1) != ((nxt_packed - cur_packed) & 1):
+            sx = (cur_packed & mask) * cell_step
+            sy = (cur_packed >> shift) * cell_step
+            compressed.append((sx, sy))
+            if sx < minx:  # noqa: PLR1730
+                minx = sx
+            if sx > maxx:  # noqa: PLR1730
+                maxx = sx
+            if sy < miny:  # noqa: PLR1730
+                miny = sy
+            if sy > maxy:  # noqa: PLR1730
+                maxy = sy
+            if has_prev_pt:
+                area2 += px * sy - sx * py
+            else:
+                sx0, sy0 = sx, sy
+                has_prev_pt = True
+            px, py = sx, sy
+        prev_packed = cur_packed
+        cur_packed = nxt_packed
+
+    if len(compressed) < _MIN_LOOP_LEN:
+        return None
+    area2 += px * sy0 - sx0 * py
+    return area2, minx, miny, maxx, maxy, compressed
+
+
+def _split_and_measure_loop(
+    raw: list[int],
+    has_branch: bool,
+    cell_step: int,
+) -> list[tuple[int, int, int, int, int, list[tuple[int, int]]]]:
+    """Split pinch-point cycles when branched, then compress and measure."""
+    if not has_branch:
+        measured = _compress_and_measure_simple(raw, cell_step)
+        return [measured] if measured is not None else []
+
+    stack: list[int] = []
+    pos: dict[int, int] = {}
+    simple_loops: list[list[int]] = []
+    for vertex in raw:
+        start = pos.get(vertex)
+        if start is not None:
+            sub = stack[start:]
+            for sv in sub:
+                del pos[sv]
+            del stack[start:]
+            simple_loops.append(sub)
+        pos[vertex] = len(stack)
+        stack.append(vertex)
+    if stack:
+        simple_loops.append(stack)
+
+    measured_rings: list[tuple[int, int, int, int, int, list[tuple[int, int]]]] = []
     for pts_packed in simple_loops:
-        n = len(pts_packed)
-        if n < min_loop_len:
-            continue
-        pts = [(v & _VERTEX_MASK, v >> _VERTEX_SHIFT) for v in pts_packed]
-        compressed: list[tuple[int, int]] = []
-        for idx in range(n):
-            p0 = pts[idx - 1]
-            p1 = pts[idx]
-            p2 = pts[idx + 1] if idx + 1 < n else pts[0]
-            if (p1[0] - p0[0]) * (p2[1] - p1[1]) != (p1[1] - p0[1]) * (p2[0] - p1[0]):
-                compressed.append((p1[0] * cell_step, p1[1] * cell_step))
-        if len(compressed) >= min_loop_len:
-            rings.append(compressed)
-    return rings
+        measured = _compress_and_measure_simple(pts_packed, cell_step)
+        if measured is not None:
+            measured_rings.append(measured)
+    return measured_rings
 
 
-def _extract_raw_loops(adj: dict[int, list[int]]) -> list[list[int]]:
+def _extract_raw_loops(adj: dict[int, list[int]]) -> list[tuple[list[int], bool]]:
     """Trace all closed cycles from packed directed boundary adjacency lists."""
-    raw_loops: list[list[int]] = []
-    stride = 1 << _VERTEX_SHIFT
+    raw_loops: list[tuple[list[int], bool]] = []
+    mask = _VERTEX_MASK
+    shift = _VERTEX_SHIFT
     while adj:
         u0 = next(iter(adj))
         cands0 = adj[u0]
         v0 = cands0.pop()
-        if not cands0:
+        has_branch = bool(cands0)
+        if not has_branch:
             del adj[u0]
         raw = [u0]
         prev, cur = u0, v0
@@ -224,11 +292,12 @@ def _extract_raw_loops(adj: dict[int, list[int]]) -> list[list[int]]:
                 nxt = cands.pop()
                 del adj[cur]
             else:
-                cx = cur & _VERTEX_MASK
-                cy = cur >> _VERTEX_SHIFT
-                dx = cx - (prev & _VERTEX_MASK)
-                dy = cy - (prev >> _VERTEX_SHIFT)
-                pref = ((cy + dx) << _VERTEX_SHIFT) | (cx - dy)
+                has_branch = True
+                cx = cur & mask
+                cy = cur >> shift
+                dx = cx - (prev & mask)
+                dy = cy - (prev >> shift)
+                pref = ((cy + dx) << shift) | (cx - dy)
                 if pref in cands:
                     cands.remove(pref)
                     nxt = pref
@@ -237,8 +306,7 @@ def _extract_raw_loops(adj: dict[int, list[int]]) -> list[list[int]]:
                 if not cands:
                     del adj[cur]
             prev, cur = cur, nxt
-        raw_loops.append(raw)
-    _ = stride
+        raw_loops.append((raw, has_branch))
     return raw_loops
 
 
@@ -250,9 +318,10 @@ def _trace_group_polygons(
     raw_loops = _extract_raw_loops(adj)
     exteriors: list[tuple[int, int, int, int, int, list[tuple[int, int]]]] = []
     holes: list[tuple[int, int, int, int, int, list[tuple[int, int]]]] = []
-    for raw in raw_loops:
-        for ring in _split_and_compress_loop(raw, cell_step):
-            area2, minx, miny, maxx, maxy = _ring_area2_and_bbox(ring)
+    for raw, has_branch in raw_loops:
+        for area2, minx, miny, maxx, maxy, ring in _split_and_measure_loop(
+            raw, has_branch, cell_step
+        ):
             if area2 > 0:
                 exteriors.append((area2, minx, miny, maxx, maxy, ring))
             elif area2 < 0:
@@ -367,23 +436,53 @@ def _encode_mvt_value(val: Any) -> tuple[tuple[type, Any], bytes]:
 def _encode_mvt_polygons(polygons: list[list[list[tuple[int, int]]]]) -> bytearray:
     """Encode oriented MVT polygon rings `[exterior, *holes]` to packed varints."""
     geom_buf = bytearray()
+    extend = geom_buf.extend
+    lut = _ZIGZAG_DELTA_BYTES
+    cmd_lut = _LINETO_CMD_BYTES
+    offset = TILE_EXTENT
+    cmd_limit = _LINETO_LUT_LEN
     cx = 0
     cy = 0
     for rings in polygons:
         for ring in rings:
             n = len(ring)
-            _encode_varint(_MVT_CMD_MOVETO_ONE, geom_buf)
-            x0, y0 = ring[0]
-            _encode_varint(_zigzag32(x0 - cx), geom_buf)
-            _encode_varint(_zigzag32(y0 - cy), geom_buf)
+            it = iter(ring)
+            x0, y0 = next(it)
+            dx = x0 - cx
+            dy = y0 - cy
+            extend(b"\x09")
+            extend(
+                lut[dx + offset]
+                if -offset <= dx <= offset
+                else _encode_zigzag_bytes(dx)
+            )
+            extend(
+                lut[dy + offset]
+                if -offset <= dy <= offset
+                else _encode_zigzag_bytes(dy)
+            )
             cx, cy = x0, y0
-            _encode_varint((2) | ((n - 1) << 3), geom_buf)
-            for idx in range(1, n):
-                px, py = ring[idx]
-                _encode_varint(_zigzag32(px - cx), geom_buf)
-                _encode_varint(_zigzag32(py - cy), geom_buf)
+            cnt = n - 1
+            extend(
+                cmd_lut[cnt]
+                if cnt < cmd_limit
+                else _encode_varint_bytes(2 | (cnt << 3))
+            )
+            for px, py in it:
+                dx = px - cx
+                dy = py - cy
+                extend(
+                    lut[dx + offset]
+                    if -offset <= dx <= offset
+                    else _encode_zigzag_bytes(dx)
+                )
+                extend(
+                    lut[dy + offset]
+                    if -offset <= dy <= offset
+                    else _encode_zigzag_bytes(dy)
+                )
                 cx, cy = px, py
-            _encode_varint(_MVT_CMD_CLOSEPATH, geom_buf)
+            extend(b"\x0f")
     return geom_buf
 
 

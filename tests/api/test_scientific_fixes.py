@@ -650,4 +650,13 @@ def test_native_grid_tracer_nested_holes_and_overview_256(tmp_path: Path) -> Non
             else shapely.MultiPolygon([(p[0], p[1:]) for p in coords])
         )
         assert geom.is_valid
+
+    # Checkerboard pinch-point grid forces branched loop splitting (has_branch=True)
+    pinch_grid = [1 if (r == c) else -1 for r in range(4) for c in range(4)]
+    pinch_polys = _trace_grid_polygons(pinch_grid, 4, 4, TILE_EXTENT // 4)
+    assert len(pinch_polys[1]) == 4
+    pinch_decoded = mapbox_vector_tile.decode(
+        _encode_mvt_tile([(1, {"smu_id": 1}, pinch_polys[1])])
+    )
+    assert len(pinch_decoded["soil"]["features"]) == 1
     assert tmp_path.exists()
