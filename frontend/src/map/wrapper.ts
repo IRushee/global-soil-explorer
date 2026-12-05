@@ -127,7 +127,7 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
         visibility: basemap.id === activeId ? 'visible' : 'none',
       },
       paint: {
-        'raster-fade-duration': 120,
+        'raster-fade-duration': 0,
       },
     })
   })
@@ -148,7 +148,7 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
         visibility: lbl.basemaps.includes(activeId) ? 'visible' : 'none',
       },
       paint: {
-        'raster-fade-duration': 120,
+        'raster-fade-duration': 0,
       },
     })
   })
@@ -351,9 +351,9 @@ export class MapLibreRenderer implements MapRenderer {
         renderWorldCopies: isGlobal && this.projection !== 'globe',
         attributionControl: { compact: true },
         maxTileCacheSize: 2048,
-        fadeDuration: 120,
+        fadeDuration: 0,
         refreshExpiredTiles: false,
-        cancelPendingTileRequestsWhileZooming: false,
+        cancelPendingTileRequestsWhileZooming: true,
         crossSourceCollisions: false,
         trackResize: true,
       })
