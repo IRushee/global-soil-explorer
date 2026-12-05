@@ -1,92 +1,85 @@
 """Performance benchmarking script for the FastAPI REST API layer."""
 
+import logging
 import statistics
 import time
 from typing import Any
 
-from fastapi.testclient import TestClient
-
 from backend.api.app import app
 from backend.domain import Coordinate
+from fastapi.testclient import TestClient
 
-# Coords for Germany (valid land)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 LATITUDE = 52.0
 LONGITUDE = 10.0
 
 
+def _pct(sorted_vals: list[float], fraction: float) -> float:
+    return sorted_vals[min(len(sorted_vals) - 1, int(len(sorted_vals) * fraction))]
+
+
 def run_benchmark(num_requests: int) -> dict[str, Any]:
+    """Benchmark E2E API, ApplicationService, spatial lookup, and repository."""
     print(f"Running benchmark with {num_requests} requests...")
 
-    api_latencies = []
-    app_service_latencies = []
-    lookup_latencies = []
-    repo_latencies = []
+    api_latencies: list[float] = []
+    app_service_latencies: list[float] = []
+    lookup_latencies: list[float] = []
+    repo_latencies: list[float] = []
+    coord = Coordinate(LATITUDE, LONGITUDE)
+    params = {"latitude": LATITUDE, "longitude": LONGITUDE}
 
-    # Using the TestClient as a context manager triggers FastAPI's lifespan
     with TestClient(app) as client:
-        # Retrieve initialized services from app state
         spatial_lookup = app.state.spatial_lookup
         repository = app.state.repository
         app_service = app.state.application_service
 
-        # Warmup loop to prepare SQLite caches
         for _ in range(10):
-            client.get("/soil", params={"latitude": LATITUDE, "longitude": LONGITUDE})
+            client.get("/v1/soil", params=params)
 
-        coord = Coordinate(LATITUDE, LONGITUDE)
-
+        perf = time.perf_counter
         for _ in range(num_requests):
-            # 1. Measure E2E API Call
-            t0 = time.perf_counter()
-            client.get("/soil", params={"latitude": LATITUDE, "longitude": LONGITUDE})
-            t1 = time.perf_counter()
-            api_latencies.append((t1 - t0) * 1000.0)  # ms
+            t0 = perf()
+            resp = client.get("/v1/soil", params=params)
+            api_latencies.append((perf() - t0) * 1000.0)
+            if resp.status_code != 200:
+                raise RuntimeError(f"Unexpected status {resp.status_code}: {resp.text}")
 
-            # 2. Measure Application Service
-            t0 = time.perf_counter()
+            t0 = perf()
             app_service.get_soil_observation(coord)
-            t1 = time.perf_counter()
-            app_service_latencies.append((t1 - t0) * 1000.0)
+            app_service_latencies.append((perf() - t0) * 1000.0)
 
-            # 3. Measure Spatial Lookup
-            t0 = time.perf_counter()
+            t0 = perf()
             smu_id = spatial_lookup.resolve(coord)
-            t1 = time.perf_counter()
-            lookup_latencies.append((t1 - t0) * 1000.0)
+            lookup_latencies.append((perf() - t0) * 1000.0)
 
-            # 4. Measure Repository DB Query (using same SMU_ID resolved above)
             if smu_id is not None:
-                t0 = time.perf_counter()
+                t0 = perf()
                 repository.get_by_key(smu_id)
-                t1 = time.perf_counter()
-                repo_latencies.append((t1 - t0) * 1000.0)
+                repo_latencies.append((perf() - t0) * 1000.0)
 
-    # Compute statistics
+    api_latencies.sort()
     avg_api = statistics.mean(api_latencies)
     avg_app = statistics.mean(app_service_latencies)
-    avg_lookup = statistics.mean(lookup_latencies)
-    avg_repo = statistics.mean(repo_latencies)
-
-    # FastAPI Overhead = API latency - App Service latency
-    avg_overhead = max(0.0, avg_api - avg_app)
-
     return {
         "count": num_requests,
         "api": {
             "mean": avg_api,
             "median": statistics.median(api_latencies),
-            "min": min(api_latencies),
-            "max": max(api_latencies),
-            "p95": statistics.quantiles(api_latencies, n=20)[18],  # 95th percentile
+            "min": api_latencies[0],
+            "max": api_latencies[-1],
+            "p95": _pct(api_latencies, 0.95),
         },
         "app_service": avg_app,
-        "spatial_lookup": avg_lookup,
-        "repository": avg_repo,
-        "fastapi_overhead": avg_overhead,
+        "spatial_lookup": statistics.mean(lookup_latencies),
+        "repository": statistics.mean(repo_latencies) if repo_latencies else 0.0,
+        "fastapi_overhead": max(0.0, avg_api - avg_app),
     }
 
 
 def format_results(res: dict[str, Any]) -> None:
+    """Print formatted benchmark summary."""
     print(f"\n=== RESULTS FOR {res['count']} REQUESTS ===")
     print(
         f"API E2E Latency:      "
@@ -97,15 +90,12 @@ def format_results(res: dict[str, Any]) -> None:
         f"95th: {res['api']['p95']:.3f} ms"
     )
     print("Breakdown:")
-    print(f"  - FastAPI Overhead:  {res['fastapi_overhead']:.3f} ms")
+    print(f"  - FastAPI Overhead:   {res['fastapi_overhead']:.3f} ms")
     print(f"  - ApplicationService: {res['app_service']:.3f} ms")
-    print(f"    - Spatial Lookup:  {res['spatial_lookup']:.3f} ms")
-    print(f"    - Repository DB:   {res['repository']:.3f} ms")
+    print(f"    - Spatial Lookup:   {res['spatial_lookup']:.3f} ms")
+    print(f"    - Repository DB:    {res['repository']:.3f} ms")
 
 
 if __name__ == "__main__":
-    r100 = run_benchmark(100)
-    format_results(r100)
-
-    r1000 = run_benchmark(1000)
-    format_results(r1000)
+    format_results(run_benchmark(100))
+    format_results(run_benchmark(1000))

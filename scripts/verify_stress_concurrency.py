@@ -1,66 +1,73 @@
-# ruff: noqa
 """Stress concurrency and database correctness verification script."""
 
 import concurrent.futures
+import os
 import random
 import resource
 import sqlite3
 import sys
 import time
+from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from backend.domain import Coordinate
-from backend.repository.sqlite_repository import (
-    SQLiteSoilObservationRepository,
-)
+from backend.repository.sqlite_repository import SQLiteSoilObservationRepository
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "output" / "hwsd.db"
+BATCH_SIZE = 500
 
 
 def get_memory_mb() -> float:
-    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return rss / (1024.0 * 1024.0)
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024.0 * 1024.0)
 
 
-def _clean_val(v):
+def _clean_val(v: Any) -> Any:
     if v in (None, "", -9, -9.0, "-9", "-9.0"):
         return None
-    if isinstance(v, float) and v < 0:
-        return None
-    if isinstance(v, int) and v < 0:
+    if isinstance(v, (float, int)) and v < 0:
         return None
     if isinstance(v, str):
         s = v.strip()
-        if s in ("", "-9", "-"):
-            return None
-        return s
+        return None if s in ("", "-9", "-") else s
     return v
 
 
-def run_correctness_audit(repo, cursor, smu_ids):
+def run_correctness_audit(
+    repo: SQLiteSoilObservationRepository,
+    cursor: sqlite3.Cursor,
+    smu_ids: list[int],
+) -> None:
+    """Batch-load 5,000 SMUs and verify repository mapping accuracy."""
     print("Step 1: Running correctness audit over 5,000 random SMU samples...")
     sample_smus = random.sample(smu_ids, min(5000, len(smu_ids)))
 
+    cursor.execute("SELECT * FROM HWSD2_LAYERS LIMIT 1")
+    col_names = [col[0].lower() for col in cursor.description]
+
+    koppen_by_smu: dict[int, Any] = {}
+    layers_by_smu: dict[int, dict[Any, list[dict[str, Any]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for offset in range(0, len(sample_smus), BATCH_SIZE):
+        chunk = sample_smus[offset : offset + BATCH_SIZE]
+        placeholders = ",".join("?" * len(chunk))
+        for smu_id, koppen in cursor.execute(
+            f"SELECT HWSD2_SMU_ID, KOPPEN FROM HWSD2_SMU WHERE HWSD2_SMU_ID IN ({placeholders})",
+            chunk,
+        ):
+            koppen_by_smu[smu_id] = koppen
+        for row in cursor.execute(
+            f"SELECT * FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID IN ({placeholders}) "
+            "ORDER BY HWSD2_SMU_ID, SEQUENCE, TOPDEP",
+            chunk,
+        ):
+            rl = dict(zip(col_names, row))
+            layers_by_smu[rl["hwsd2_smu_id"]][rl["sequence"]].append(rl)
+
+    coord = Coordinate(12.34, 56.78)
     mismatches = 0
     for smu_id in sample_smus:
-        # Load raw SMU row
-        cursor.execute(
-            "SELECT KOPPEN, COVERAGE FROM HWSD2_SMU WHERE HWSD2_SMU_ID = ?",
-            (smu_id,),
-        )
-        smu_row = cursor.fetchone()
-        raw_koppen = smu_row[0] if smu_row else None
-
-        # Load raw layer rows
-        cursor.execute(
-            "SELECT * FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID = ? ORDER BY SEQUENCE, TOPDEP",
-            (smu_id,),
-        )
-        col_names = [col[0].lower() for col in cursor.description]
-        raw_layers = [dict(zip(col_names, r)) for r in cursor.fetchall()]
-
-        # Query via repository
-        coord = Coordinate(12.34, 56.78)
         try:
             obs = repo.get_by_key(smu_id, coordinate=coord)
         except Exception as e:
@@ -68,7 +75,7 @@ def run_correctness_audit(repo, cursor, smu_ids):
             mismatches += 1
             continue
 
-        # Check climate
+        raw_koppen = koppen_by_smu.get(smu_id)
         if raw_koppen is not None and str(raw_koppen).strip() != "":
             if (
                 not obs.environmental_context
@@ -78,25 +85,16 @@ def run_correctness_audit(repo, cursor, smu_ids):
                 mismatches += 1
                 continue
 
-        # Group raw layers by sequence
-        seq_groups = {}
-        for rl in raw_layers:
-            seq = rl["sequence"]
-            if seq not in seq_groups:
-                seq_groups[seq] = []
-            seq_groups[seq].append(rl)
-
+        seq_groups = layers_by_smu[smu_id]
         if len(obs.profiles) != len(seq_groups):
             mismatches += 1
             continue
 
-            # Compare basic profile/layer configurations
+        for profile in obs.profiles:
             matched_group = seq_groups.get(profile.sequence_index)
-            if matched_group is None:
+            if not matched_group:
                 mismatches += 1
                 break
-
-            # Compare first layer physical parameters
             layer = profile.layers[0]
             raw_lay = matched_group[0]
             if (
@@ -116,51 +114,57 @@ def run_correctness_audit(repo, cursor, smu_ids):
         sys.exit(1)
 
 
-def run_stress_concurrency(repo, smu_ids):
-    print("Step 2: Starting stress concurrency test (500 workers, 50,000 queries)...")
-    queries = [random.choice(smu_ids) for _ in range(50000)]
+def _query_profile_count(repo_and_smu: tuple[SQLiteSoilObservationRepository, int]) -> int:
+    repo, smu_id = repo_and_smu
+    return len(repo.get_by_key(smu_id).profiles)
 
-    def task(smu_id):
-        obs = repo.get_by_key(smu_id)
-        return len(obs.profiles)
+
+def run_stress_concurrency(
+    repo: SQLiteSoilObservationRepository, smu_ids: list[int]
+) -> None:
+    """Execute 50,000 concurrent queries sized to avoid OS thread lock thrashing."""
+    workers = min(32, (os.cpu_count() or 4) * 4)
+    print(f"Step 2: Starting stress concurrency test ({workers} workers, 50,000 queries)...")
+    queries = random.choices(smu_ids, k=50000)
+
+    def task(smu_id: int) -> int:
+        return len(repo.get_by_key(smu_id).profiles)
 
     t0 = time.perf_counter()
     mem_start = get_memory_mb()
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=500) as executor:
-        results = list(executor.map(task, queries))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        results = list(executor.map(task, queries, chunksize=250))
 
-    t1 = time.perf_counter()
+    elapsed = time.perf_counter() - t0
     mem_end = get_memory_mb()
 
-    total_time = (t1 - t0) * 1000.0
-    throughput = len(queries) / (t1 - t0)
-
-    print(f"Stress Concurrency Finished:")
+    print("Stress Concurrency Finished:")
     print(f"  - Total Queries executed: {len(results):,}")
-    print(f"  - Total Duration: {total_time:.2f} ms")
-    print(f"  - Throughput: {throughput:.2f} queries/sec")
+    print(f"  - Total Duration: {elapsed * 1000.0:.2f} ms")
+    print(f"  - Throughput: {len(queries) / elapsed:.2f} queries/sec")
     print(f"  - Peak RSS Memory growth: {mem_end - mem_start:.2f} MB")
 
 
-def main():
+def main() -> None:
     if not DB_PATH.exists():
         print(f"Error: DB not found at {DB_PATH}")
         sys.exit(1)
 
     repo = SQLiteSoilObservationRepository(DB_PATH)
-    conn = sqlite3.connect(str(DB_PATH))
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "SELECT DISTINCT HWSD2_SMU_ID FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID IS NOT NULL"
-    )
-    smu_ids = [r[0] for r in cursor.fetchall()]
-
-    run_correctness_audit(repo, cursor, smu_ids)
-    run_stress_concurrency(repo, smu_ids)
-
-    conn.close()
+    try:
+        with sqlite3.connect(str(DB_PATH)) as conn:
+            cursor = conn.cursor()
+            smu_ids = [
+                r[0]
+                for r in cursor.execute(
+                    "SELECT HWSD2_SMU_ID FROM HWSD2_SMU WHERE HWSD2_SMU_ID IS NOT NULL"
+                ).fetchall()
+            ]
+            run_correctness_audit(repo, cursor, smu_ids)
+        run_stress_concurrency(repo, smu_ids)
+    finally:
+        repo.close()
 
 
 if __name__ == "__main__":

@@ -1,14 +1,14 @@
-# ruff: noqa
-"""Verification script reconstructing domain models for 1000 sampled SMUs."""
+"""Verification script reconstructing domain models for 1,000 sampled SMUs in batches."""
 
 import random
 import sqlite3
 import sys
+from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from backend.domain import (
     ChemicalProperties,
-    DatasetMetadata,
     EnvironmentalContext,
     HydraulicProperties,
     HydrologicContext,
@@ -18,226 +18,119 @@ from backend.domain import (
     SoilTexture,
 )
 
-DB_PATH = Path("../data/output/hwsd.db")
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "output" / "hwsd.db"
+BATCH_SIZE = 500
 
 
-def main():
+def _clean_str(val: Any) -> Any:
+    return None if val in (None, -9, "-9", "") else val
+
+
+def _clean_num(val: Any) -> Any:
+    return None if val is not None and val < 0 else val
+
+
+def main() -> None:
     if not DB_PATH.exists():
-        print("Error: Database missing.")
+        print(f"Error: Database missing at {DB_PATH}")
         sys.exit(1)
 
-    conn = sqlite3.connect(str(DB_PATH))
-    cursor = conn.cursor()
+    with sqlite3.connect(str(DB_PATH)) as conn:
+        cursor = conn.cursor()
+        smu_ids = [
+            r[0]
+            for r in cursor.execute(
+                "SELECT HWSD2_SMU_ID FROM HWSD2_SMU WHERE HWSD2_SMU_ID IS NOT NULL"
+            ).fetchall()
+        ]
+        random.seed(42)
+        sample_smus = random.sample(smu_ids, min(1000, len(smu_ids)))
+        print(f"Sampling {len(sample_smus)} SMUs for end-to-end domain model validation...")
 
-    # 1. Fetch all distinct HWSD2_SMU_ID
-    cursor.execute(
-        "SELECT DISTINCT HWSD2_SMU_ID FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID IS NOT NULL"
-    )
-    smu_ids = [r[0] for r in cursor.fetchall()]
+        cols = [r[1] for r in cursor.execute("PRAGMA table_info(HWSD2_LAYERS)").fetchall()]
+        col_idx = {name: i for i, name in enumerate(cols)}
 
-    # Randomly sample 1000 SMUs
-    random.seed(42)
-    sample_smus = random.sample(smu_ids, min(1000, len(smu_ids)))
+        koppen_by_smu: dict[int, Any] = {}
+        layers_by_smu: dict[int, dict[Any, list[tuple[Any, ...]]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        for offset in range(0, len(sample_smus), BATCH_SIZE):
+            chunk = sample_smus[offset : offset + BATCH_SIZE]
+            placeholders = ",".join("?" * len(chunk))
+            for smu_id, koppen in cursor.execute(
+                f"SELECT HWSD2_SMU_ID, KOPPEN FROM HWSD2_SMU WHERE HWSD2_SMU_ID IN ({placeholders})",
+                chunk,
+            ):
+                koppen_by_smu[smu_id] = koppen
 
-    print(f"Sampling {len(sample_smus)} SMUs for end-to-end domain model validation...")
+            for row in cursor.execute(
+                f"SELECT * FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID IN ({placeholders}) "
+                "ORDER BY HWSD2_SMU_ID, SEQUENCE, TOPDEP",
+                chunk,
+            ):
+                layers_by_smu[row[col_idx["HWSD2_SMU_ID"]]][row[col_idx["SEQUENCE"]]].append(row)
 
     success_count = 0
     for smu_id in sample_smus:
-        # Query layers for this SMU
-        cursor.execute(
-            "SELECT * FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID = ? "
-            "ORDER BY SEQUENCE, TOPDEP",
-            (smu_id,),
-        )
-        rows = cursor.fetchall()
-
-        # Get column names
-        cursor.execute("PRAGMA table_info(HWSD2_LAYERS)")
-        cols = [r[1] for r in cursor.fetchall()]
-
-        # Check SMU summary climate zone
-        cursor.execute("SELECT KOPPEN FROM HWSD2_SMU WHERE HWSD2_SMU_ID = ?", (smu_id,))
-        smu_row = cursor.fetchone()
-        koppen = smu_row[0] if smu_row else None
-
         try:
-            # Construct EnvironmentalContext
-            env = EnvironmentalContext(koppen_climate=koppen)
-
-            # Group rows by sequence
-            seq_rows = {}
-            for row in rows:
-                row_dict = dict(zip(cols, row))
-                seq = row_dict["SEQUENCE"]
-                if seq not in seq_rows:
-                    seq_rows[seq] = []
-                seq_rows[seq].append(row_dict)
-
-            for seq, l_rows in seq_rows.items():
-                first_row = l_rows[0]
-
-                # Construct HydrologicContext
-                drainage = first_row["DRAINAGE"]
-                if drainage in (None, -9, "-9", ""):
-                    drainage = None
-                swr = first_row["SWR"]
-                if swr in (None, -9, "-9", ""):
-                    swr = None
-                il = first_row["IL"]
-                if il in (None, -9, "-9", ""):
-                    il = None
-                hydro = HydrologicContext(
-                    drainage=drainage, water_regime=swr, impermeable_layer=il
+            EnvironmentalContext(koppen_climate=koppen_by_smu.get(smu_id))
+            for l_rows in layers_by_smu[smu_id].values():
+                first = l_rows[0]
+                HydrologicContext(
+                    drainage=_clean_str(first[col_idx["DRAINAGE"]]),
+                    water_regime=_clean_str(first[col_idx["SWR"]]),
+                    impermeable_layer=_clean_str(first[col_idx["IL"]]),
                 )
-
-                # Construct LandLimitations
-                root_d = first_row["ROOT_DEPTH"]
-                if root_d in (None, -9, "-9", ""):
-                    root_d = None
-                roots = first_row["ROOTS"]
-                if roots in (None, -9, "-9", ""):
-                    roots = None
-                phase1 = first_row["PHASE1"]
-                if phase1 in (None, -9, "-9", ""):
-                    phase1 = None
-                phase2 = first_row["phase2"] if "phase2" in first_row else None
-                # Check case for PHASE2
-                if phase2 is None and "PHASE2" in first_row:
-                    phase2 = first_row["PHASE2"]
-                if phase2 in (None, -9, "-9", ""):
-                    phase2 = None
-                add_prop = first_row["ADD_PROP"]
-                if add_prop in (None, -9, "-9", ""):
-                    add_prop = None
-                limits = LandLimitations(
-                    root_depth=root_d,
-                    root_obstacles=roots,
-                    phase1=phase1,
-                    phase2=phase2,
-                    additional_property=add_prop,
+                LandLimitations(
+                    root_depth=_clean_str(first[col_idx["ROOT_DEPTH"]]),
+                    root_obstacles=_clean_str(first[col_idx["ROOTS"]]),
+                    phase1=_clean_str(first[col_idx["PHASE1"]]),
+                    phase2=_clean_str(first[col_idx["PHASE2"]]),
+                    additional_property=_clean_str(first[col_idx["ADD_PROP"]]),
                 )
-
-                # Validate properties for each layer
-                for r_dict in l_rows:
-                    # Construct SoilTexture
-                    usda = r_dict["TEXTURE_USDA"]
-                    if usda in (None, -9, "-9", ""):
-                        usda = None
-                    soter = r_dict["TEXTURE_SOTER"]
-                    if soter in (None, -9, "-9", ""):
-                        soter = None
-                    texture = SoilTexture(usda_texture=usda, soter_texture=soter)
-
-                    # Construct PhysicalProperties
-                    sand = r_dict["SAND"]
-                    if sand is not None and sand < 0:
-                        sand = None
-                    silt = r_dict["SILT"]
-                    if silt is not None and silt < 0:
-                        silt = None
-                    clay = r_dict["CLAY"]
-                    if clay is not None and clay < 0:
-                        clay = None
-                    coarse = r_dict["COARSE"]
-                    if coarse is not None and coarse < 0:
-                        coarse = None
-                    bulk = r_dict["BULK"]
-                    if bulk is not None and bulk < 0:
-                        bulk = None
-                    ref_bulk = r_dict["REF_BULK"]
-                    if ref_bulk is not None and ref_bulk < 0:
-                        ref_bulk = None
+                for row in l_rows:
+                    texture = SoilTexture(
+                        usda_texture=_clean_str(row[col_idx["TEXTURE_USDA"]]),
+                        soter_texture=_clean_str(row[col_idx["TEXTURE_SOTER"]]),
+                    )
                     phys = PhysicalProperties(
-                        sand=sand,
-                        silt=silt,
-                        clay=clay,
-                        coarse_fragments=coarse,
-                        bulk_density=bulk,
-                        ref_bulk_density=ref_bulk,
+                        sand=_clean_num(row[col_idx["SAND"]]),
+                        silt=_clean_num(row[col_idx["SILT"]]),
+                        clay=_clean_num(row[col_idx["CLAY"]]),
+                        coarse_fragments=_clean_num(row[col_idx["COARSE"]]),
+                        bulk_density=_clean_num(row[col_idx["BULK"]]),
+                        ref_bulk_density=_clean_num(row[col_idx["REF_BULK"]]),
                     )
-
-                    # Construct ChemicalProperties
-                    ph = r_dict["PH_WATER"]
-                    if ph is not None and ph < 0:
-                        ph = None
-                    oc = r_dict["ORG_CARBON"]
-                    if oc is not None and oc < 0:
-                        oc = None
-                    n = r_dict["TOTAL_N"]
-                    if n is not None and n < 0:
-                        n = None
-                    cn = r_dict["CN_RATIO"]
-                    if cn is not None and cn < 0:
-                        cn = None
-                    cec = r_dict["CEC_SOIL"]
-                    if cec is not None and cec < 0:
-                        cec = None
-                    cec_clay = r_dict["CEC_CLAY"]
-                    if cec_clay is not None and cec_clay < 0:
-                        cec_clay = None
-                    ecec = r_dict["CEC_EFF"]
-                    if ecec is not None and ecec < 0:
-                        ecec = None
-                    teb = r_dict["TEB"]
-                    if teb is not None and teb < 0:
-                        teb = None
-                    bsat = r_dict["BSAT"]
-                    if bsat is not None and bsat < 0:
-                        bsat = None
-                    asat = r_dict["ALUM_SAT"]
-                    if asat is not None and asat < 0:
-                        asat = None
-                    esp = r_dict["ESP"]
-                    if esp is not None and esp < 0:
-                        esp = None
-                    caco3 = r_dict["TCARBON_EQ"]
-                    if caco3 is not None and caco3 < 0:
-                        caco3 = None
-                    gypsum = r_dict["GYPSUM"]
-                    if gypsum is not None and gypsum < 0:
-                        gypsum = None
-                    ec = r_dict["ELEC_COND"]
-                    if ec is not None and ec < 0:
-                        ec = None
                     chem = ChemicalProperties(
-                        ph=ph,
-                        organic_carbon=oc,
-                        total_nitrogen=n,
-                        cn_ratio=cn,
-                        cec_soil=cec,
-                        cec_clay=cec_clay,
-                        effective_cec=ecec,
-                        teb=teb,
-                        base_saturation=bsat,
-                        aluminum_saturation=asat,
-                        esp=esp,
-                        calcium_carbonate=caco3,
-                        gypsum=gypsum,
-                        electrical_conductivity=ec,
+                        ph=_clean_num(row[col_idx["PH_WATER"]]),
+                        organic_carbon=_clean_num(row[col_idx["ORG_CARBON"]]),
+                        total_nitrogen=_clean_num(row[col_idx["TOTAL_N"]]),
+                        cn_ratio=_clean_num(row[col_idx["CN_RATIO"]]),
+                        cec_soil=_clean_num(row[col_idx["CEC_SOIL"]]),
+                        cec_clay=_clean_num(row[col_idx["CEC_CLAY"]]),
+                        effective_cec=_clean_num(row[col_idx["CEC_EFF"]]),
+                        teb=_clean_num(row[col_idx["TEB"]]),
+                        base_saturation=_clean_num(row[col_idx["BSAT"]]),
+                        aluminum_saturation=_clean_num(row[col_idx["ALUM_SAT"]]),
+                        esp=_clean_num(row[col_idx["ESP"]]),
+                        calcium_carbonate=_clean_num(row[col_idx["TCARBON_EQ"]]),
+                        gypsum=_clean_num(row[col_idx["GYPSUM"]]),
+                        electrical_conductivity=_clean_num(row[col_idx["ELEC_COND"]]),
                     )
-
-                    # Construct HydraulicProperties
-                    awc = r_dict["AWC"]
-                    if awc is not None and awc < 0:
-                        awc = None
-                    hyd = HydraulicProperties(available_water_capacity=awc)
-
-                    # Construct LayerMeasurements
-                    measure = LayerMeasurements(
-                        physical=phys, chemical=chem, hydraulic=hyd
+                    hyd = HydraulicProperties(
+                        available_water_capacity=_clean_num(row[col_idx["AWC"]])
                     )
-
+                    LayerMeasurements(physical=phys, chemical=chem, hydraulic=hyd)
+                    _ = texture
             success_count += 1
         except Exception as e:
             print(f"Failed at SMU {smu_id}: {e}")
-            conn.close()
             sys.exit(1)
 
     print(
         f"Verification completed. Successfully constructed domain objects "
         f"for {success_count}/{len(sample_smus)} sampled SMUs with ZERO errors."
     )
-    conn.close()
 
 
 if __name__ == "__main__":
