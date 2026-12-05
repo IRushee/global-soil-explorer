@@ -27,6 +27,7 @@ import { haversineKm, polylineLengthKm, sampleLinePoints, samplePolygonGrid, sph
 import { observationToKml, parseGisText, parseGpsCsv, recordsToCsv, shapesToGeoJson, shapesToKml, shapeToWkt } from '../utils/gisFormats'
 import { computeProfileAnalytics, computeSocStockTHA } from '../utils/soilIndices'
 import {
+  computeDrawerWidths,
   copyTextToClipboard,
   formatCoordinatePair,
   formatDepthInterval,
@@ -729,5 +730,12 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       value: origClipboard,
       configurable: true,
     })
+  })
+
+  test('computeDrawerWidths clamps drawers on narrow desktop and tablet viewports cleanly', () => {
+    expect(computeDrawerWidths(768, true, true, 304, 384)).toEqual({ leftWidth: 304, rightWidth: 340 })
+    const narrow = computeDrawerWidths(1024, true, true, 500, 520)
+    expect(narrow.leftWidth + narrow.rightWidth).toBeLessThanOrEqual(704)
+    expect(computeDrawerWidths(1440, true, true, 304, 384)).toEqual({ leftWidth: 304, rightWidth: 384 })
   })
 })

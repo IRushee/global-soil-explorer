@@ -1,5 +1,36 @@
 import { SoilObservation } from '../types'
 
+/** Clamp side drawer widths on tablet and narrow desktop viewports so the center map canvas stays usable. */
+export function computeDrawerWidths(
+  viewportWidth: number,
+  leftOpen: boolean,
+  rightOpen: boolean,
+  leftPreferred: number,
+  rightPreferred: number
+): { leftWidth: number; rightWidth: number } {
+  if (viewportWidth < 1024) {
+    return {
+      leftWidth: Math.min(leftPreferred, Math.max(220, viewportWidth - 96)),
+      rightWidth: Math.min(rightPreferred, Math.max(260, Math.min(340, viewportWidth - 88))),
+    }
+  }
+  if (!leftOpen || !rightOpen) {
+    return {
+      leftWidth: Math.min(leftPreferred, Math.max(220, viewportWidth - 96)),
+      rightWidth: Math.min(rightPreferred, Math.max(260, viewportWidth - 88)),
+    }
+  }
+  const budget = Math.max(440, viewportWidth - 320)
+  const total = leftPreferred + rightPreferred
+  if (total <= budget) {
+    return { leftWidth: leftPreferred, rightWidth: rightPreferred }
+  }
+  const scale = budget / total
+  const leftWidth = Math.max(220, Math.floor(leftPreferred * scale))
+  const rightWidth = Math.max(260, budget - leftWidth)
+  return { leftWidth, rightWidth }
+}
+
 /** Safely copy text to clipboard without leaving an unhandled Promise rejection when denied. */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {

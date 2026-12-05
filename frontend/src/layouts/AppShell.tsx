@@ -12,6 +12,7 @@ import { Coordinate, SoilObservation, Command } from '../types'
 import { eventBus } from '../utils/eventBus'
 import { commandManager } from '../utils/commandBus'
 import {
+  computeDrawerWidths,
   copyTextToClipboard,
   formatCoordinatePair,
   formatObservationCitation,
@@ -307,18 +308,20 @@ export const AppShell: React.FC = () => {
     }))
   )
 
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
   )
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(max-width: 767px)')
-    const update = () => setIsMobile(mq.matches)
-    update()
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
+    if (typeof window === 'undefined') return
+    const updateWidth = () => setViewportWidth(window.innerWidth)
+    updateWidth()
+    window.addEventListener('resize', updateWidth)
+    return () => window.removeEventListener('resize', updateWidth)
   }, [])
+
+  const isMobile = viewportWidth < 768
+  const isCompactDrawers = viewportWidth < 1024
 
   // Toast notification state
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null)
@@ -381,14 +384,32 @@ export const AppShell: React.FC = () => {
     [activeStudyArea]
   )
 
+  const effectiveWidths = useMemo(
+    () =>
+      computeDrawerWidths(
+        viewportWidth,
+        sidebarOpen,
+        infoPanelOpen,
+        leftPanelWidth,
+        rightPanelWidth
+      ),
+    [viewportWidth, sidebarOpen, infoPanelOpen, leftPanelWidth, rightPanelWidth]
+  )
+  const effectiveLeftWidth = effectiveWidths.leftWidth
+  const effectiveRightWidth = effectiveWidths.rightWidth
+
   const handleRightPanelMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     setIsResizingRight(true)
     const startX = e.clientX
     const startWidth = rightPanelWidth
+    const maxAllowed = Math.max(
+      320,
+      Math.min(520, window.innerWidth - (sidebarOpen ? leftPanelWidth + 320 : 120))
+    )
     let latestWidth = startWidth
     const handleMouseMove = (moveEvent: MouseEvent) => {
-      latestWidth = Math.max(320, Math.min(520, startWidth - (moveEvent.clientX - startX)))
+      latestWidth = Math.max(320, Math.min(maxAllowed, startWidth - (moveEvent.clientX - startX)))
       setRightPanelWidth(latestWidth)
     }
     const handleMouseUp = () => {
@@ -399,16 +420,20 @@ export const AppShell: React.FC = () => {
     }
     document.addEventListener('mousemove', handleMouseMove)
     document.addEventListener('mouseup', handleMouseUp)
-  }, [rightPanelWidth])
+  }, [rightPanelWidth, sidebarOpen, leftPanelWidth])
 
   const handleLeftPanelMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     setIsResizingLeft(true)
     const startX = e.clientX
     const startWidth = leftPanelWidth
+    const maxAllowed = Math.max(
+      220,
+      Math.min(500, window.innerWidth - (infoPanelOpen ? rightPanelWidth + 320 : 120))
+    )
     let latestWidth = startWidth
     const handleMouseMove = (moveEvent: MouseEvent) => {
-      latestWidth = Math.max(200, Math.min(500, startWidth + (moveEvent.clientX - startX)))
+      latestWidth = Math.max(200, Math.min(maxAllowed, startWidth + (moveEvent.clientX - startX)))
       setLeftPanelWidth(latestWidth)
     }
     const handleMouseUp = () => {
@@ -419,7 +444,7 @@ export const AppShell: React.FC = () => {
     }
     document.addEventListener('mousemove', handleMouseMove)
     document.addEventListener('mouseup', handleMouseUp)
-  }, [leftPanelWidth])
+  }, [leftPanelWidth, infoPanelOpen, rightPanelWidth])
 
   // Restore state from URL and localStorage on initial mount
   useEffect(() => {
@@ -429,12 +454,12 @@ export const AppShell: React.FC = () => {
     const urlZoom = parseFloat(params.get('zoom') || '')
 
     const store = useGlobalStore.getState()
-    const mobileViewport = typeof window !== 'undefined' && window.innerWidth < 768
+    const compactViewport = typeof window !== 'undefined' && window.innerWidth < 1024
 
     const savedSidebarOpen = localStorage.getItem('gse_sidebar_open') === 'true'
     const savedInfoPanelOpen = localStorage.getItem('gse_info_panel_open') !== 'false'
     store.setSidebarOpen(savedSidebarOpen)
-    store.setInfoPanelOpen(mobileViewport && savedSidebarOpen ? false : savedInfoPanelOpen)
+    store.setInfoPanelOpen(compactViewport && savedSidebarOpen ? false : savedInfoPanelOpen)
 
     const savedStudyAreaId = localStorage.getItem('gse_active_study_area_id')
     if (savedStudyAreaId && studyAreaRegistry.has(savedStudyAreaId)) {
@@ -561,14 +586,14 @@ export const AppShell: React.FC = () => {
     }
   }, [basemap])
 
-  // Mutually exclusive drawers on mobile (< 768px)
+  // Mutually exclusive drawers on phones and tablets (< 1024px) to preserve open map space
   useEffect(() => {
-    if (!isMobile) return
+    if (!isCompactDrawers) return
     const store = useGlobalStore.getState()
     if (sidebarOpen && infoPanelOpen) {
       store.setInfoPanelOpen(false)
     }
-  }, [isMobile, sidebarOpen, infoPanelOpen])
+  }, [isCompactDrawers, sidebarOpen, infoPanelOpen])
 
   // Select & execute coordinate command helper (used by map clicks & benchmark sites)
   const selectCoordinateWithCommand = useCallback(
@@ -670,9 +695,13 @@ export const AppShell: React.FC = () => {
           return
         }
         const store = useGlobalStore.getState()
+        if (store.mapToolMode !== 'inspect') {
+          store.setMapToolMode('inspect')
+          return
+        }
         if (store.sidebarOpen) {
           store.setSidebarOpen(false)
-        } else if (window.innerWidth < 768 && store.infoPanelOpen) {
+        } else if (window.innerWidth < 1024 && store.infoPanelOpen) {
           store.setInfoPanelOpen(false)
         }
         return
@@ -1005,7 +1034,7 @@ export const AppShell: React.FC = () => {
     } else {
       setActiveTab(tab)
       store.setSidebarOpen(true)
-      if (window.innerWidth < 768) {
+      if (window.innerWidth < 1024) {
         store.setInfoPanelOpen(false)
       }
     }
@@ -1015,7 +1044,7 @@ export const AppShell: React.FC = () => {
     const store = useGlobalStore.getState()
     setActiveTab('data')
     store.setSidebarOpen(true)
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 1024) {
       store.setInfoPanelOpen(false)
     }
   }, [])
@@ -1233,8 +1262,8 @@ export const AppShell: React.FC = () => {
       scientificRenderingEngine.setMaxBounds(undefined as any)
       scientificRenderingEngine.flyTo(20, 0, activeStudyArea.defaultZoom)
     } else {
-      const leftPadding = sidebarOpen ? 64 + leftPanelWidth + 20 : 50
-      const rightPadding = infoPanelOpen ? 16 + rightPanelWidth + 20 : 50
+      const leftPadding = sidebarOpen ? 64 + effectiveLeftWidth + 20 : 50
+      const rightPadding = infoPanelOpen ? 16 + effectiveRightWidth + 20 : 50
       scientificRenderingEngine.fitBounds(activeStudyArea.bounds, {
         padding: { top: 80, bottom: 80, left: leftPadding, right: rightPadding },
         duration: 1200,
@@ -1249,7 +1278,7 @@ export const AppShell: React.FC = () => {
     if (!isMobile) {
       store.setInfoPanelOpen(true)
     }
-  }, [activeStudyArea, sidebarOpen, leftPanelWidth, infoPanelOpen, rightPanelWidth, isMobile])
+  }, [activeStudyArea, sidebarOpen, effectiveLeftWidth, infoPanelOpen, effectiveRightWidth, isMobile])
 
   const handleProfileChange = useCallback((idx: number) => {
     const store = useGlobalStore.getState()
@@ -1841,7 +1870,7 @@ export const AppShell: React.FC = () => {
       data-right-panel-open={infoPanelOpen ? 'true' : undefined}
       style={
         !isMobile && infoPanelOpen
-          ? ({ '--map-attrib-right': `${rightPanelWidth + 20}px` } as React.CSSProperties)
+          ? ({ '--map-attrib-right': `${effectiveRightWidth + 20}px` } as React.CSSProperties)
           : undefined
       }
       className="relative w-screen h-dvh overflow-hidden bg-theme-bg select-none font-sans text-theme-text"
@@ -1861,7 +1890,7 @@ export const AppShell: React.FC = () => {
           aria-hidden={!sidebarOpen}
           style={
             !isMobile
-              ? { width: `min(${leftPanelWidth}px, calc(100vw - 6rem))` }
+              ? { width: `${effectiveLeftWidth}px` }
               : undefined
           }
           className={`absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
@@ -1907,7 +1936,7 @@ export const AppShell: React.FC = () => {
           aria-hidden={!infoPanelOpen}
           style={
             !isMobile
-              ? { width: `min(${rightPanelWidth}px, calc(100vw - 5.5rem))` }
+              ? { width: `${effectiveRightWidth}px` }
               : undefined
           }
           className={`absolute top-[60px] md:top-4 right-3 md:right-4 left-[62px] bottom-12 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
@@ -1922,19 +1951,19 @@ export const AppShell: React.FC = () => {
           />
 
           {/* Panel Header */}
-          <div className="px-3 md:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5 md:gap-2">
-            <h2 className="font-black text-theme-text tracking-normal md:tracking-wider text-[12.5px] sm:text-[14px] md:text-[15px] uppercase truncate">
+          <div className="px-3 lg:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5 lg:gap-2">
+            <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[12.5px] lg:text-[15px] uppercase truncate">
               Scientific Profile
             </h2>
 
-            <div className="flex items-center gap-0.5 md:gap-1 ml-auto shrink-0">
+            <div className="flex items-center gap-0.5 lg:gap-1 ml-auto shrink-0">
               {(historyCounts.undoCount > 0 || historyCounts.redoCount > 0) && (
                 <>
                   <button
                     type="button"
                     onClick={() => void handleUndo()}
                     disabled={historyCounts.undoCount === 0}
-                    className={`p-1 md:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                    className={`p-1 lg:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       historyCounts.undoCount > 0
                         ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed'
@@ -1948,7 +1977,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     onClick={() => void handleRedo()}
                     disabled={historyCounts.redoCount === 0}
-                    className={`p-1 md:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                    className={`p-1 lg:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       historyCounts.redoCount > 0
                         ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed'
@@ -1965,7 +1994,7 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleClearSelection}
-                  className="p-1 md:p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                  className="p-1 lg:p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
                   title="Clear Selected Site"
                   aria-label="Clear Selected Site"
                 >
@@ -1978,7 +2007,7 @@ export const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => useGlobalStore.getState().setInfoPanelOpen(false)}
-                className="p-1 md:p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                className="p-1 lg:p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
                 title="Collapse Scientific Panel"
                 aria-label="Collapse Scientific Panel"
                 aria-expanded={infoPanelOpen}
@@ -2144,7 +2173,7 @@ export const AppShell: React.FC = () => {
           >
             <BrandLogo className="w-9 h-9" />
           </button>
-          <div className="shadow-premium rounded-xl overflow-visible flex-1 md:flex-initial md:w-80 shrink-0">
+          <div className="shadow-premium rounded-xl overflow-visible flex-1 md:flex-initial md:w-60 lg:w-72 xl:w-80 shrink-0">
             <SearchBox
               isHeader={true}
               placeholder="Search places or coordinates"
@@ -2154,10 +2183,13 @@ export const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={handleResetToGlobal}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 shadow-premium cursor-pointer transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 shadow-premium cursor-pointer transition-colors"
               title="Exit regional lock and return to Global view"
             >
-              <span>Locked: {activeStudyArea.name.replace(/\s+Regional\s+Grid|\s+Region/i, '')}</span>
+              <span>
+                <span className="hidden xl:inline">Locked: </span>
+                {activeStudyArea.name.replace(/\s+Regional\s+Grid|\s+Region/i, '')}
+              </span>
               <span className="text-teal-700 dark:text-teal-300">· Global</span>
             </button>
           )}
@@ -2310,7 +2342,7 @@ export const AppShell: React.FC = () => {
           } items-center pointer-events-auto ${
             isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
-          style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
+          style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
         >
           <div
             ref={basemapContainerRef}
@@ -2436,7 +2468,7 @@ export const AppShell: React.FC = () => {
           } items-end gap-2.5 pointer-events-none ${
             isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
-          style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
+          style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
         >
           <FloatingLayerLegend
             embeddedInDock={true}
@@ -2498,7 +2530,7 @@ export const AppShell: React.FC = () => {
             type="button"
             onClick={() => {
               const store = useGlobalStore.getState()
-              if (window.innerWidth < 768) {
+              if (window.innerWidth < 1024) {
                 store.setSidebarOpen(false)
               }
               store.setInfoPanelOpen(true)
