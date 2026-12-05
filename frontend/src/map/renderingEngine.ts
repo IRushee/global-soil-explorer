@@ -221,6 +221,22 @@ export class ScientificRenderingEngine {
   queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[] {
     return this.initialized ? mapRenderer.queryRenderedFeatures(point, layers) : []
   }
+
+  setToolsGeoJson(fc: any): void {
+    if (this.initialized) {
+      mapRenderer.setToolsGeoJson?.(fc)
+    }
+  }
+
+  setLayerValueFilter(layerId: string, property: string | null, min: number | null, max: number | null): void {
+    if (this.initialized) {
+      mapRenderer.setLayerValueFilter?.(layerId, property, min, max)
+    }
+  }
+
+  exportRenderedLayerGeoJson(layerId: string): any | null {
+    return this.initialized ? (mapRenderer.exportRenderedLayerGeoJson?.(layerId) ?? null) : null
+  }
 }
 
 export const scientificRenderingEngine = new ScientificRenderingEngine()

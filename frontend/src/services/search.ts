@@ -229,9 +229,56 @@ export class FastPlaceSearchProvider implements SearchProvider {
   }
 }
 
-// Coordinate Parser Helper
+function dmsToDecimal(deg: number, min: number, sec: number, dir?: string): number {
+  const abs = Math.abs(deg) + Math.abs(min) / 60 + Math.abs(sec) / 3600
+  const sign = dir && (dir.toUpperCase() === 'S' || dir.toUpperCase() === 'W') ? -1 : deg < 0 ? -1 : 1
+  return sign * abs
+}
+
+// Coordinate Parser Helper (Decimal, N/S/E/W, full DMS, WKT POINT, Google/Apple Map URLs)
 export const parseCoordinates = (query: string): Coordinate | null => {
-  const clean = query.trim().replace(/[°'"“”]/g, '') // remove degree/quote symbols
+  const trimmed = query.trim()
+  if (!trimmed) return null
+
+  // 1. WKT POINT(lon lat)
+  const wktPoint = trimmed.match(/^POINT\s*\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)$/i)
+  if (wktPoint) {
+    const lon = parseFloat(wktPoint[1])
+    const lat = parseFloat(wktPoint[2])
+    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      return { latitude: lat, longitude: lon }
+    }
+  }
+
+  // 2. Google Maps / Apple Maps / OSM URLs (@lat,lon or ?q=lat,lon or ll=lat,lon)
+  if (/^https?:\/\//i.test(trimmed)) {
+    const urlMatch = trimmed.match(/(?:@|[?&](?:q|ll|query|center)=)([+-]?\d+(?:\.\d+)?)[,\s]+([+-]?\d+(?:\.\d+)?)/i)
+    if (urlMatch) {
+      const lat = parseFloat(urlMatch[1])
+      const lon = parseFloat(urlMatch[2])
+      if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+        return { latitude: lat, longitude: lon }
+      }
+    }
+  }
+
+  // 3. Full DMS tokens: e.g. 28°36'50"N 77°12'32"E or 28d 36m 50s N, 77d 12m 32s E
+  const dmsRegex = /([+-]?\d+(?:\.\d+)?)\s*(?:°|d)\s*(\d+(?:\.\d+)?)?\s*(?:'|′|m)?\s*(\d+(?:\.\d+)?)?\s*(?:"|″|s)?\s*([NSnsEWew])?/g
+  const dmsMatches = [...trimmed.matchAll(dmsRegex)].filter((m) => m[2] !== undefined || /[NSnsEWew]/.test(m[0]) || m[0].includes('°'))
+  if (dmsMatches.length === 2 && (dmsMatches[0][2] !== undefined || dmsMatches[1][2] !== undefined)) {
+    let lat = dmsToDecimal(parseFloat(dmsMatches[0][1]), parseFloat(dmsMatches[0][2] || '0'), parseFloat(dmsMatches[0][3] || '0'), dmsMatches[0][4])
+    let lon = dmsToDecimal(parseFloat(dmsMatches[1][1]), parseFloat(dmsMatches[1][2] || '0'), parseFloat(dmsMatches[1][3] || '0'), dmsMatches[1][4])
+    const d0 = dmsMatches[0][4]?.toUpperCase()
+    const d1 = dmsMatches[1][4]?.toUpperCase()
+    if ((d0 === 'E' || d0 === 'W') && (d1 === 'N' || d1 === 'S')) {
+      ;[lat, lon] = [lon, lat]
+    }
+    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      return { latitude: lat, longitude: lon }
+    }
+  }
+
+  const clean = trimmed.replace(/[°'"“”]/g, '') // remove degree/quote symbols
   // Match decimal numbers optionally followed by N/S/E/W direction suffixes
   const numRegex = /([+-]?\d+(?:\.\d+)?)\s*([NSnsEWew]?)/g
   const matches = [...clean.matchAll(numRegex)]

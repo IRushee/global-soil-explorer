@@ -273,6 +273,8 @@ export class MapLibreRenderer implements MapRenderer {
   private projection: 'globe' | 'mercator' = 'mercator'
   private activeBasemap: string = 'satellite'
   private basemapLabels: boolean = true
+  private layerFilters: Map<string, any[] | null> = new Map()
+  private toolsGeoJson: any = { type: 'FeatureCollection', features: [] }
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
 
   private getMercatorMinZoom(): number {
@@ -381,6 +383,7 @@ export class MapLibreRenderer implements MapRenderer {
         })
         this.applyLayerOrder()
         this.syncBasemapLabels()
+        this.syncToolsGeoJsonLayer()
 
         this.flushQueue()
       })
@@ -465,6 +468,10 @@ export class MapLibreRenderer implements MapRenderer {
           }
           if (!isOfflineMock) {
             layerConfig['source-layer'] = 'soil'
+          }
+          const activeFilter = this.layerFilters.get(layer.id)
+          if (activeFilter) {
+            layerConfig.filter = activeFilter
           }
           this.mapInstance.addLayer(layerConfig)
         }
@@ -679,6 +686,12 @@ export class MapLibreRenderer implements MapRenderer {
         }
       })
     }
+    // Keep interactive GIS drawing shapes cleanly above soil overlays
+    ;['gse-tools-fill', 'gse-tools-line', 'gse-tools-points'].forEach((id) => {
+      if (this.mapInstance!.getLayer(id)) {
+        this.mapInstance!.moveLayer(id)
+      }
+    })
     // Keep basemap place/border labels above soil overlays so geographic context stays legible
     Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
       const layerId = `${lbl.id}-layer`
@@ -887,6 +900,91 @@ export class MapLibreRenderer implements MapRenderer {
       if (this.projection !== 'globe' && typeof (this.mapInstance as any).setMinZoom === 'function') {
         ;(this.mapInstance as any).setMinZoom(this.getMercatorMinZoom())
       }
+    }
+  }
+
+  private syncToolsGeoJsonLayer(): void {
+    if (!this.mapInstance || typeof this.mapInstance.getSource !== 'function') return
+    try {
+      const existing = this.mapInstance.getSource('gse-tools-source') as any
+      if (existing && typeof existing.setData === 'function') {
+        existing.setData(this.toolsGeoJson)
+      } else if (typeof this.mapInstance.addSource === 'function') {
+        this.mapInstance.addSource('gse-tools-source', { type: 'geojson', data: this.toolsGeoJson })
+        this.mapInstance.addLayer({
+          id: 'gse-tools-fill',
+          type: 'fill',
+          source: 'gse-tools-source',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#14b8a6', 'fill-opacity': 0.18 },
+        })
+        this.mapInstance.addLayer({
+          id: 'gse-tools-line',
+          type: 'line',
+          source: 'gse-tools-source',
+          filter: ['any', ['==', ['geometry-type'], 'LineString'], ['==', ['geometry-type'], 'Polygon']],
+          paint: { 'line-color': '#0f766e', 'line-width': 2.5, 'line-dasharray': [2, 1] },
+        })
+        this.mapInstance.addLayer({
+          id: 'gse-tools-points',
+          type: 'circle',
+          source: 'gse-tools-source',
+          paint: {
+            'circle-radius': 5,
+            'circle-color': '#14b8a6',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff',
+          },
+        })
+      }
+      this.applyLayerOrder()
+    } catch (err) {
+      logger.warn('Failed to sync GIS tools GeoJSON layer:', err)
+    }
+  }
+
+  setToolsGeoJson(fc: any): void {
+    this.toolsGeoJson = fc || { type: 'FeatureCollection', features: [] }
+    if (!this.mapInstance) return
+    if (!this.isMapReady) {
+      this.queue.push(() => this.setToolsGeoJson(this.toolsGeoJson))
+      return
+    }
+    this.syncToolsGeoJsonLayer()
+  }
+
+  setLayerValueFilter(layerId: string, property: string | null, min: number | null, max: number | null): void {
+    let expr: any[] | null = null
+    if (property && (min !== null || max !== null)) {
+      const clauses: any[] = ['all']
+      if (min !== null && Number.isFinite(min)) clauses.push(['>=', ['to-number', ['get', property]], min])
+      if (max !== null && Number.isFinite(max)) clauses.push(['<=', ['to-number', ['get', property]], max])
+      expr = clauses.length > 1 ? clauses : null
+    }
+    this.layerFilters.set(layerId, expr)
+    if (!this.mapInstance || !this.isMapReady) return
+    try {
+      if (this.mapInstance.getLayer(layerId) && typeof this.mapInstance.setFilter === 'function') {
+        this.mapInstance.setFilter(layerId, expr as any)
+      }
+    } catch (err) {
+      logger.warn(`Failed to apply value filter on layer ${layerId}:`, err)
+    }
+  }
+
+  exportRenderedLayerGeoJson(layerId: string): any | null {
+    if (!this.mapInstance || !this.mapInstance.getLayer(layerId)) return null
+    try {
+      const rawFeatures = this.mapInstance.queryRenderedFeatures(undefined as any, { layers: [layerId] })
+      const features = rawFeatures.slice(0, 2500).map((f: any) => ({
+        type: 'Feature',
+        geometry: f.geometry,
+        properties: { ...(f.properties || {}) },
+      }))
+      return { type: 'FeatureCollection', features }
+    } catch (err) {
+      logger.warn(`Failed to export rendered layer ${layerId}:`, err)
+      return null
     }
   }
 

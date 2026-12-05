@@ -18,8 +18,12 @@ import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import { SearchBox } from '../components/SearchAndNavigation'
 import { BASEMAPS, MapLibreRenderer } from '../map/wrapper'
-import { FastPlaceSearchProvider, matchBuiltinLocations } from '../services/search'
+import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
+import { GisToolsPanel } from '../components/GisToolsPanel'
+import { haversineKm, polylineLengthKm, sampleLinePoints, samplePolygonGrid, sphericalPolygonAreaSqM } from '../utils/gisMath'
+import { observationToKml, parseGisText, parseGpsCsv, recordsToCsv, shapesToGeoJson, shapesToKml, shapeToWkt } from '../utils/gisFormats'
+import { computeProfileAnalytics, computeSocStockTHA } from '../utils/soilIndices'
 import {
   formatCoordinatePair,
   formatDepthInterval,
@@ -649,5 +653,54 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(screen.getAllByText('Profile terminates at 40 cm (shallow / bedrock limit)').length).toBe(1)
 
     fetchSpy.mockRestore()
+  })
+
+  test('GIS math, KML/WKT/GeoJSON codecs, CSV import, and FAO SOC indices calculate accurately', () => {
+    const eqDist = haversineKm({ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 1 })
+    expect(eqDist).toBeGreaterThan(110)
+    expect(eqDist).toBeLessThan(112)
+
+    expect(polylineLengthKm([{ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 1 }, { latitude: 0, longitude: 2 }])).toBeCloseTo(eqDist * 2, 1)
+    expect(sampleLinePoints([{ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 1 }], 5)).toHaveLength(5)
+
+    const square = [
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 0.1 },
+      { latitude: 0.1, longitude: 0.1 },
+      { latitude: 0.1, longitude: 0 },
+    ]
+    expect(sphericalPolygonAreaSqM(square)).toBeGreaterThan(1e8)
+    expect(samplePolygonGrid(square, 9).length).toBeGreaterThanOrEqual(4)
+
+    const geojson = shapesToGeoJson([{ kind: 'polygon', name: 'Plot A', coordinates: square }])
+    expect(parseGisText(geojson)[0].kind).toBe('polygon')
+    expect(parseGisText(shapeToWkt({ kind: 'polygon', coordinates: square }))[0].kind).toBe('polygon')
+    expect(parseGisText(shapesToKml([{ kind: 'polygon', name: 'Plot KML', coordinates: square }]))[0].name).toBe('Plot KML')
+    expect(observationToKml(SAMPLE_OBS)).toContain('<Point>')
+
+    const csvRows = parseGpsCsv('site,latitude,longitude\nP1,28.6,77.2\nP2,48.8,2.3')
+    expect(csvRows).toHaveLength(2)
+    expect(recordsToCsv(['site'], [{ site: '=SUM(1,2)' }])).toContain("'=SUM(1,2)")
+
+    expect(parseCoordinates(`28°36'50"N 77°12'32"E`)?.latitude).toBeCloseTo(28.6139, 3)
+    expect(parseCoordinates('https://maps.google.com/?q=28.6139,77.2090')?.longitude).toBeCloseTo(77.209, 3)
+    expect(parseCoordinates('POINT (77.209 28.6139)')?.latitude).toBeCloseTo(28.6139, 4)
+
+    // Layer 0: 0-20cm OC 0.9 BD 1.38 CF 4% -> 23.8464; Layer 1: 10cm OC 0.5 BD 1.44 CF 5% -> 6.84 => 30.7 t C/ha
+    const soc30 = computeSocStockTHA(SAMPLE_OBS.profiles[0].layers, 30)
+    expect(soc30).toBe(30.7)
+    expect(computeProfileAnalytics(SAMPLE_OBS.profiles[0]).constraints.some((c) => c.id === 'shallow')).toBe(true)
+  })
+
+  test('GisToolsPanel switches modes and plots pasted WKT polygon area', () => {
+    render(<GisToolsPanel />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Area' }))
+    expect(useGlobalStore.getState().mapToolMode).toBe('measure-area')
+
+    const input = screen.getByLabelText(/Paste GeoJSON, KML, WKT, or CSV/i)
+    fireEvent.change(input, { target: { value: 'POLYGON ((0 0, 0.1 0, 0.1 0.1, 0 0.1, 0 0))' } })
+    fireEvent.click(screen.getByRole('button', { name: /Plot on Map/i }))
+    expect(screen.getByText(/Loaded 1 GIS feature/i)).toBeInTheDocument()
+    expect(screen.getByText(/km²/)).toBeInTheDocument()
   })
 })

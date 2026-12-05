@@ -240,6 +240,8 @@ export interface RendererCapabilities {
   supportsAnimation: boolean
 }
 
+export type MapToolMode = 'inspect' | 'measure-line' | 'measure-area' | 'transect' | 'aoi-box'
+
 export interface MapOptions {
   container: string
   style: any
@@ -285,6 +287,9 @@ export interface MapRenderer {
   destroy(): void
   resize(): void
   queryRenderedFeatures(point: { x: number; y: number }, layers?: string[]): any[]
+  setToolsGeoJson?(fc: any): void
+  setLayerValueFilter?(layerId: string, property: string | null, min: number | null, max: number | null): void
+  exportRenderedLayerGeoJson?(layerId: string): any | null
 }
 
 export interface StudyArea {

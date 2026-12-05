@@ -10,11 +10,13 @@ import {
   ArrowDown,
   Search,
   X,
+  Download,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { logger } from '../utils/logger'
+import { downloadTextFile } from '../utils/gisFormats'
 
 const DEPTH_HORIZONS = [
   { id: 'D1', range: '0–20 cm', label: 'Topsoil' },
@@ -40,14 +42,17 @@ const CATEGORIES_META: Record<string, string> = {
 }
 
 export const LayerLegendPanel: React.FC = React.memo(() => {
-  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon } = useGlobalStore(
-    useShallow((s) => ({
-      overlays: s.overlays,
-      setOverlays: s.setOverlays,
-      activeDepthHorizon: s.activeDepthHorizon,
-      setActiveDepthHorizon: s.setActiveDepthHorizon,
-    }))
-  )
+  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon, layerValueFilters, setLayerValueFilter } =
+    useGlobalStore(
+      useShallow((s) => ({
+        overlays: s.overlays,
+        setOverlays: s.setOverlays,
+        activeDepthHorizon: s.activeDepthHorizon,
+        setActiveDepthHorizon: s.setActiveDepthHorizon,
+        layerValueFilters: s.layerValueFilters,
+        setLayerValueFilter: s.setLayerValueFilter,
+      }))
+    )
 
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -733,8 +738,69 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                             <span key={idx}>{label}</span>
                                           ))}
                                         </div>
+
+                                        {/* Threshold Filter (min-max cutoff directly on vector tiles) */}
+                                        {layer.styleRule?.property && (() => {
+                                          const currentFilter = layerValueFilters[layer.id] || { min: null, max: null }
+                                          const filterProp = layer.styleRule!.property
+                                          return (
+                                            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-theme-border/30">
+                                              <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+                                                Filter
+                                              </span>
+                                              <div className="flex items-center gap-1">
+                                                <input
+                                                  type="number"
+                                                  step="any"
+                                                  placeholder="Min"
+                                                  aria-label={`Minimum value filter for ${layer.title}`}
+                                                  value={currentFilter.min ?? ''}
+                                                  onChange={(e) => {
+                                                    const nextMin = e.target.value === '' ? null : Number(e.target.value)
+                                                    setLayerValueFilter(layer.id, nextMin, currentFilter.max)
+                                                    scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, nextMin, currentFilter.max)
+                                                  }}
+                                                  className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
+                                                />
+                                                <span className="text-theme-text-muted text-[10px]">–</span>
+                                                <input
+                                                  type="number"
+                                                  step="any"
+                                                  placeholder="Max"
+                                                  aria-label={`Maximum value filter for ${layer.title}`}
+                                                  value={currentFilter.max ?? ''}
+                                                  onChange={(e) => {
+                                                    const nextMax = e.target.value === '' ? null : Number(e.target.value)
+                                                    setLayerValueFilter(layer.id, currentFilter.min, nextMax)
+                                                    scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, currentFilter.min, nextMax)
+                                                  }}
+                                                  className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
+                                                />
+                                              </div>
+                                            </div>
+                                          )
+                                        })()}
                                       </>
                                     )}
+
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        const fc = scientificRenderingEngine.exportRenderedLayerGeoJson(layer.id)
+                                        if (!fc || !fc.features?.length) return
+                                        downloadTextFile(
+                                          JSON.stringify(fc, null, 2),
+                                          `${layer.id}_viewport.geojson`,
+                                          'application/geo+json;charset=utf-8;'
+                                        )
+                                      }}
+                                      className="self-end inline-flex items-center gap-1 px-2 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-sec hover:text-theme-text cursor-pointer"
+                                      title="Export currently rendered vector polygons in viewport as GeoJSON"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      Export Viewport GeoJSON
+                                    </button>
                                   </div>
                                 )}
                               </div>

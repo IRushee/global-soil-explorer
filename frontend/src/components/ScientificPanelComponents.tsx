@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, ArrowLeftRight, Pin, PinOff } from 'lucide-r
 import { useGlobalStore } from '../store'
 import { formatCoordinatePair, formatDepthInterval } from '../utils/formatters'
 import { reverseGeocodeLocation, ReversePlaceInfo } from '../services/search'
+import { computeProfileAnalytics } from '../utils/soilIndices'
 
 // Reusable Collapsible Section Wrapper
 interface CollapsibleSectionProps {
@@ -154,6 +155,10 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   const unitProfiles = profiles ?? observation.profiles ?? []
   const metadata = observation.metadata
   const koppenDisplay = formatKoppenDisplay(observation.environmental_context?.koppen_climate)
+  const analytics = useMemo(
+    () => computeProfileAnalytics(unitProfiles[activeProfileIndex] ?? unitProfiles[0]),
+    [unitProfiles, activeProfileIndex]
+  )
 
   const uniqueRefs = useMemo(() => {
     const refs = metadata?.reference_identifiers || []
@@ -213,6 +218,36 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
         </div>
 
         {/* Integrated Mapping Unit Component Switcher */}
+        {(analytics.socStock30CmTHA !== null || analytics.constraints.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-theme-border-sec">
+            {analytics.socStock30CmTHA !== null && (
+              <span
+                className="px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-800 dark:text-teal-300 border border-teal-500/25 text-[10.5px] font-mono font-bold"
+                title={
+                  analytics.socStockProfileTHA !== null
+                    ? `FAO GSOC stock — 0–30 cm: ${analytics.socStock30CmTHA} t C/ha | Full profile (${analytics.profileDepthCm} cm): ${analytics.socStockProfileTHA} t C/ha`
+                    : 'FAO GSOC organic carbon stock (0–30 cm)'
+                }
+              >
+                SOC (0–30 cm): {analytics.socStock30CmTHA} t C/ha
+              </span>
+            )}
+            {analytics.constraints.map((flag) => (
+              <span
+                key={flag.id}
+                title={flag.detail}
+                className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold ${
+                  flag.severity === 'warn'
+                    ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30'
+                    : 'bg-theme-btn-bg text-theme-text-muted border-theme-border'
+                }`}
+              >
+                {flag.label}
+              </span>
+            ))}
+          </div>
+        )}
+
         {unitProfiles.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
             <div className="flex items-center justify-between">
@@ -504,6 +539,7 @@ function extractLayerValue(
 export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = React.memo(({ layer }) => {
   const [selectedProp, setSelectedProp] = useState<string | null>(null)
   const [showAllProps, setShowAllProps] = useState(false)
+  const [showTriangle, setShowTriangle] = useState(false)
 
   const { sand, silt, clay, rows } = useMemo(() => {
     const sandVal = extractLayerValue(layer, 'physical', 'sand')
@@ -563,13 +599,26 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
   const usdaTexture = layer.texture?.usda_texture_description
   const soterTexture = layer.texture?.soter_texture_description
   const hasTexturePercentages = sand.value !== null || silt.value !== null || clay.value !== null
+  const canPlotTriangle = sand.value !== null && silt.value !== null && clay.value !== null
+  const triangleDot = useMemo(() => {
+    if (!canPlotTriangle) return null
+    const sum = sand.value! + silt.value! + clay.value!
+    if (sum <= 0) return null
+    const sa = sand.value! / sum
+    const si = silt.value! / sum
+    const cl = clay.value! / sum
+    return {
+      cx: Number((sa * 20 + si * 180 + cl * 100).toFixed(1)),
+      cy: Number((sa * 144 + si * 144 + cl * 14).toFixed(1)),
+    }
+  }, [canPlotTriangle, sand.value, silt.value, clay.value])
 
   return (
     <div className="flex flex-col gap-3 select-none mt-1">
       {/* Texture Class Badges + Sand/Silt/Clay Display */}
       {(usdaTexture || soterTexture || hasTexturePercentages) && (
         <div className="flex flex-col gap-1.5 pb-1.5 border-b border-theme-border-sec">
-          {(usdaTexture || soterTexture) && (
+          {(usdaTexture || soterTexture || canPlotTriangle) && (
             <div className="flex flex-wrap items-center gap-1.5">
               {usdaTexture && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[11px] font-bold">
@@ -581,7 +630,37 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   <span className="uppercase tracking-wider opacity-75">SOTER:</span> {soterTexture}
                 </span>
               )}
+              {canPlotTriangle && (
+                <button
+                  type="button"
+                  onClick={() => setShowTriangle((prev) => !prev)}
+                  aria-pressed={showTriangle}
+                  className="ml-auto px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer"
+                >
+                  {showTriangle ? 'Hide Triangle' : 'Texture Triangle'}
+                </button>
+              )}
             </div>
+          )}
+
+          {showTriangle && triangleDot && (
+            <svg viewBox="0 0 200 162" className="w-full max-w-[210px] self-center my-1 text-theme-text" aria-label="USDA Soil Texture Triangle Plot">
+              <polygon
+                points="100,14 20,144 180,144"
+                fill="currentColor"
+                fillOpacity="0.04"
+                stroke="currentColor"
+                strokeOpacity="0.35"
+                strokeWidth="1.2"
+              />
+              <line x1="60" y1="79" x2="140" y2="79" stroke="currentColor" strokeOpacity="0.16" strokeDasharray="3 2" />
+              <line x1="40" y1="111.5" x2="160" y2="111.5" stroke="currentColor" strokeOpacity="0.16" strokeDasharray="3 2" />
+              <line x1="100" y1="14" x2="100" y2="144" stroke="currentColor" strokeOpacity="0.12" strokeDasharray="3 2" />
+              <text x="100" y="9" textAnchor="middle" fontSize="8" fill="currentColor" fontWeight="700">100% Clay</text>
+              <text x="20" y="156" textAnchor="start" fontSize="8" fill="currentColor" fontWeight="700">100% Sand</text>
+              <text x="180" y="156" textAnchor="end" fontSize="8" fill="currentColor" fontWeight="700">100% Silt</text>
+              <circle cx={triangleDot.cx} cy={triangleDot.cy} r="5" fill="#0d9488" stroke="#ffffff" strokeWidth="1.5" />
+            </svg>
           )}
 
           {hasTexturePercentages && (

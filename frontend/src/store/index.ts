@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { Coordinate, SoilObservation, StudyArea, OverlayLayer } from '../types'
+import { Coordinate, SoilObservation, StudyArea, OverlayLayer, MapToolMode } from '../types'
 import { configService } from '../services/config'
 import { studyAreaRegistry } from '../services/studyArea'
 
@@ -9,6 +9,11 @@ export interface ApplicationSlice {
   setInitialized: (val: boolean) => void
 }
 
+export interface LayerValueFilter {
+  min: number | null
+  max: number | null
+}
+
 export interface MapSlice {
   center: [number, number]
   zoom: number
@@ -16,12 +21,20 @@ export interface MapSlice {
   basemapLabels: boolean
   mapProjection: 'globe' | 'mercator'
   overlays: OverlayLayer[]
+  mapToolMode: MapToolMode
+  toolVertices: Coordinate[]
+  layerValueFilters: Record<string, LayerValueFilter>
   setCenter: (center: [number, number]) => void
   setZoom: (zoom: number) => void
   setBasemap: (basemap: string) => void
   setBasemapLabels: (visible: boolean) => void
   setMapProjection: (projection: 'globe' | 'mercator') => void
   setOverlays: (overlays: OverlayLayer[]) => void
+  setMapToolMode: (mode: MapToolMode) => void
+  setToolVertices: (vertices: Coordinate[]) => void
+  addToolVertex: (vertex: Coordinate) => void
+  clearToolVertices: () => void
+  setLayerValueFilter: (layerId: string, min: number | null, max: number | null) => void
 }
 
 export interface SelectionSlice {
@@ -141,6 +154,9 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   basemapLabels: readStoredString('gse_basemap_labels', ['true', 'false'] as const, 'true') === 'true',
   mapProjection: readStoredString('gse_projection', ['globe', 'mercator'] as const, 'mercator'),
   overlays: [],
+  mapToolMode: 'inspect',
+  toolVertices: [],
+  layerValueFilters: {},
   setCenter: (center) => set({ center }),
   setZoom: (zoom) => set({ zoom }),
   setBasemap: (basemap) => set({ basemap }),
@@ -161,6 +177,20 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
     set({ mapProjection })
   },
   setOverlays: (overlays) => set({ overlays }),
+  setMapToolMode: (mapToolMode) => set({ mapToolMode }),
+  setToolVertices: (toolVertices) => set({ toolVertices }),
+  addToolVertex: (vertex) => set((state) => ({ toolVertices: [...state.toolVertices, vertex] })),
+  clearToolVertices: () => set({ toolVertices: [] }),
+  setLayerValueFilter: (layerId, min, max) =>
+    set((state) => {
+      const next = { ...state.layerValueFilters }
+      if (min === null && max === null) {
+        delete next[layerId]
+      } else {
+        next[layerId] = { min, max }
+      }
+      return { layerValueFilters: next }
+    }),
 
   // SelectionSlice
   selectedCoordinate: null,

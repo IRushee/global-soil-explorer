@@ -17,6 +17,7 @@ import {
   observationToCsv,
   observationToGeoJson,
 } from '../utils/formatters'
+import { observationToKml, shapesToGeoJson } from '../utils/gisFormats'
 import { SearchBox } from '../components/SearchAndNavigation'
 import { BrandLogo } from '../components/BrandLogo'
 import { MapHoverOverlay } from '../components/MapHoverOverlay'
@@ -53,6 +54,7 @@ import {
   Check,
   LocateFixed,
   Tag,
+  PencilRuler,
 } from 'lucide-react'
 
 const ObservationSummary = lazy(() =>
@@ -72,6 +74,9 @@ const BookmarksPanel = lazy(() =>
 )
 const LayerLegendPanel = lazy(() =>
   import('../components/LayerLegendPanel').then((m) => ({ default: m.LayerLegendPanel }))
+)
+const GisToolsPanel = lazy(() =>
+  import('../components/GisToolsPanel').then((m) => ({ default: m.GisToolsPanel }))
 )
 
 // Basemap Metadata
@@ -239,6 +244,8 @@ export const AppShell: React.FC = () => {
     basemap,
     basemapLabels,
     mapProjection,
+    mapToolMode,
+    toolVertices,
     activeProfileIndex,
     activeLayerIndex,
     activeDepthHorizon,
@@ -247,6 +254,8 @@ export const AppShell: React.FC = () => {
     bookmarks,
     addBookmark,
     removeBookmark,
+    addToolVertex,
+    setToolVertices,
     setDepthUnits,
     setCoordFormat,
     setBasemapLabels,
@@ -268,6 +277,8 @@ export const AppShell: React.FC = () => {
       basemap: s.basemap,
       basemapLabels: s.basemapLabels,
       mapProjection: s.mapProjection,
+      mapToolMode: s.mapToolMode,
+      toolVertices: s.toolVertices,
       activeProfileIndex: s.activeProfileIndex,
       activeLayerIndex: s.activeLayerIndex,
       activeDepthHorizon: s.activeDepthHorizon,
@@ -276,6 +287,8 @@ export const AppShell: React.FC = () => {
       bookmarks: s.bookmarks,
       addBookmark: s.addBookmark,
       removeBookmark: s.removeBookmark,
+      addToolVertex: s.addToolVertex,
+      setToolVertices: s.setToolVertices,
       setDepthUnits: s.setDepthUnits,
       setCoordFormat: s.setCoordFormat,
       setBasemapLabels: s.setBasemapLabels,
@@ -331,9 +344,9 @@ export const AppShell: React.FC = () => {
   const [isResizingRight, setIsResizingRight] = useState(false)
 
   // Active dock tab ("Explorer" matches the sidebar tab label)
-  const [activeTab, setActiveTab] = useState<'data' | 'workspace' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'data' | 'tools' | 'workspace' | 'settings'>(() => {
     const saved = localStorage.getItem('gse_active_tab')
-    return saved === 'workspace' || saved === 'settings' ? saved : 'data'
+    return saved === 'tools' || saved === 'workspace' || saved === 'settings' ? saved : 'data'
   })
 
   // Popover states
@@ -584,9 +597,22 @@ export const AppShell: React.FC = () => {
 
   const handleMapClick = useCallback(
     async (e: any) => {
+      const store = useGlobalStore.getState()
+      if (store.mapToolMode !== 'inspect') {
+        const pt = {
+          latitude: Number(e.coordinate.latitude.toFixed(5)),
+          longitude: Number(e.coordinate.longitude.toFixed(5)),
+        }
+        if (store.mapToolMode === 'aoi-box' && store.toolVertices.length >= 2) {
+          setToolVertices([store.toolVertices[0], pt])
+        } else {
+          addToolVertex(pt)
+        }
+        return
+      }
       await selectCoordinateWithCommand(e.coordinate)
     },
-    [selectCoordinateWithCommand]
+    [selectCoordinateWithCommand, addToolVertex, setToolVertices]
   )
 
   const handleUndo = useCallback(async () => {
@@ -767,12 +793,40 @@ export const AppShell: React.FC = () => {
     }
   }, [selectedCoordinate, isInitialized])
 
-  // Manage cursor feedback
+  // Manage cursor feedback & sync GIS draw overlay geometry
   useEffect(() => {
     if (isInitialized) {
-      scientificRenderingEngine.setCursor(loading ? 'wait' : 'pointer')
+      scientificRenderingEngine.setCursor(loading ? 'wait' : mapToolMode !== 'inspect' ? 'crosshair' : 'pointer')
     }
-  }, [loading, isInitialized])
+  }, [loading, mapToolMode, isInitialized])
+
+  useEffect(() => {
+    if (!isInitialized || toolVertices.length === 0) return
+    const shapes: Parameters<typeof shapesToGeoJson>[0] = []
+    if (mapToolMode === 'aoi-box' && toolVertices.length >= 2) {
+      const a = toolVertices[0]
+      const b = toolVertices[1]
+      shapes.push({
+        kind: 'polygon',
+        coordinates: [
+          a,
+          { latitude: a.latitude, longitude: b.longitude },
+          b,
+          { latitude: b.latitude, longitude: a.longitude },
+        ],
+      })
+    } else if (mapToolMode === 'measure-area' && toolVertices.length >= 3) {
+      shapes.push({ kind: 'polygon', coordinates: toolVertices })
+    } else if (toolVertices.length >= 2) {
+      shapes.push({ kind: 'line', coordinates: toolVertices })
+    }
+    toolVertices.forEach((v) => shapes.push({ kind: 'point', coordinates: [v] }))
+    try {
+      scientificRenderingEngine.setToolsGeoJson(JSON.parse(shapesToGeoJson(shapes)))
+    } catch {
+      // ignore invalid geojson serialization
+    }
+  }, [toolVertices, mapToolMode, isInitialized])
 
   // Keep MapLibre canvas sized cleanly across transitions without adding viewport padding
   useEffect(() => {
@@ -933,7 +987,7 @@ export const AppShell: React.FC = () => {
     }
   }, [])
 
-  const handleTabClick = useCallback((tab: 'data' | 'workspace' | 'settings') => {
+  const handleTabClick = useCallback((tab: 'data' | 'tools' | 'workspace' | 'settings') => {
     const store = useGlobalStore.getState()
     if (store.sidebarOpen && activeTab === tab) {
       store.setSidebarOpen(false)
@@ -1028,7 +1082,7 @@ export const AppShell: React.FC = () => {
   }, [showToast])
 
   const handleExportFormat = useCallback(
-    (format: 'csv' | 'geojson' | 'json' | 'citation') => {
+    (format: 'csv' | 'geojson' | 'kml' | 'json' | 'citation') => {
       if (!activeObservation) return
       const latTag = activeObservation.coordinate.latitude.toFixed(4)
       const lonTag = activeObservation.coordinate.longitude.toFixed(4)
@@ -1044,6 +1098,13 @@ export const AppShell: React.FC = () => {
           'application/geo+json;charset=utf-8;'
         )
         showToast('Observation exported as GeoJSON', 'success')
+      } else if (format === 'kml') {
+        triggerFileDownload(
+          observationToKml(activeObservation),
+          `${baseName}.kml`,
+          'application/vnd.google-earth.kml+xml;charset=utf-8;'
+        )
+        showToast('Observation exported as KML', 'success')
       } else if (format === 'json') {
         triggerFileDownload(
           JSON.stringify(activeObservation, null, 2),
@@ -1461,6 +1522,12 @@ export const AppShell: React.FC = () => {
           </div>
         )
       }
+      case 'tools':
+        return (
+          <Suspense fallback={PanelLazyFallback}>
+            <GisToolsPanel />
+          </Suspense>
+        )
       case 'workspace':
         return (
           <div className="flex flex-col gap-4 font-sans">
@@ -1785,6 +1852,7 @@ export const AppShell: React.FC = () => {
               <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
                 <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
                   {activeTab === 'data' && 'Explorer'}
+                  {activeTab === 'tools' && 'GIS Tools'}
                   {activeTab === 'workspace' && 'Workspace'}
                   {activeTab === 'settings' && 'Settings'}
                 </span>
@@ -2025,6 +2093,15 @@ export const AppShell: React.FC = () => {
                     <button
                       type="button"
                       role="menuitem"
+                      onClick={() => handleExportFormat('kml')}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                    >
+                      <span>Google Earth KML</span>
+                      <span className="text-[10px] font-mono text-theme-text-muted">.kml</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => handleExportFormat('json')}
                       className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
                     >
@@ -2101,6 +2178,22 @@ export const AppShell: React.FC = () => {
             title="Explorer"
           >
             <Database className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick('tools')}
+            aria-label="GIS Tools"
+            aria-pressed={sidebarOpen && activeTab === 'tools'}
+            aria-expanded={sidebarOpen && activeTab === 'tools'}
+            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              sidebarOpen && activeTab === 'tools'
+                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+            }`}
+            title="GIS & Analysis Tools"
+          >
+            <PencilRuler className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           <button
