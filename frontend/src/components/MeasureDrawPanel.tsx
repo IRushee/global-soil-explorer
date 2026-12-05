@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { MousePointerClick, Pentagon, Ruler, Square, Trash2, Undo2 } from 'lucide-react'
+import { ArrowRight, MousePointerClick, Pentagon, Ruler, Square, Trash2, Undo2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { MapToolMode } from '../types'
@@ -26,8 +26,12 @@ const DRAW_MODES: Array<{
   { id: 'aoi-box', label: 'Box AOI', hint: 'Click 2 opposite corners to frame an area', Icon: Square },
 ]
 
+interface MeasureDrawPanelProps {
+  onOpenTab?: (tab: 'analyze') => void
+}
+
 /** Dedicated Spatial Measurement & Drawing Panel (Distance, Bearing, Area, Box AOI, Vector Export). */
-export const MeasureDrawPanel: React.FC = React.memo(() => {
+export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ onOpenTab }) => {
   const { mapToolMode, toolVertices, importedShapes, setMapToolMode, setToolVertices, clearToolVertices, setImportedShapes } =
     useGlobalStore(
       useShallow((s) => ({
@@ -223,6 +227,16 @@ export const MeasureDrawPanel: React.FC = React.memo(() => {
               {wktStatus === 'copied' ? 'Copied WKT!' : wktStatus === 'failed' ? 'Clipboard Blocked' : 'Copy WKT'}
             </button>
           </div>
+          {onOpenTab && activeShapes.some((s) => s.kind === 'polygon' || s.kind === 'line') && (
+            <button
+              type="button"
+              onClick={() => onOpenTab('analyze')}
+              className="mt-0.5 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-500/12 border border-teal-600/35 text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 transition-colors cursor-pointer"
+            >
+              <span>Sample Soils in Soil Analysis</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>

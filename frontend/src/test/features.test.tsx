@@ -695,21 +695,25 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(computeProfileAnalytics(SAMPLE_OBS.profiles[0]).constraints.some((c) => c.id === 'shallow')).toBe(true)
   })
 
-  test('Separated MeasureDrawPanel, DataConnectPanel, and SoilAnalysisPanel share GIS geometry via store', () => {
-    render(<MeasureDrawPanel />)
+  test('Separated MeasureDrawPanel, DataConnectPanel, and SoilAnalysisPanel share GIS geometry and bridge navigation', () => {
+    const openTab = vi.fn()
+    render(<SoilAnalysisPanel onOpenTab={openTab} />)
+    fireEvent.click(screen.getByRole('button', { name: /Draw Box AOI/i }))
+    expect(useGlobalStore.getState().mapToolMode).toBe('aoi-box')
+    expect(openTab).toHaveBeenCalledWith('measure')
+
+    render(<MeasureDrawPanel onOpenTab={openTab} />)
     fireEvent.click(screen.getByRole('radio', { name: 'Area' }))
     expect(useGlobalStore.getState().mapToolMode).toBe('measure-area')
 
-    render(<DataConnectPanel />)
+    render(<DataConnectPanel onOpenTab={openTab} />)
     const input = screen.getByLabelText(/Paste GeoJSON, KML, WKT, or CSV/i)
     fireEvent.change(input, { target: { value: 'POLYGON ((0 0, 0.1 0, 0.1 0.1, 0 0.1, 0 0))' } })
     fireEvent.click(screen.getByRole('button', { name: /Plot on Map/i }))
     expect(screen.getByText(/Loaded 1 GIS feature/i)).toBeInTheDocument()
     expect(screen.getAllByText(/km²/).length).toBeGreaterThan(0)
-
-    render(<SoilAnalysisPanel />)
-    expect(screen.getByRole('button', { name: /Analyze Active Polygon/i })).toBeInTheDocument()
-    expect(screen.getByText(/Zonal Statistics/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Analyze$/i }))
+    expect(openTab).toHaveBeenCalledWith('analyze')
   })
 
   test('copyTextToClipboard safely resolves true on success and false on rejection without throwing', async () => {

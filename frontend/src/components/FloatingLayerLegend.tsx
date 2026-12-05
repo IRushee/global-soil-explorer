@@ -20,6 +20,8 @@ interface FloatingLayerLegendProps {
   onOpenLayers: () => void
   rightOffsetPx?: number
   hiddenOnMobile?: boolean
+  embeddedInDock?: boolean
+  hideCollapsedPill?: boolean
 }
 
 /**
@@ -29,6 +31,8 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
   onOpenLayers,
   rightOffsetPx,
   hiddenOnMobile = false,
+  embeddedInDock = false,
+  hideCollapsedPill = false,
 }) => {
   const {
     overlays,
@@ -64,16 +68,21 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
 
   if (!topLayer) return null
 
-  const positionStyle = rightOffsetPx !== undefined ? { right: `${rightOffsetPx}px` } : undefined
+  const positionStyle = !embeddedInDock && rightOffsetPx !== undefined ? { right: `${rightOffsetPx}px` } : undefined
   const mobileVisibilityClass = hiddenOnMobile ? 'hidden md:flex' : 'flex'
 
   if (sidebarOpen) {
+    if (hideCollapsedPill) return null
     return (
       <div
         role="region"
         aria-label="Active Map Layer Legend"
         style={positionStyle}
-        className={`absolute bottom-10 right-3 md:right-4 z-20 ${mobileVisibilityClass} items-center gap-2 max-w-xs px-3 py-1.5 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-full shadow-premium pointer-events-auto select-none transition-all duration-300`}
+        className={`${
+          embeddedInDock
+            ? 'relative max-w-[15rem]'
+            : 'absolute bottom-10 right-3 md:right-4 z-20 max-w-xs'
+        } ${mobileVisibilityClass} items-center gap-2 px-3 py-1.5 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-full shadow-premium pointer-events-auto select-none transition-all duration-300`}
       >
         <button
           type="button"
@@ -115,7 +124,11 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
       role="region"
       aria-label="Active Map Layer Legend"
       style={positionStyle}
-      className={`absolute bottom-10 right-3 md:right-4 z-20 ${mobileVisibilityClass} flex-col gap-2 w-[calc(100vw-1.5rem)] max-w-xs p-3 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none animate-fade-in transition-all duration-300`}
+      className={`${
+        embeddedInDock
+          ? 'relative w-[calc(100vw-7.5rem)] sm:w-72'
+          : 'absolute bottom-10 right-3 md:right-4 z-20 w-[calc(100vw-1.5rem)] max-w-xs'
+      } ${mobileVisibilityClass} flex-col gap-2 p-3 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none animate-fade-in transition-all duration-300`}
     >
       {/* Header row */}
       <div className="flex items-start justify-between gap-2">

@@ -1545,19 +1545,19 @@ export const AppShell: React.FC = () => {
       case 'measure':
         return (
           <Suspense fallback={PanelLazyFallback}>
-            <MeasureDrawPanel />
+            <MeasureDrawPanel onOpenTab={setActiveTab} />
           </Suspense>
         )
       case 'analyze':
         return (
           <Suspense fallback={PanelLazyFallback}>
-            <SoilAnalysisPanel />
+            <SoilAnalysisPanel onOpenTab={setActiveTab} />
           </Suspense>
         )
       case 'import':
         return (
           <Suspense fallback={PanelLazyFallback}>
-            <DataConnectPanel />
+            <DataConnectPanel onOpenTab={setActiveTab} />
           </Suspense>
         )
       case 'workspace':
@@ -1853,23 +1853,18 @@ export const AppShell: React.FC = () => {
         className="absolute inset-0 w-full h-full z-0 bg-theme-bg"
       />
 
-      {/* 2. Floating App Header */}
-      <header className="absolute top-4 left-4 right-4 z-10 flex items-center justify-between pointer-events-none">
-        <div className="w-1" />
-      </header>
-
       {/* Left & Right Drawers */}
       <div className="absolute inset-0 pointer-events-none z-15">
-        {/* Left Side Panel Drawer (smooth GPU transform slide over full-bleed map) */}
+        {/* Left Side Panel Drawer (aligned flush beside desktop command rail) */}
         <aside
           aria-label="Explorer Sidebar"
           aria-hidden={!sidebarOpen}
           style={
             !isMobile
-              ? { width: `min(${leftPanelWidth}px, calc(100vw - 5rem))` }
+              ? { width: `min(${leftPanelWidth}px, calc(100vw - 6rem))` }
               : undefined
           }
-          className={`absolute top-16 left-[68px] right-3 md:right-auto p-3 gap-2.5 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
+          className={`absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
             sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-6 opacity-0 pointer-events-none invisible'
@@ -1879,39 +1874,29 @@ export const AppShell: React.FC = () => {
             onMouseDown={handleLeftPanelMouseDown}
             className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
           />
-          <div className="flex flex-col h-full w-full select-none justify-between gap-2.5 min-h-0">
-            <div className="flex flex-col gap-2.5 flex-1 min-h-0">
-              <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
-                <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
-                  {activeTab === 'data' && 'Explorer'}
-                  {activeTab === 'measure' && 'Measure & Draw'}
-                  {activeTab === 'analyze' && 'Soil Analysis'}
-                  {activeTab === 'import' && 'Import & API'}
-                  {activeTab === 'workspace' && 'Workspace'}
-                  {activeTab === 'settings' && 'Settings'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => useGlobalStore.getState().setSidebarOpen(false)}
-                  className="p-1 rounded-md hover:bg-theme-btn-bg text-stone-900 dark:text-slate-200 cursor-pointer transition-colors"
-                  title="Close Drawer"
-                  aria-label="Close Explorer Drawer"
-                >
-                  <X className="w-4 h-4 stroke-[2]" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
-                {renderSidebarContent()}
-              </div>
+          <div className="flex flex-col gap-2.5 flex-1 min-h-0 w-full select-none">
+            <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
+              <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
+                {activeTab === 'data' && 'Explorer'}
+                {activeTab === 'measure' && 'Measure & Draw'}
+                {activeTab === 'analyze' && 'Soil Analysis'}
+                {activeTab === 'import' && 'Import & API'}
+                {activeTab === 'workspace' && 'Workspace'}
+                {activeTab === 'settings' && 'Settings'}
+              </span>
+              <button
+                type="button"
+                onClick={() => useGlobalStore.getState().setSidebarOpen(false)}
+                className="p-1 rounded-md hover:bg-theme-btn-bg text-stone-900 dark:text-slate-200 cursor-pointer transition-colors"
+                title="Close Drawer"
+                aria-label="Close Explorer Drawer"
+              >
+                <X className="w-4 h-4 stroke-[2]" />
+              </button>
             </div>
 
-            <div className="pt-1.5 border-t border-theme-border/30 shrink-0 select-none flex items-center justify-between text-[11px] text-theme-text-muted font-semibold tracking-wide">
-              <span className="inline-flex items-center gap-1.5">
-                <BrandLogo className="w-4 h-4 shrink-0" />
-                <span>Global Soil Explorer</span>
-              </span>
-              <span className="font-mono">HWSD v2.0</span>
+            <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
+              {renderSidebarContent()}
             </div>
           </div>
         </aside>
@@ -1922,10 +1907,10 @@ export const AppShell: React.FC = () => {
           aria-hidden={!infoPanelOpen}
           style={
             !isMobile
-              ? { width: `min(${rightPanelWidth}px, calc(100vw - 5rem))` }
+              ? { width: `min(${rightPanelWidth}px, calc(100vw - 5.5rem))` }
               : undefined
           }
-          className={`absolute top-16 md:top-4 right-3 md:right-4 left-16 bottom-14 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
+          className={`absolute top-[60px] md:top-4 right-3 md:right-4 left-[62px] bottom-12 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
             infoPanelOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : 'translate-x-8 opacity-0 pointer-events-none invisible'
@@ -2006,14 +1991,14 @@ export const AppShell: React.FC = () => {
           {/* Export & Site Actions Bar */}
           {activeObservation && (
             <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex items-center justify-between gap-2 shrink-0 select-none">
-              <div className="flex items-center gap-1 min-w-0">
+              <div className="inline-flex items-center rounded-lg bg-theme-btn-bg border border-theme-btn-border divide-x divide-theme-border-sec overflow-hidden shrink-0">
                 <button
                   type="button"
                   onClick={handleToggleBookmark}
-                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                  className={`p-1.5 transition-colors cursor-pointer ${
                     isCurrentBookmarked
-                      ? 'bg-teal-500/15 border-teal-500/40 text-teal-800 dark:text-teal-300'
-                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                      ? 'bg-teal-500/18 text-teal-800 dark:text-teal-300'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
                   }`}
                   title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
                   aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
@@ -2024,7 +2009,7 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCopyCoordinates}
-                  className="p-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted hover:text-theme-text cursor-pointer"
+                  className="p-1.5 text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50 transition-colors cursor-pointer"
                   title="Copy Coordinates"
                   aria-label="Copy Coordinates"
                 >
@@ -2033,12 +2018,15 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleShareObservation}
-                  className="p-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted hover:text-theme-text cursor-pointer"
+                  className="p-1.5 text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50 transition-colors cursor-pointer"
                   title="Share Observation Link"
                   aria-label="Share Observation Link"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                 </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleTogglePinSite}
@@ -2062,29 +2050,28 @@ export const AppShell: React.FC = () => {
                     </>
                   )}
                 </button>
-              </div>
 
-              {/* Export Menu */}
-              <div ref={exportMenuContainerRef} className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsExportMenuOpen((prev) => !prev)}
-                  aria-expanded={isExportMenuOpen}
-                  aria-haspopup="menu"
-                  aria-label="Export Observation Menu"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-600/40 transition-colors cursor-pointer"
-                >
-                  <Download className="w-3 h-3" />
-                  <span>Export</span>
-                  <ChevronDown className="w-3 h-3" />
-                </button>
-
-                {isExportMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Observation Export Formats"
-                    className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
+                {/* Export Menu */}
+                <div ref={exportMenuContainerRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                    aria-expanded={isExportMenuOpen}
+                    aria-haspopup="menu"
+                    aria-label="Export Observation Menu"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-600/40 transition-colors cursor-pointer"
                   >
+                    <Download className="w-3 h-3" />
+                    <span>Export</span>
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+
+                  {isExportMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Observation Export Formats"
+                      className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
+                    >
                     <button
                       type="button"
                       role="menuitem"
@@ -2133,6 +2120,7 @@ export const AppShell: React.FC = () => {
                     </button>
                   </div>
                 )}
+                </div>
               </div>
             </div>
           )}
@@ -2145,18 +2133,18 @@ export const AppShell: React.FC = () => {
 
       {/* Floating Center Controls */}
       <div className="absolute inset-0 pointer-events-none z-20">
-        {/* Unified Search controls + Brand Logo */}
-        <div className="absolute top-4 left-4 z-20 flex items-center gap-2 pointer-events-auto select-none">
+        {/* Search Anchor (flush beside Desktop Left Rail; full top bar on Mobile) */}
+        <div className="absolute top-3 md:top-4 left-3 right-3 md:right-auto md:left-[76px] z-20 flex items-center gap-2 pointer-events-auto select-none">
           <button
             type="button"
             onClick={handleHomeReset}
             title="Global Soil Explorer — Reset View"
             aria-label="Global Soil Explorer"
-            className="shrink-0 rounded-xl shadow-premium hover:scale-[1.03] active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+            className="md:hidden shrink-0 rounded-xl shadow-premium hover:scale-[1.03] active:scale-[0.98] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
           >
-            <BrandLogo className="w-10 h-10" />
+            <BrandLogo className="w-9 h-9" />
           </button>
-          <div className="shadow-premium rounded-xl overflow-visible w-[calc(100vw-8.5rem)] sm:w-80 shrink-0">
+          <div className="shadow-premium rounded-xl overflow-visible flex-1 md:flex-initial md:w-80 shrink-0">
             <SearchBox
               isHeader={true}
               placeholder="Search places or coordinates"
@@ -2175,197 +2163,206 @@ export const AppShell: React.FC = () => {
           )}
         </div>
 
-        {/* Floating Activity Bar - Top Left */}
-        <div className="absolute top-16 left-4 z-20 flex flex-col gap-2 font-sans items-center p-1 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium pointer-events-auto select-none w-10">
-          <button
-            type="button"
-            onClick={() => handleTabClick('data')}
-            aria-label="Explorer"
-            aria-pressed={sidebarOpen && activeTab === 'data'}
-            aria-expanded={sidebarOpen && activeTab === 'data'}
-            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'data'
-                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-            }`}
-            title="Explorer"
-          >
-            <Database className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabClick('measure')}
-            aria-label="Measure & Draw"
-            aria-pressed={sidebarOpen && activeTab === 'measure'}
-            aria-expanded={sidebarOpen && activeTab === 'measure'}
-            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'measure'
-                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-            }`}
-            title="Measure & Draw"
-          >
-            <Ruler className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabClick('analyze')}
-            aria-label="Soil Analysis"
-            aria-pressed={sidebarOpen && activeTab === 'analyze'}
-            aria-expanded={sidebarOpen && activeTab === 'analyze'}
-            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'analyze'
-                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-            }`}
-            title="Soil Analysis"
-          >
-            <BarChart3 className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabClick('import')}
-            aria-label="Import & API"
-            aria-pressed={sidebarOpen && activeTab === 'import'}
-            aria-expanded={sidebarOpen && activeTab === 'import'}
-            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'import'
-                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-            }`}
-            title="Import & GIS API"
-          >
-            <Upload className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabClick('workspace')}
-            aria-label="Workspace"
-            aria-pressed={sidebarOpen && activeTab === 'workspace'}
-            aria-expanded={sidebarOpen && activeTab === 'workspace'}
-            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'workspace'
-                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-            }`}
-            title="Workspace"
-          >
-            <BookmarkIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleTabClick('settings')}
-            aria-label="Settings"
-            aria-pressed={sidebarOpen && activeTab === 'settings'}
-            aria-expanded={sidebarOpen && activeTab === 'settings'}
-            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'settings'
-                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-            }`}
-            title="Settings"
-          >
-            <Settings className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <div className="h-px bg-theme-border/50 w-7 my-0.5" />
-
-          <button
-            type="button"
-            onClick={() =>
-              setTheme((prev) =>
-                prev === 'light' ? 'dark' : prev === 'dark' ? 'high-contrast' : 'light'
-              )
-            }
-            aria-label={nextThemeLabel}
-            title={nextThemeLabel}
-            className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent transition-all cursor-pointer h-9 w-9 flex items-center justify-center"
-          >
-            {theme === 'light' ? (
-              <Sun className="w-4.5 h-4.5 stroke-[2]" />
-            ) : theme === 'dark' ? (
-              <Moon className="w-4.5 h-4.5 stroke-[2]" />
-            ) : (
-              <Contrast className="w-4.5 h-4.5 stroke-[2]" />
-            )}
-          </button>
-        </div>
-
-        {/* Floating Map Controls - Top Right */}
-        <div
-          className={`absolute top-4 right-3 md:right-4 z-20 ${
-            isMobile && infoPanelOpen ? 'hidden' : 'flex'
-          } flex-col gap-2 font-sans items-end pointer-events-auto ${
-            isResizingRight ? '' : 'transition-[right,opacity,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
-          }`}
-          style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
+        {/* Unified Left Command Rail (Full-height Workbench on Desktop; compact rail on Mobile) */}
+        <nav
+          aria-label="Workspace Tools"
+          className="absolute top-[60px] md:top-4 md:bottom-4 left-3 md:left-4 z-20 flex flex-col gap-1.5 font-sans items-center p-1.5 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none w-11 md:w-12 max-h-[calc(100dvh-7.5rem)] md:max-h-none overflow-y-auto"
         >
           <button
             type="button"
-            onClick={handleLocateMe}
-            aria-label="Locate My Position"
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10"
-            title="Inspect My Location"
-          >
-            <LocateFixed className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
             onClick={handleHomeReset}
-            aria-label="Reset Map View"
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10"
-            title="Home Reset"
+            title="Global Soil Explorer — Reset View"
+            aria-label="Reset Globe View"
+            className="hidden md:flex shrink-0 rounded-xl hover:scale-[1.04] active:scale-[0.97] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
           >
-            <Home className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
+            <BrandLogo className="w-8 h-8" />
           </button>
 
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            aria-label="Zoom In"
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10"
-            title="Zoom In (+)"
-          >
-            <Plus className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
+          <div className="hidden md:block h-px bg-theme-border/45 w-7 my-0.5 shrink-0" />
 
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            aria-label="Zoom Out"
-            className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 shadow-premium transition-all cursor-pointer flex items-center justify-center h-10 w-10"
-            title="Zoom Out (-)"
-          >
-            <Minus className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
+          {/* Primary GIS & Soil Workflow Tools */}
+          <div className="flex flex-col gap-1 items-center w-full shrink-0">
+            <button
+              type="button"
+              onClick={() => handleTabClick('data')}
+              aria-label="Explorer"
+              aria-pressed={sidebarOpen && activeTab === 'data'}
+              aria-expanded={sidebarOpen && activeTab === 'data'}
+              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'data'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Explorer — Layers & Depth"
+            >
+              <Database className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
 
-          <div ref={basemapContainerRef} className="relative font-sans shrink-0">
+            <button
+              type="button"
+              onClick={() => handleTabClick('measure')}
+              aria-label="Measure & Draw"
+              aria-pressed={sidebarOpen && activeTab === 'measure'}
+              aria-expanded={sidebarOpen && activeTab === 'measure'}
+              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'measure'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Measure & Draw"
+            >
+              <Ruler className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabClick('analyze')}
+              aria-label="Soil Analysis"
+              aria-pressed={sidebarOpen && activeTab === 'analyze'}
+              aria-expanded={sidebarOpen && activeTab === 'analyze'}
+              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'analyze'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Soil Analysis"
+            >
+              <BarChart3 className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabClick('import')}
+              aria-label="Import & API"
+              aria-pressed={sidebarOpen && activeTab === 'import'}
+              aria-expanded={sidebarOpen && activeTab === 'import'}
+              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'import'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Import & GIS API"
+            >
+              <Upload className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabClick('workspace')}
+              aria-label="Workspace"
+              aria-pressed={sidebarOpen && activeTab === 'workspace'}
+              aria-expanded={sidebarOpen && activeTab === 'workspace'}
+              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'workspace'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Saved Bookmarks & Views"
+            >
+              <BookmarkIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+          </div>
+
+          {/* Bottom Utility Anchors (Settings & Theme) */}
+          <div className="md:mt-auto flex flex-col gap-1 items-center w-full shrink-0 pt-1.5 border-t border-theme-border/45">
+            <button
+              type="button"
+              onClick={() => handleTabClick('settings')}
+              aria-label="Settings"
+              aria-pressed={sidebarOpen && activeTab === 'settings'}
+              aria-expanded={sidebarOpen && activeTab === 'settings'}
+              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'settings'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Settings"
+            >
+              <Settings className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setTheme((prev) =>
+                  prev === 'light' ? 'dark' : prev === 'dark' ? 'high-contrast' : 'light'
+                )
+              }
+              aria-label={nextThemeLabel}
+              title={nextThemeLabel}
+              className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent transition-all cursor-pointer h-9 w-9 flex items-center justify-center"
+            >
+              {theme === 'light' ? (
+                <Sun className="w-4.5 h-4.5 stroke-[2]" />
+              ) : theme === 'dark' ? (
+                <Moon className="w-4.5 h-4.5 stroke-[2]" />
+              ) : (
+                <Contrast className="w-4.5 h-4.5 stroke-[2]" />
+              )}
+            </button>
+          </div>
+        </nav>
+
+        {/* Top-Right View Mode Pill (Basemap + 3D Globe) */}
+        <div
+          className={`absolute top-[60px] md:top-4 right-3 md:right-4 z-20 ${
+            isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
+          } items-center pointer-events-auto ${
+            isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
+          }`}
+          style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
+        >
+          <div
+            ref={basemapContainerRef}
+            className="relative flex items-center bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium divide-x divide-theme-border-sec select-none"
+          >
             <button
               type="button"
               onClick={() => setIsBasemapGalleryOpen((prev) => !prev)}
               aria-label="Basemap Gallery"
               aria-expanded={isBasemapGalleryOpen}
-              className={`p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:hover:text-teal-300 transition-all cursor-pointer flex items-center justify-center h-10 w-10 shadow-premium ${
-                isBasemapGalleryOpen
-                  ? 'border-stone-900 bg-stone-200 text-stone-950 dark:border-teal-500 dark:bg-transparent dark:text-teal-300'
-                  : 'border-theme-border'
+              className={`h-9 w-9 md:h-10 md:w-10 rounded-l-xl hover:bg-theme-btn-bg text-stone-900 dark:text-teal-400 transition-colors cursor-pointer flex items-center justify-center ${
+                isBasemapGalleryOpen ? 'bg-stone-200 dark:bg-teal-500/15' : ''
               }`}
-              title="Basemap Gallery"
+              title="Basemap Gallery & Labels"
             >
-              <MapIcon className="w-5 h-5 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75]" />
+              <MapIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const nextProj = mapProjection === 'globe' ? 'mercator' : 'globe'
+                setMapProjection(nextProj)
+                scientificRenderingEngine.setProjection(nextProj)
+                showToast(
+                  nextProj === 'globe' ? 'Switched to 3D Globe (WGS84)' : 'Switched to Mercator (EPSG:3857)',
+                  'info'
+                )
+              }}
+              aria-label={
+                mapProjection === 'globe'
+                  ? 'Switch to Flat Mercator (EPSG:3857)'
+                  : 'Switch to 3D Globe (WGS84)'
+              }
+              aria-pressed={mapProjection === 'globe'}
+              className={`h-9 w-9 md:h-10 md:w-10 rounded-r-xl hover:bg-theme-btn-bg text-stone-900 dark:text-theme-text transition-colors cursor-pointer flex items-center justify-center ${
+                mapProjection === 'globe' ? 'bg-stone-200 dark:bg-teal-500/15 dark:text-teal-300' : ''
+              }`}
+              title={
+                mapProjection === 'globe'
+                  ? 'Projection: 3D Globe (Click for Flat EPSG:3857)'
+                  : 'Projection: EPSG:3857 (Click for 3D Globe)'
+              }
+            >
+              <Globe className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
             </button>
 
             {isBasemapGalleryOpen && (
               <div
                 role="menu"
                 aria-label="Available Basemaps"
-                className="absolute right-12 top-0 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
+                className="absolute right-0 top-12 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
               >
                 <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
                   Basemap
@@ -2430,37 +2427,69 @@ export const AppShell: React.FC = () => {
               </div>
             )}
           </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              const nextProj = mapProjection === 'globe' ? 'mercator' : 'globe'
-              setMapProjection(nextProj)
-              scientificRenderingEngine.setProjection(nextProj)
-              showToast(
-                nextProj === 'globe' ? 'Switched to 3D Globe (WGS84)' : 'Switched to Mercator (EPSG:3857)',
-                'info'
-              )
-            }}
-            aria-label={
-              mapProjection === 'globe'
-                ? 'Switch to Flat Mercator (EPSG:3857)'
-                : 'Switch to 3D Globe (WGS84)'
-            }
-            aria-pressed={mapProjection === 'globe'}
-            className={`p-2.5 rounded-xl bg-theme-panel backdrop-blur-xl border hover:border-stone-800 text-stone-900 hover:text-stone-950 dark:hover:text-teal-300 transition-all cursor-pointer flex items-center justify-center h-10 w-10 shadow-premium ${
-              mapProjection === 'globe'
-                ? 'border-stone-900 bg-stone-200 text-stone-950 dark:border-teal-500/60 dark:bg-teal-500/15 dark:text-teal-300'
-                : 'border-theme-border'
-            }`}
-            title={
-              mapProjection === 'globe'
-                ? 'Projection: 3D Globe (Click for Flat EPSG:3857)'
-                : 'Projection: EPSG:3857 (Click for 3D Globe)'
-            }
+        {/* Bottom-Right Unified Anchor Dock: Active Legend + Camera Navigation Segmented Control */}
+        <div
+          className={`absolute bottom-12 md:bottom-14 right-3 md:right-4 z-20 ${
+            isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
+          } items-end gap-2.5 pointer-events-none ${
+            isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
+          }`}
+          style={!isMobile && infoPanelOpen ? { right: `${rightPanelWidth + 24}px` } : undefined}
+        >
+          <FloatingLayerLegend
+            embeddedInDock={true}
+            hideCollapsedPill={activeTab === 'data'}
+            onOpenLayers={handleOpenLayersFromLegend}
+            hiddenOnMobile={infoPanelOpen || sidebarOpen}
+          />
+
+          <div
+            role="group"
+            aria-label="Map Camera Controls"
+            className="pointer-events-auto flex flex-col bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium divide-y divide-theme-border-sec overflow-hidden w-9 md:w-10 select-none shrink-0"
           >
-            <Globe className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
-          </button>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              aria-label="Zoom In"
+              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+              title="Zoom In (+)"
+            >
+              <Plus className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              aria-label="Zoom Out"
+              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+              title="Zoom Out (-)"
+            >
+              <Minus className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleHomeReset}
+              aria-label="Reset Map View"
+              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+              title="Home Reset"
+            >
+              <Home className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLocateMe}
+              aria-label="Locate My Position"
+              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+              title="Inspect My Location"
+            >
+              <LocateFixed className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
+          </div>
         </div>
 
         {/* Persistent edge tab toggle */}
@@ -2483,26 +2512,27 @@ export const AppShell: React.FC = () => {
           </button>
         )}
 
-        {/* Floating Bottom-Right Active Layer Legend */}
-        <FloatingLayerLegend
-          onOpenLayers={handleOpenLayersFromLegend}
-          rightOffsetPx={!isMobile && infoPanelOpen ? rightPanelWidth + 24 : undefined}
-          hiddenOnMobile={infoPanelOpen}
-        />
-
         {/* Isolated Map Status Bar + Hover Tooltip */}
         <MapHoverOverlay mapReadyGen={mapReadyGen} />
       </div>
 
-      {/* Floating Active Drawing HUD Pill */}
+      {/* Floating Active Drawing HUD Pill (Bottom-center so top Search & Toast stay clear) */}
       {mapToolMode !== 'inspect' && (
         <div
           role="region"
           aria-label="Active Drawing Tool HUD"
-          className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
+          className="absolute bottom-14 md:bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
         >
           <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
-          <span className="font-bold text-theme-text capitalize">{mapToolMode.replace('-', ' ')}</span>
+          <span className="font-bold text-theme-text">
+            {mapToolMode === 'aoi-box'
+              ? 'Box AOI'
+              : mapToolMode === 'measure-area'
+                ? 'Area'
+                : mapToolMode === 'measure-line'
+                  ? 'Distance'
+                  : 'Transect A→B'}
+          </span>
           <span className="font-mono text-theme-text-muted">
             {mapToolMode === 'aoi-box' && toolVertices.length >= 2
               ? `${(sphericalPolygonAreaSqM(expandBoxCorners(toolVertices)) / 1e6).toFixed(2)} km²`

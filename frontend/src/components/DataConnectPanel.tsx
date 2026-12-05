@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Code2, Copy, Download, Loader2, Trash2, Upload } from 'lucide-react'
+import { ArrowRight, Code2, Copy, Download, Loader2, Trash2, Upload } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { soilApi } from '../api/client'
@@ -16,8 +16,12 @@ import {
 import { extractObsHorizonSummary } from '../utils/soilIndices'
 import { copyTextToClipboard } from '../utils/formatters'
 
+interface DataConnectPanelProps {
+  onOpenTab?: (tab: 'analyze') => void
+}
+
 /** Dedicated Import Vector/CSV, Batch GPS Enrichment & QGIS/API Access panel. */
-export const DataConnectPanel: React.FC = React.memo(() => {
+export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ onOpenTab }) => {
   const {
     importedShapes,
     importedCsvPoints,
@@ -243,6 +247,16 @@ export const DataConnectPanel: React.FC = React.memo(() => {
             >
               {isEnriching ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
               Enrich &amp; Export CSV
+            </button>
+          )}
+          {onOpenTab && importedShapes.some((s) => s.kind === 'polygon' || s.kind === 'line') && (
+            <button
+              type="button"
+              onClick={() => onOpenTab('analyze')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-500/12 border border-teal-600/35 text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer"
+            >
+              <span>Analyze</span>
+              <ArrowRight className="w-3 h-3" />
             </button>
           )}
         </div>

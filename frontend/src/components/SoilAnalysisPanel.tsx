@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { Download, GitCommitHorizontal, Grid3x3, Loader2 } from 'lucide-react'
+import { Download, GitCommitHorizontal, Grid3x3, Loader2, Square, Upload } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { soilApi } from '../api/client'
@@ -21,8 +21,12 @@ interface TransectRow {
   soc30: number | null
 }
 
+interface SoilAnalysisPanelProps {
+  onOpenTab?: (tab: 'measure' | 'import') => void
+}
+
 /** Dedicated Soil Analysis Panel: Soil Transect A->B, Custom AOI Sampler, and Regional Zonal Statistics. */
-export const SoilAnalysisPanel: React.FC = React.memo(() => {
+export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({ onOpenTab }) => {
   const { mapToolMode, toolVertices, importedShapes, activeDepthHorizon, setMapToolMode, clearToolVertices } =
     useGlobalStore(
       useShallow((s) => ({
@@ -301,9 +305,35 @@ export const SoilAnalysisPanel: React.FC = React.memo(() => {
             {isSampling ? 'Sampling AOI...' : `Analyze Active Polygon (${activeDepthHorizon})`}
           </button>
         ) : (
-          <p className="text-[11px] text-theme-text-muted leading-snug">
-            Draw an <strong>Area / Box AOI</strong> in Measure or import a polygon in Import to sample its soils.
-          </p>
+          <div className="flex flex-col gap-2">
+            <p className="text-[11px] text-theme-text-muted leading-snug">
+              Draw an AOI box on the map or import a polygon to sample soils.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMapToolMode('aoi-box')
+                  clearToolVertices()
+                  onOpenTab?.('measure')
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer"
+              >
+                <Square className="w-3 h-3" />
+                Draw Box AOI
+              </button>
+              {onOpenTab && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('import')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer"
+                >
+                  <Upload className="w-3 h-3" />
+                  Import Shape
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {aoiSummary && (
