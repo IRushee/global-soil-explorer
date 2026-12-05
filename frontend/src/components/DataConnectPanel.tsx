@@ -14,6 +14,7 @@ import {
   shapesToGeoJson,
 } from '../utils/gisFormats'
 import { extractObsHorizonSummary } from '../utils/soilIndices'
+import { copyTextToClipboard } from '../utils/formatters'
 
 /** Dedicated Import Vector/CSV, Batch GPS Enrichment & QGIS/API Access panel. */
 export const DataConnectPanel: React.FC = React.memo(() => {
@@ -170,9 +171,11 @@ export const DataConnectPanel: React.FC = React.memo(() => {
   const apiSampleUrl = `${cfg.apiBaseUrl}/soil?latitude=${(selectedCoordinate?.latitude ?? 28.6139).toFixed(4)}&longitude=${(selectedCoordinate?.longitude ?? 77.209).toFixed(4)}`
 
   const copyText = (key: string, value: string) => {
-    navigator.clipboard?.writeText(value)
-    setCopiedKey(key)
-    setTimeout(() => setCopiedKey(null), 1500)
+    void copyTextToClipboard(value).then((ok) => {
+      if (!ok) return
+      setCopiedKey(key)
+      setTimeout(() => setCopiedKey(null), 1500)
+    })
   }
 
   return (
@@ -227,7 +230,7 @@ export const DataConnectPanel: React.FC = React.memo(() => {
             type="button"
             onClick={() => handleParseText(pasteInput)}
             disabled={!pasteInput.trim()}
-            className="px-2.5 py-1 rounded-lg bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 text-[11px] font-bold cursor-pointer disabled:opacity-40"
+            className="px-2.5 py-1 rounded-lg bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 border border-stone-900 dark:border-teal-400/50 text-[11px] font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             Plot on Map
           </button>

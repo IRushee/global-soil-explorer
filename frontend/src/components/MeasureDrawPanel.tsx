@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { MousePointerClick, Pentagon, Ruler, Square, Trash2, Undo2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { MapToolMode } from '../types'
 import { scientificRenderingEngine } from '../map/renderingEngine'
+import { copyTextToClipboard } from '../utils/formatters'
 import { bearingDeg, polylineLengthKm, sphericalPolygonAreaSqM } from '../utils/gisMath'
 import {
   buildActiveToolShapes,
@@ -76,6 +77,8 @@ export const MeasureDrawPanel: React.FC = React.memo(() => {
     scientificRenderingEngine.setToolsGeoJson({ type: 'FeatureCollection', features: [] })
   }
 
+  const [wktStatus, setWktStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+
   const handleExport = (fmt: 'geojson' | 'kml' | 'wkt') => {
     if (activeShapes.length === 0) return
     if (fmt === 'geojson') {
@@ -83,7 +86,10 @@ export const MeasureDrawPanel: React.FC = React.memo(() => {
     } else if (fmt === 'kml') {
       downloadTextFile(shapesToKml(activeShapes), 'gse_geometry.kml', 'application/vnd.google-earth.kml+xml;charset=utf-8;')
     } else {
-      navigator.clipboard?.writeText(activeShapes.map(shapeToWkt).join('\n'))
+      void copyTextToClipboard(activeShapes.map(shapeToWkt).join('\n')).then((ok) => {
+        setWktStatus(ok ? 'copied' : 'failed')
+        setTimeout(() => setWktStatus('idle'), 1500)
+      })
     }
   }
 
@@ -214,7 +220,7 @@ export const MeasureDrawPanel: React.FC = React.memo(() => {
               onClick={() => handleExport('wkt')}
               className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer"
             >
-              Copy WKT
+              {wktStatus === 'copied' ? 'Copied WKT!' : wktStatus === 'failed' ? 'Clipboard Blocked' : 'Copy WKT'}
             </button>
           </div>
         </div>

@@ -27,6 +27,7 @@ import { haversineKm, polylineLengthKm, sampleLinePoints, samplePolygonGrid, sph
 import { observationToKml, parseGisText, parseGpsCsv, recordsToCsv, shapesToGeoJson, shapesToKml, shapeToWkt } from '../utils/gisFormats'
 import { computeProfileAnalytics, computeSocStockTHA } from '../utils/soilIndices'
 import {
+  copyTextToClipboard,
   formatCoordinatePair,
   formatDepthInterval,
   observationToCsv,
@@ -709,5 +710,20 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     render(<SoilAnalysisPanel />)
     expect(screen.getByRole('button', { name: /Analyze Active Polygon/i })).toBeInTheDocument()
     expect(screen.getByText(/Zonal Statistics/i)).toBeInTheDocument()
+  })
+
+  test('copyTextToClipboard safely resolves true on success and false on rejection without throwing', async () => {
+    const origClipboard = navigator.clipboard
+    const writeMock = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'))
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeMock },
+      configurable: true,
+    })
+    expect(await copyTextToClipboard('hello')).toBe(true)
+    expect(await copyTextToClipboard('blocked')).toBe(false)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: origClipboard,
+      configurable: true,
+    })
   })
 })

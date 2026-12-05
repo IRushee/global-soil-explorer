@@ -12,6 +12,7 @@ import { Coordinate, SoilObservation, Command } from '../types'
 import { eventBus } from '../utils/eventBus'
 import { commandManager } from '../utils/commandBus'
 import {
+  copyTextToClipboard,
   formatCoordinatePair,
   formatObservationCitation,
   observationToCsv,
@@ -1082,13 +1083,21 @@ export const AppShell: React.FC = () => {
       coordFormat,
       5
     )
-    navigator.clipboard.writeText(formatted.combined)
-    showToast(`Coordinates copied: ${formatted.combined}`, 'success')
+    void copyTextToClipboard(formatted.combined).then((ok) => {
+      showToast(
+        ok ? `Coordinates copied: ${formatted.combined}` : 'Clipboard access unavailable in this browser',
+        ok ? 'success' : 'error'
+      )
+    })
   }, [selectedCoordinate, coordFormat, showToast])
 
   const handleShareObservation = useCallback(() => {
-    navigator.clipboard.writeText(window.location.href)
-    showToast('Observation link copied to clipboard', 'success')
+    void copyTextToClipboard(window.location.href).then((ok) => {
+      showToast(
+        ok ? 'Observation link copied to clipboard' : 'Clipboard access unavailable in this browser',
+        ok ? 'success' : 'error'
+      )
+    })
   }, [showToast])
 
   const handleExportFormat = useCallback(
@@ -1124,8 +1133,12 @@ export const AppShell: React.FC = () => {
         showToast('Observation exported as JSON', 'success')
       } else {
         const citation = formatObservationCitation(activeObservation)
-        navigator.clipboard.writeText(citation)
-        showToast('Scientific citation copied to clipboard', 'success')
+        void copyTextToClipboard(citation).then((ok) => {
+          showToast(
+            ok ? 'Scientific citation copied to clipboard' : 'Clipboard access unavailable in this browser',
+            ok ? 'success' : 'error'
+          )
+        })
       }
       setIsExportMenuOpen(false)
     },
@@ -1924,19 +1937,19 @@ export const AppShell: React.FC = () => {
           />
 
           {/* Panel Header */}
-          <div className="px-3.5 md:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-2">
-            <h2 className="font-black text-theme-text tracking-wider text-[14px] md:text-[15px] uppercase truncate">
+          <div className="px-3 md:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5 md:gap-2">
+            <h2 className="font-black text-theme-text tracking-normal md:tracking-wider text-[12.5px] sm:text-[14px] md:text-[15px] uppercase truncate">
               Scientific Profile
             </h2>
 
-            <div className="flex items-center gap-1 ml-auto shrink-0">
+            <div className="flex items-center gap-0.5 md:gap-1 ml-auto shrink-0">
               {(historyCounts.undoCount > 0 || historyCounts.redoCount > 0) && (
                 <>
                   <button
                     type="button"
                     onClick={() => void handleUndo()}
                     disabled={historyCounts.undoCount === 0}
-                    className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                    className={`p-1 md:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       historyCounts.undoCount > 0
                         ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed'
@@ -1950,7 +1963,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     onClick={() => void handleRedo()}
                     disabled={historyCounts.redoCount === 0}
-                    className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
+                    className={`p-1 md:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
                       historyCounts.redoCount > 0
                         ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
                         : 'text-theme-text-muted opacity-30 cursor-not-allowed'
@@ -1967,7 +1980,7 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleClearSelection}
-                  className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                  className="p-1 md:p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
                   title="Clear Selected Site"
                   aria-label="Clear Selected Site"
                 >
@@ -1980,7 +1993,7 @@ export const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => useGlobalStore.getState().setInfoPanelOpen(false)}
-                className="p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                className="p-1 md:p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
                 title="Collapse Scientific Panel"
                 aria-label="Collapse Scientific Panel"
                 aria-expanded={infoPanelOpen}

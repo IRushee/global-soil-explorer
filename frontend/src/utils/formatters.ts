@@ -1,5 +1,18 @@
 import { SoilObservation } from '../types'
 
+/** Safely copy text to clipboard without leaving an unhandled Promise rejection when denied. */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+    return false
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Format signed latitude/longitude cleanly as signed decimals or hemisphere-aware DMS. */
 export function formatCoordinatePair(
   latitude: number,

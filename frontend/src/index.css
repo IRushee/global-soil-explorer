@@ -98,7 +98,8 @@
 
 .high-contrast button,
 .high-contrast select,
-.high-contrast input {
+.high-contrast input,
+.high-contrast textarea {
   border-color: #ffffff;
 }
 
