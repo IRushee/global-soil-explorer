@@ -17,7 +17,7 @@ import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import { SearchBox } from '../components/SearchAndNavigation'
-import { BASEMAPS, MapLibreRenderer } from '../map/wrapper'
+import { BASEMAPS, expandBasemapTileUrls, MapLibreRenderer } from '../map/wrapper'
 import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import { MeasureDrawPanel } from '../components/MeasureDrawPanel'
@@ -435,6 +435,11 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
 
     // Verify all 5 basemaps are registered across regions and switch visibility cleanly
     expect(BASEMAPS.map((b) => b.id)).toEqual(['satellite', 'streets', 'terrain', 'light', 'dark'])
+    expect(expandBasemapTileUrls(BASEMAPS[0].url)).toEqual([
+      BASEMAPS[0].url,
+      BASEMAPS[0].url.replace('server.arcgisonline.com/', 'services.arcgisonline.com/'),
+    ])
+    expect(expandBasemapTileUrls(BASEMAPS[1].url)).toEqual([BASEMAPS[1].url])
     expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual([
       'satellite',
       'terrain',

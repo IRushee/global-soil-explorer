@@ -80,7 +80,7 @@ const BASEMAP_LABEL_OVERLAYS: Record<
   places: {
     id: 'labels-places',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-    maxZoom: 16,
+    maxZoom: 18,
     basemaps: ['satellite', 'terrain'],
   },
   light: {
@@ -97,6 +97,14 @@ const BASEMAP_LABEL_OVERLAYS: Record<
   },
 }
 
+/** Expand single Esri ArcGIS hostname into dual mirror origins to double browser HTTP/1.1 sockets. */
+export function expandBasemapTileUrls(rawUrl: string): string[] {
+  if (rawUrl.includes('server.arcgisonline.com/')) {
+    return [rawUrl, rawUrl.replace('server.arcgisonline.com/', 'services.arcgisonline.com/')]
+  }
+  return [rawUrl]
+}
+
 const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => {
   const sources: Record<string, any> = {}
   const layers: any[] = []
@@ -104,7 +112,7 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
   basemaps.forEach((basemap) => {
     sources[`${basemap.id}-tiles`] = {
       type: basemap.type,
-      tiles: [basemap.url],
+      tiles: expandBasemapTileUrls(basemap.url),
       tileSize: basemap.tileSize,
       maxzoom: basemap.maxZoom,
       attribution: basemap.attribution,
@@ -118,13 +126,16 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
       layout: {
         visibility: basemap.id === activeId ? 'visible' : 'none',
       },
+      paint: {
+        'raster-fade-duration': 120,
+      },
     })
   })
 
   Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
     sources[`${lbl.id}-tiles`] = {
       type: 'raster',
-      tiles: [lbl.url],
+      tiles: expandBasemapTileUrls(lbl.url),
       tileSize: 256,
       maxzoom: lbl.maxZoom,
     }
@@ -135,6 +146,9 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
       minzoom: 0,
       layout: {
         visibility: lbl.basemaps.includes(activeId) ? 'visible' : 'none',
+      },
+      paint: {
+        'raster-fade-duration': 120,
       },
     })
   })
@@ -324,7 +338,7 @@ export class MapLibreRenderer implements MapRenderer {
       const initialZoom = Math.max(options.zoom ?? activeMinZoom, activeMinZoom)
 
       if (typeof maplibregl.setMaxParallelImageRequests === 'function') {
-        maplibregl.setMaxParallelImageRequests(16)
+        maplibregl.setMaxParallelImageRequests(24)
       }
 
       this.mapInstance = new maplibregl.Map({
@@ -336,10 +350,10 @@ export class MapLibreRenderer implements MapRenderer {
         maxBounds: isGlobal ? undefined : bounds,
         renderWorldCopies: isGlobal && this.projection !== 'globe',
         attributionControl: { compact: true },
-        maxTileCacheSize: 1024,
-        fadeDuration: 0,
+        maxTileCacheSize: 2048,
+        fadeDuration: 120,
         refreshExpiredTiles: false,
-        cancelPendingTileRequestsWhileZooming: true,
+        cancelPendingTileRequestsWhileZooming: false,
         crossSourceCollisions: false,
         trackResize: true,
       })
