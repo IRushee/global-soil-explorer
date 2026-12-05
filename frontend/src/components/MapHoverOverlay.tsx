@@ -251,8 +251,8 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
         </span>
         <span className="hidden sm:inline text-theme-border">|</span>
         <span className="hidden sm:inline">{scaleString}</span>
-        <span className="hidden sm:inline text-theme-border">|</span>
-        <span className="hidden sm:inline" title={`Canvas: ${mapProjection === 'globe' ? '3D Globe (WGS84)' : projection} · Source grid: EPSG:4326`}>
+        <span className="hidden lg:inline text-theme-border">|</span>
+        <span className="hidden lg:inline" title={`Canvas: ${mapProjection === 'globe' ? '3D Globe (WGS84)' : projection} · Source grid: EPSG:4326`}>
           {mapProjection === 'globe' ? '3D Globe (WGS84)' : `${projection} (Mercator)`}
         </span>
       </div>
