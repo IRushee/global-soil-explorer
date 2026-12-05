@@ -18,11 +18,11 @@ import {
   observationToGeoJson,
 } from '../utils/formatters'
 import { observationToKml, shapesToGeoJson } from '../utils/gisFormats'
+import { polylineLengthKm, sphericalPolygonAreaSqM, expandBoxCorners } from '../utils/gisMath'
 import { SearchBox } from '../components/SearchAndNavigation'
 import { BrandLogo } from '../components/BrandLogo'
 import { MapHoverOverlay } from '../components/MapHoverOverlay'
 import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
-import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import {
   Database,
   Bookmark as BookmarkIcon,
@@ -54,7 +54,9 @@ import {
   Check,
   LocateFixed,
   Tag,
-  PencilRuler,
+  Ruler,
+  BarChart3,
+  Upload,
 } from 'lucide-react'
 
 const ObservationSummary = lazy(() =>
@@ -75,8 +77,14 @@ const BookmarksPanel = lazy(() =>
 const LayerLegendPanel = lazy(() =>
   import('../components/LayerLegendPanel').then((m) => ({ default: m.LayerLegendPanel }))
 )
-const GisToolsPanel = lazy(() =>
-  import('../components/GisToolsPanel').then((m) => ({ default: m.GisToolsPanel }))
+const MeasureDrawPanel = lazy(() =>
+  import('../components/MeasureDrawPanel').then((m) => ({ default: m.MeasureDrawPanel }))
+)
+const SoilAnalysisPanel = lazy(() =>
+  import('../components/SoilAnalysisPanel').then((m) => ({ default: m.SoilAnalysisPanel }))
+)
+const DataConnectPanel = lazy(() =>
+  import('../components/DataConnectPanel').then((m) => ({ default: m.DataConnectPanel }))
 )
 
 // Basemap Metadata
@@ -344,9 +352,11 @@ export const AppShell: React.FC = () => {
   const [isResizingRight, setIsResizingRight] = useState(false)
 
   // Active dock tab ("Explorer" matches the sidebar tab label)
-  const [activeTab, setActiveTab] = useState<'data' | 'tools' | 'workspace' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'data' | 'measure' | 'analyze' | 'import' | 'workspace' | 'settings'>(() => {
     const saved = localStorage.getItem('gse_active_tab')
-    return saved === 'tools' || saved === 'workspace' || saved === 'settings' ? saved : 'data'
+    return saved === 'measure' || saved === 'analyze' || saved === 'import' || saved === 'workspace' || saved === 'settings'
+      ? saved
+      : 'data'
   })
 
   // Popover states
@@ -987,7 +997,7 @@ export const AppShell: React.FC = () => {
     }
   }, [])
 
-  const handleTabClick = useCallback((tab: 'data' | 'tools' | 'workspace' | 'settings') => {
+  const handleTabClick = useCallback((tab: 'data' | 'measure' | 'analyze' | 'import' | 'workspace' | 'settings') => {
     const store = useGlobalStore.getState()
     if (store.sidebarOpen && activeTab === tab) {
       store.setSidebarOpen(false)
@@ -1516,16 +1526,25 @@ export const AppShell: React.FC = () => {
             <Suspense fallback={PanelLazyFallback}>
               <LayerLegendPanel />
             </Suspense>
-
-            {/* Zonal Statistics */}
-            <ZonalStatsCard />
           </div>
         )
       }
-      case 'tools':
+      case 'measure':
         return (
           <Suspense fallback={PanelLazyFallback}>
-            <GisToolsPanel />
+            <MeasureDrawPanel />
+          </Suspense>
+        )
+      case 'analyze':
+        return (
+          <Suspense fallback={PanelLazyFallback}>
+            <SoilAnalysisPanel />
+          </Suspense>
+        )
+      case 'import':
+        return (
+          <Suspense fallback={PanelLazyFallback}>
+            <DataConnectPanel />
           </Suspense>
         )
       case 'workspace':
@@ -1852,7 +1871,9 @@ export const AppShell: React.FC = () => {
               <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
                 <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
                   {activeTab === 'data' && 'Explorer'}
-                  {activeTab === 'tools' && 'GIS Tools'}
+                  {activeTab === 'measure' && 'Measure & Draw'}
+                  {activeTab === 'analyze' && 'Soil Analysis'}
+                  {activeTab === 'import' && 'Import & API'}
                   {activeTab === 'workspace' && 'Workspace'}
                   {activeTab === 'settings' && 'Settings'}
                 </span>
@@ -1942,54 +1963,6 @@ export const AppShell: React.FC = () => {
                 </>
               )}
 
-              <button
-                type="button"
-                onClick={handleToggleBookmark}
-                disabled={!selectedCoordinate}
-                className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                  selectedCoordinate
-                    ? isCurrentBookmarked
-                      ? 'text-teal-700 bg-teal-500/15 dark:text-teal-300 cursor-pointer'
-                      : 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                    : 'text-theme-text-muted opacity-30 cursor-not-allowed'
-                }`}
-                title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
-                aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
-                aria-pressed={isCurrentBookmarked}
-              >
-                <BookmarkIcon className={`w-4 h-4 stroke-[2] ${isCurrentBookmarked ? 'fill-current' : ''}`} />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopyCoordinates}
-                disabled={!selectedCoordinate}
-                className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                  selectedCoordinate
-                    ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                    : 'text-theme-text-muted opacity-30 cursor-not-allowed'
-                }`}
-                title="Copy Coordinates"
-                aria-label="Copy Coordinates"
-              >
-                <Copy className="w-4 h-4 stroke-[2]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleShareObservation}
-                disabled={!activeObservation}
-                className={`p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                  activeObservation
-                    ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                    : 'text-theme-text-muted opacity-30 cursor-not-allowed'
-                }`}
-                title="Share Observation Link"
-                aria-label="Share Observation Link"
-              >
-                <Share2 className="w-4 h-4 stroke-[2]" />
-              </button>
-
               {selectedCoordinate && (
                 <button
                   type="button"
@@ -2017,10 +1990,42 @@ export const AppShell: React.FC = () => {
             </div>
           </div>
 
-          {/* Export & Compare Action Bar */}
+          {/* Export & Site Actions Bar */}
           {activeObservation && (
             <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex items-center justify-between gap-2 shrink-0 select-none">
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={handleToggleBookmark}
+                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    isCurrentBookmarked
+                      ? 'bg-teal-500/15 border-teal-500/40 text-teal-800 dark:text-teal-300'
+                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                  }`}
+                  title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
+                  aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
+                  aria-pressed={isCurrentBookmarked}
+                >
+                  <BookmarkIcon className={`w-3.5 h-3.5 ${isCurrentBookmarked ? 'fill-current' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyCoordinates}
+                  className="p-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted hover:text-theme-text cursor-pointer"
+                  title="Copy Coordinates"
+                  aria-label="Copy Coordinates"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareObservation}
+                  className="p-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted hover:text-theme-text cursor-pointer"
+                  title="Share Observation Link"
+                  aria-label="Share Observation Link"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={handleTogglePinSite}
@@ -2035,20 +2040,15 @@ export const AppShell: React.FC = () => {
                   {isActiveSitePinned ? (
                     <>
                       <PinOff className="w-3 h-3" />
-                      <span>Unpin Site A</span>
+                      <span>Unpin</span>
                     </>
                   ) : (
                     <>
                       <Pin className="w-3 h-3" />
-                      <span>{pinnedObservation ? 'Replace Site A' : 'Pin Site A'}</span>
+                      <span>{pinnedObservation ? 'Site A' : 'Pin'}</span>
                     </>
                   )}
                 </button>
-                {pinnedObservation && !isActiveSitePinned && (
-                  <span className="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 text-[10px] font-mono font-bold shrink-0">
-                    Site A Ready
-                  </span>
-                )}
               </div>
 
               {/* Export Menu */}
@@ -2182,18 +2182,50 @@ export const AppShell: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => handleTabClick('tools')}
-            aria-label="GIS Tools"
-            aria-pressed={sidebarOpen && activeTab === 'tools'}
-            aria-expanded={sidebarOpen && activeTab === 'tools'}
+            onClick={() => handleTabClick('measure')}
+            aria-label="Measure & Draw"
+            aria-pressed={sidebarOpen && activeTab === 'measure'}
+            aria-expanded={sidebarOpen && activeTab === 'measure'}
             className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
-              sidebarOpen && activeTab === 'tools'
+              sidebarOpen && activeTab === 'measure'
                 ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                 : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
             }`}
-            title="GIS & Analysis Tools"
+            title="Measure & Draw"
           >
-            <PencilRuler className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            <Ruler className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick('analyze')}
+            aria-label="Soil Analysis"
+            aria-pressed={sidebarOpen && activeTab === 'analyze'}
+            aria-expanded={sidebarOpen && activeTab === 'analyze'}
+            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              sidebarOpen && activeTab === 'analyze'
+                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+            }`}
+            title="Soil Analysis"
+          >
+            <BarChart3 className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleTabClick('import')}
+            aria-label="Import & API"
+            aria-pressed={sidebarOpen && activeTab === 'import'}
+            aria-expanded={sidebarOpen && activeTab === 'import'}
+            className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              sidebarOpen && activeTab === 'import'
+                ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+            }`}
+            title="Import & GIS API"
+          >
+            <Upload className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
           </button>
 
           <button
@@ -2448,6 +2480,55 @@ export const AppShell: React.FC = () => {
         {/* Isolated Map Status Bar + Hover Tooltip */}
         <MapHoverOverlay mapReadyGen={mapReadyGen} />
       </div>
+
+      {/* Floating Active Drawing HUD Pill */}
+      {mapToolMode !== 'inspect' && (
+        <div
+          role="region"
+          aria-label="Active Drawing Tool HUD"
+          className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
+        >
+          <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
+          <span className="font-bold text-theme-text capitalize">{mapToolMode.replace('-', ' ')}</span>
+          <span className="font-mono text-theme-text-muted">
+            {mapToolMode === 'aoi-box' && toolVertices.length >= 2
+              ? `${(sphericalPolygonAreaSqM(expandBoxCorners(toolVertices)) / 1e6).toFixed(2)} km²`
+              : mapToolMode === 'measure-area' && toolVertices.length >= 3
+                ? `${(sphericalPolygonAreaSqM(toolVertices) / 10000).toFixed(1)} ha`
+                : toolVertices.length >= 2
+                  ? `${polylineLengthKm(toolVertices).toFixed(2)} km`
+                  : `${toolVertices.length} pt${toolVertices.length === 1 ? '' : 's'}`}
+          </span>
+          {toolVertices.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setToolVertices(toolVertices.slice(0, -1))}
+                className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  useGlobalStore.getState().clearToolVertices()
+                  scientificRenderingEngine.setToolsGeoJson({ type: 'FeatureCollection', features: [] })
+                }}
+                className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
+              >
+                Clear
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => useGlobalStore.getState().setMapToolMode('inspect')}
+            className="px-2 py-0.5 rounded-full bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 text-[10.5px] font-bold cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      )}
 
       {/* Floating Toast Notification Overlay */}
       {toast && (

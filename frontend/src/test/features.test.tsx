@@ -20,7 +20,9 @@ import { SearchBox } from '../components/SearchAndNavigation'
 import { BASEMAPS, MapLibreRenderer } from '../map/wrapper'
 import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
-import { GisToolsPanel } from '../components/GisToolsPanel'
+import { MeasureDrawPanel } from '../components/MeasureDrawPanel'
+import { SoilAnalysisPanel } from '../components/SoilAnalysisPanel'
+import { DataConnectPanel } from '../components/DataConnectPanel'
 import { haversineKm, polylineLengthKm, sampleLinePoints, samplePolygonGrid, sphericalPolygonAreaSqM } from '../utils/gisMath'
 import { observationToKml, parseGisText, parseGpsCsv, recordsToCsv, shapesToGeoJson, shapesToKml, shapeToWkt } from '../utils/gisFormats'
 import { computeProfileAnalytics, computeSocStockTHA } from '../utils/soilIndices'
@@ -692,15 +694,20 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(computeProfileAnalytics(SAMPLE_OBS.profiles[0]).constraints.some((c) => c.id === 'shallow')).toBe(true)
   })
 
-  test('GisToolsPanel switches modes and plots pasted WKT polygon area', () => {
-    render(<GisToolsPanel />)
+  test('Separated MeasureDrawPanel, DataConnectPanel, and SoilAnalysisPanel share GIS geometry via store', () => {
+    render(<MeasureDrawPanel />)
     fireEvent.click(screen.getByRole('radio', { name: 'Area' }))
     expect(useGlobalStore.getState().mapToolMode).toBe('measure-area')
 
+    render(<DataConnectPanel />)
     const input = screen.getByLabelText(/Paste GeoJSON, KML, WKT, or CSV/i)
     fireEvent.change(input, { target: { value: 'POLYGON ((0 0, 0.1 0, 0.1 0.1, 0 0.1, 0 0))' } })
     fireEvent.click(screen.getByRole('button', { name: /Plot on Map/i }))
     expect(screen.getByText(/Loaded 1 GIS feature/i)).toBeInTheDocument()
-    expect(screen.getByText(/km²/)).toBeInTheDocument()
+    expect(screen.getAllByText(/km²/).length).toBeGreaterThan(0)
+
+    render(<SoilAnalysisPanel />)
+    expect(screen.getByRole('button', { name: /Analyze Active Polygon/i })).toBeInTheDocument()
+    expect(screen.getByText(/Zonal Statistics/i)).toBeInTheDocument()
   })
 })

@@ -148,3 +148,15 @@ export function samplePolygonGrid(ring: Coordinate[], maxSamples = 16): Coordina
   }
   return candidates.slice(0, maxSamples)
 }
+
+/** Expand 2 opposite corners into a 4-vertex closed rectangle ring. */
+export function expandBoxCorners(vertices: Coordinate[]): Coordinate[] {
+  if (vertices.length < 2) return vertices
+  const [a, b] = vertices
+  return [
+    { latitude: a.latitude, longitude: a.longitude },
+    { latitude: a.latitude, longitude: b.longitude },
+    { latitude: b.latitude, longitude: b.longitude },
+    { latitude: b.latitude, longitude: a.longitude },
+  ]
+}

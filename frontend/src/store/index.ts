@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { Coordinate, SoilObservation, StudyArea, OverlayLayer, MapToolMode } from '../types'
+import type { CsvCoordinateRow, GisShape } from '../utils/gisFormats'
 import { configService } from '../services/config'
 import { studyAreaRegistry } from '../services/studyArea'
 
@@ -23,6 +24,8 @@ export interface MapSlice {
   overlays: OverlayLayer[]
   mapToolMode: MapToolMode
   toolVertices: Coordinate[]
+  importedShapes: GisShape[]
+  importedCsvPoints: CsvCoordinateRow[]
   layerValueFilters: Record<string, LayerValueFilter>
   setCenter: (center: [number, number]) => void
   setZoom: (zoom: number) => void
@@ -34,6 +37,8 @@ export interface MapSlice {
   setToolVertices: (vertices: Coordinate[]) => void
   addToolVertex: (vertex: Coordinate) => void
   clearToolVertices: () => void
+  setImportedShapes: (shapes: GisShape[]) => void
+  setImportedCsvPoints: (rows: CsvCoordinateRow[]) => void
   setLayerValueFilter: (layerId: string, min: number | null, max: number | null) => void
 }
 
@@ -156,6 +161,8 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   overlays: [],
   mapToolMode: 'inspect',
   toolVertices: [],
+  importedShapes: [],
+  importedCsvPoints: [],
   layerValueFilters: {},
   setCenter: (center) => set({ center }),
   setZoom: (zoom) => set({ zoom }),
@@ -181,6 +188,8 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   setToolVertices: (toolVertices) => set({ toolVertices }),
   addToolVertex: (vertex) => set((state) => ({ toolVertices: [...state.toolVertices, vertex] })),
   clearToolVertices: () => set({ toolVertices: [] }),
+  setImportedShapes: (importedShapes) => set({ importedShapes }),
+  setImportedCsvPoints: (importedCsvPoints) => set({ importedCsvPoints }),
   setLayerValueFilter: (layerId, min, max) =>
     set((state) => {
       const next = { ...state.layerValueFilters }

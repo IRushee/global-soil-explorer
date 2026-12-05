@@ -1,4 +1,5 @@
-import { Coordinate, SoilObservation } from '../types'
+import { Coordinate, MapToolMode, SoilObservation } from '../types'
+import { expandBoxCorners } from './gisMath'
 
 export type GisShape =
   | { kind: 'point'; name?: string; coordinates: [Coordinate] }
@@ -305,6 +306,31 @@ export function downloadTextFile(content: string, filename: string, mimeType: st
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
+}
+
+/** Build normalized active shapes from interactive vertices or imported shapes. */
+export function buildActiveToolShapes(
+  mode: MapToolMode,
+  vertices: Coordinate[],
+  imported: GisShape[]
+): GisShape[] {
+  if (vertices.length === 0) return imported
+  if (mode === 'aoi-box' && vertices.length >= 2) {
+    return [{ kind: 'polygon', name: 'Box AOI', coordinates: expandBoxCorners(vertices) }]
+  }
+  if (mode === 'measure-area' && vertices.length >= 3) {
+    return [{ kind: 'polygon', name: 'Measured Area', coordinates: vertices }]
+  }
+  if (vertices.length >= 2) {
+    return [
+      {
+        kind: 'line',
+        name: mode === 'transect' ? 'Soil Transect' : 'Measured Line',
+        coordinates: vertices,
+      },
+    ]
+  }
+  return [{ kind: 'point', name: 'Vertex 1', coordinates: [vertices[0]] }]
 }
 
 /** Export generic tabular rows (transect / enriched batch GPS) to formula-safe CSV. */

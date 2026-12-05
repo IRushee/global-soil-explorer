@@ -1,4 +1,4 @@
-import { SoilLayer, SoilProfile } from '../types'
+import { SoilLayer, SoilObservation, SoilProfile } from '../types'
 
 export interface SoilConstraintFlag {
   id: string
@@ -90,4 +90,27 @@ export function computeProfileAnalytics(profile?: SoilProfile | null): ProfileAn
   }
 
   return { socStock30CmTHA, socStockProfileTHA, profileDepthCm, constraints }
+}
+
+const HORIZON_MAP: Record<string, number> = { D1: 0, D2: 1, D3: 2, D4: 3, D5: 4, D6: 5, D7: 6 }
+
+/** Extract flat key metrics for a SoilObservation at the requested horizon ID (D1..D7). */
+export function extractObsHorizonSummary(obs: SoilObservation | null, horizonId: string) {
+  const dom = obs?.profiles?.[0]
+  const layers = dom?.layers || []
+  const idx = HORIZON_MAP[horizonId] ?? 0
+  const layer = layers[idx] || layers[0]
+  return {
+    smuId:
+      obs?.metadata?.reference_identifiers?.find(([k]) => k === 'SMU_ID' || k === 'HWSD2_SMU_ID')?.[1] ?? '',
+    wrb: dom?.classification?.class_name || 'NoData / Water',
+    texture: layer?.texture?.usda_texture_description || '',
+    ph: layer?.measurements?.chemical?.ph ?? null,
+    oc: layer?.measurements?.chemical?.organic_carbon ?? null,
+    clay: layer?.measurements?.physical?.clay ?? null,
+    sand: layer?.measurements?.physical?.sand ?? null,
+    bd: layer?.measurements?.physical?.bulk_density ?? null,
+    awc: layer?.measurements?.hydraulic?.available_water_capacity ?? null,
+    soc30: computeSocStockTHA(layers, 30),
+  }
 }
