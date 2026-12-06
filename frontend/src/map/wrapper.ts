@@ -47,22 +47,205 @@ export const BASEMAPS: BasemapDefinition[] = [
   },
 ]
 
-const BASEMAP_LABEL_OVERLAYS: Record<
-  string,
-  { id: string; url: string; maxZoom: number; basemaps: string[] }
-> = {
-  googleLabels: {
-    id: 'labels-google',
-    url: 'https://mt0.google.com/vt/lyrs=h&x={x}&y={y}&z={z}',
-    maxZoom: 18,
-    basemaps: ['google'],
-  },
-  places: {
-    id: 'labels-places',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-    maxZoom: 18,
-    basemaps: ['esri'],
-  },
+const VECTOR_LABEL_BASEMAPS = new Set(['esri', 'google'])
+const VECTOR_LABEL_SOURCE_ID = 'labels-vector-tiles'
+const VECTOR_LABEL_LAYER_IDS = [
+  'labels-boundary-state',
+  'labels-boundary-country',
+  'labels-water',
+  'labels-places-minor',
+  'labels-places-state',
+  'labels-places-city',
+  'labels-places-capital',
+  'labels-places-country',
+] as const
+
+const LABEL_NAME_FIELD: any = [
+  'coalesce',
+  ['get', 'name:en'],
+  ['get', 'name_en'],
+  ['get', 'name:latin'],
+  ['get', 'name'],
+]
+
+function buildVectorLabelLayers(visible: boolean): any[] {
+  const visibility = visible ? 'visible' : 'none'
+  const halo = 'rgba(8, 13, 24, 0.88)'
+  return [
+    {
+      id: 'labels-boundary-state',
+      type: 'line',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'boundary',
+      minzoom: 4,
+      filter: [
+        'all',
+        ['>=', ['get', 'admin_level'], 3],
+        ['<=', ['get', 'admin_level'], 4],
+        ['!=', ['get', 'maritime'], 1],
+      ],
+      layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': 'rgba(255, 255, 255, 0.36)',
+        'line-dasharray': [2, 2],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 10, 1.2],
+      },
+    },
+    {
+      id: 'labels-boundary-country',
+      type: 'line',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'boundary',
+      minzoom: 0,
+      filter: [
+        'all',
+        ['==', ['get', 'admin_level'], 2],
+        ['!=', ['get', 'maritime'], 1],
+      ],
+      layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': 'rgba(255, 255, 255, 0.72)',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.7, 6, 1.3, 12, 2],
+      },
+    },
+    {
+      id: 'labels-water',
+      type: 'symbol',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'water_name',
+      minzoom: 1,
+      filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false],
+      layout: {
+        visibility,
+        'text-field': LABEL_NAME_FIELD,
+        'text-font': ['Noto Sans Italic'],
+        'text-letter-spacing': 0.14,
+        'text-max-width': 7,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 6, 13],
+      },
+      paint: {
+        'text-color': '#bae6fd',
+        'text-halo-color': 'rgba(6, 20, 36, 0.85)',
+        'text-halo-width': 1.2,
+      },
+    },
+    {
+      id: 'labels-places-minor',
+      type: 'symbol',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'place',
+      minzoom: 7,
+      filter: ['in', ['get', 'class'], ['literal', ['town', 'village', 'suburb']]],
+      layout: {
+        visibility,
+        'text-field': LABEL_NAME_FIELD,
+        'text-font': ['Noto Sans Regular'],
+        'text-max-width': 8,
+        'text-padding': 6,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 7, 10.5, 13, 13.5],
+      },
+      paint: {
+        'text-color': '#f1f5f9',
+        'text-halo-color': halo,
+        'text-halo-width': 1.3,
+        'text-halo-blur': 0.4,
+      },
+    },
+    {
+      id: 'labels-places-state',
+      type: 'symbol',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'place',
+      minzoom: 4,
+      maxzoom: 9,
+      filter: ['==', ['get', 'class'], 'state'],
+      layout: {
+        visibility,
+        'text-field': LABEL_NAME_FIELD,
+        'text-font': ['Noto Sans Italic'],
+        'text-transform': 'uppercase',
+        'text-letter-spacing': 0.16,
+        'text-max-width': 8,
+        'text-padding': 8,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10, 8, 13],
+      },
+      paint: {
+        'text-color': 'rgba(226, 232, 240, 0.9)',
+        'text-halo-color': halo,
+        'text-halo-width': 1.3,
+        'text-halo-blur': 0.5,
+      },
+    },
+    {
+      id: 'labels-places-city',
+      type: 'symbol',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'place',
+      minzoom: 3,
+      filter: ['all', ['==', ['get', 'class'], 'city'], ['!=', ['get', 'capital'], 2]],
+      layout: {
+        visibility,
+        'text-field': LABEL_NAME_FIELD,
+        'text-font': ['Noto Sans Regular'],
+        'text-max-width': 8,
+        'text-padding': 6,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 3, 10.5, 7, 13, 12, 16.5],
+      },
+      paint: {
+        'text-color': '#ffffff',
+        'text-halo-color': halo,
+        'text-halo-width': 1.5,
+        'text-halo-blur': 0.4,
+      },
+    },
+    {
+      id: 'labels-places-capital',
+      type: 'symbol',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'place',
+      minzoom: 2,
+      filter: ['all', ['==', ['get', 'class'], 'city'], ['==', ['get', 'capital'], 2]],
+      layout: {
+        visibility,
+        'text-field': LABEL_NAME_FIELD,
+        'text-font': ['Noto Sans Bold'],
+        'text-max-width': 8,
+        'text-padding': 6,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 2, 11, 7, 14.5, 12, 18],
+      },
+      paint: {
+        'text-color': '#ffffff',
+        'text-halo-color': halo,
+        'text-halo-width': 1.7,
+        'text-halo-blur': 0.4,
+      },
+    },
+    {
+      id: 'labels-places-country',
+      type: 'symbol',
+      source: VECTOR_LABEL_SOURCE_ID,
+      'source-layer': 'place',
+      minzoom: 1,
+      maxzoom: 8,
+      filter: ['==', ['get', 'class'], 'country'],
+      layout: {
+        visibility,
+        'text-field': LABEL_NAME_FIELD,
+        'text-font': ['Noto Sans Bold'],
+        'text-transform': 'uppercase',
+        'text-letter-spacing': 0.1,
+        'text-max-width': 7,
+        'text-padding': 6,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 4, 13.5, 7, 15.5],
+      },
+      paint: {
+        'text-color': '#ffffff',
+        'text-halo-color': halo,
+        'text-halo-width': 1.6,
+        'text-halo-blur': 0.4,
+      },
+    },
+  ]
 }
 
 /** Normalize current or legacy basemap IDs onto the active ['esri', 'osm', 'google'] catalog. */
@@ -295,29 +478,15 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
     })
   })
 
-  Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
-    sources[`${lbl.id}-tiles`] = {
-      type: 'raster',
-      tiles: expandBasemapTileUrls(lbl.url),
-      tileSize: 256,
-      maxzoom: lbl.maxZoom,
-    }
-    layers.push({
-      id: `${lbl.id}-layer`,
-      type: 'raster',
-      source: `${lbl.id}-tiles`,
-      minzoom: 0,
-      layout: {
-        visibility: lbl.basemaps.includes(activeId) ? 'visible' : 'none',
-      },
-      paint: {
-        'raster-fade-duration': 0,
-      },
-    })
-  })
+  sources[VECTOR_LABEL_SOURCE_ID] = {
+    type: 'vector',
+    url: 'https://tiles.openfreemap.org/planet',
+  }
+  layers.push(...buildVectorLabelLayers(VECTOR_LABEL_BASEMAPS.has(activeId)))
 
   return {
     version: 8,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources,
     layers,
   }
@@ -480,10 +649,9 @@ export class MapLibreRenderer implements MapRenderer {
 
   private syncBasemapLabels(): void {
     if (!this.mapInstance || typeof this.mapInstance.getLayer !== 'function') return
-    Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
-      const layerId = `${lbl.id}-layer`
+    const shouldShow = this.basemapLabels && VECTOR_LABEL_BASEMAPS.has(this.activeBasemap)
+    VECTOR_LABEL_LAYER_IDS.forEach((layerId) => {
       if (this.mapInstance!.getLayer(layerId)) {
-        const shouldShow = this.basemapLabels && lbl.basemaps.includes(this.activeBasemap)
         this.mapInstance!.setLayoutProperty(layerId, 'visibility', shouldShow ? 'visible' : 'none')
       }
     })
@@ -539,7 +707,7 @@ export class MapLibreRenderer implements MapRenderer {
         renderWorldCopies: isGlobal && this.projection !== 'globe',
         attributionControl: { compact: true },
         maxTileCacheSize: 2048,
-        fadeDuration: 0,
+        fadeDuration: 120,
         refreshExpiredTiles: false,
         cancelPendingTileRequestsWhileZooming: true,
         crossSourceCollisions: false,
@@ -802,14 +970,11 @@ export class MapLibreRenderer implements MapRenderer {
 
     // Ensure the incoming base pyramid & detail layer sit above the temporary outgoing fallback
     if (canKeepOldUntilIdle && typeof this.mapInstance.moveLayer === 'function') {
-      const firstLabel = Object.values(BASEMAP_LABEL_OVERLAYS).find((lbl) =>
-        this.mapInstance!.getLayer(`${lbl.id}-layer`)
-      )
-      const beforeId = firstLabel ? `${firstLabel.id}-layer` : undefined
+      const firstLabel = VECTOR_LABEL_LAYER_IDS.find((id) => this.mapInstance!.getLayer(id))
       if (this.mapInstance.getLayer(nextBaseId)) {
-        this.mapInstance.moveLayer(nextBaseId, beforeId)
+        this.mapInstance.moveLayer(nextBaseId, firstLabel)
       }
-      this.mapInstance.moveLayer(nextLayerId, beforeId)
+      this.mapInstance.moveLayer(nextLayerId, firstLabel)
     }
 
     this.syncBasemapLabels()
@@ -959,9 +1124,8 @@ export class MapLibreRenderer implements MapRenderer {
         this.mapInstance!.moveLayer(id)
       }
     })
-    // Keep basemap place/border labels above soil overlays so geographic context stays legible
-    Object.values(BASEMAP_LABEL_OVERLAYS).forEach((lbl) => {
-      const layerId = `${lbl.id}-layer`
+    // Keep crisp vector boundaries & place labels above soil overlays so geographic context stays legible
+    VECTOR_LABEL_LAYER_IDS.forEach((layerId) => {
       if (this.mapInstance!.getLayer(layerId)) {
         this.mapInstance!.moveLayer(layerId)
       }
