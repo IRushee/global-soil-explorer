@@ -7,8 +7,21 @@ import { configService } from '../services/config'
 
 export const BASEMAPS: BasemapDefinition[] = [
   {
-    id: 'satellite',
-    name: 'Satellite',
+    id: 'google',
+    name: 'Google',
+    type: 'raster',
+    url: 'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 18,
+    attribution: 'Imagery &copy; Google',
+    maxZoomAdvertised: 19,
+    maxZoomObserved: 18,
+    providerLimitations: 'Google Satellite HTTP/2 sharded across mt0–mt3 with global zoom 18 land coverage and client-side WebGL overzooming up to zoom 22.',
+  },
+  {
+    id: 'esri',
+    name: 'ESRI',
     type: 'raster',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     tileSize: 256,
@@ -20,8 +33,8 @@ export const BASEMAPS: BasemapDefinition[] = [
     providerLimitations: 'Esri World Imagery native tiles terminate at zoom 16 in remote/global areas. Setting maxzoom: 16 enables client-side WebGL overzooming up to zoom 22 without fetching "Map data not yet available" placeholder tiles.',
   },
   {
-    id: 'streets',
-    name: 'Streets',
+    id: 'osm',
+    name: 'OSM',
     type: 'raster',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     tileSize: 256,
@@ -30,46 +43,7 @@ export const BASEMAPS: BasemapDefinition[] = [
     attribution: '&copy; OpenStreetMap contributors',
     maxZoomAdvertised: 19,
     maxZoomObserved: 19,
-    providerLimitations: 'OpenStreetMap provides global vector-derived raster tile coverage up to zoom 19. Zooming past zoom 19 triggers client-side overzooming seamlessly.',
-  },
-  {
-    id: 'terrain',
-    name: 'Terrain',
-    type: 'raster',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
-    tileSize: 256,
-    minZoom: 0,
-    maxZoom: 12,
-    attribution: 'Tiles &copy; Esri &mdash; Source: Esri',
-    maxZoomAdvertised: 12,
-    maxZoomObserved: 12,
-    providerLimitations: 'Esri World Shaded Relief native tiles terminate at zoom 12. Setting maxzoom: 12 enables client-side WebGL overzooming up to zoom 22 without fetching "Map data not yet available" placeholder tiles.',
-  },
-  {
-    id: 'light',
-    name: 'Light',
-    type: 'raster',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    tileSize: 256,
-    minZoom: 0,
-    maxZoom: 13,
-    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-    maxZoomAdvertised: 13,
-    maxZoomObserved: 13,
-    providerLimitations: 'Esri Light Gray Canvas native tiles terminate at zoom 13 in remote areas. Setting maxzoom: 13 enables smooth client-side overzooming without placeholder tiles.',
-  },
-  {
-    id: 'dark',
-    name: 'Dark',
-    type: 'raster',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    tileSize: 256,
-    minZoom: 0,
-    maxZoom: 13,
-    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-    maxZoomAdvertised: 13,
-    maxZoomObserved: 13,
-    providerLimitations: 'Esri Dark Gray Canvas native tiles terminate at zoom 13 in remote areas. Setting maxzoom: 13 enables smooth client-side overzooming without placeholder tiles.',
+    providerLimitations: 'OpenStreetMap provides HTTP/2 vector-derived street raster tile coverage up to zoom 19. Zooming past zoom 19 triggers client-side overzooming seamlessly.',
   },
 ]
 
@@ -77,28 +51,32 @@ const BASEMAP_LABEL_OVERLAYS: Record<
   string,
   { id: string; url: string; maxZoom: number; basemaps: string[] }
 > = {
+  googleLabels: {
+    id: 'labels-google',
+    url: 'https://mt0.google.com/vt/lyrs=h&x={x}&y={y}&z={z}',
+    maxZoom: 18,
+    basemaps: ['google'],
+  },
   places: {
     id: 'labels-places',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
     maxZoom: 18,
-    basemaps: ['satellite', 'terrain'],
-  },
-  light: {
-    id: 'labels-light',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-    maxZoom: 13,
-    basemaps: ['light'],
-  },
-  dark: {
-    id: 'labels-dark',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-    maxZoom: 13,
-    basemaps: ['dark'],
+    basemaps: ['esri'],
   },
 }
 
-/** Expand single Esri ArcGIS hostname into dual mirror origins to double browser HTTP/1.1 sockets. */
+/** Normalize current or legacy basemap IDs onto the active ['google', 'esri', 'osm'] catalog. */
+export function normalizeBasemapId(basemap?: string | null): 'google' | 'esri' | 'osm' {
+  if (basemap === 'esri' || basemap === 'satellite' || basemap === 'terrain') return 'esri'
+  if (basemap === 'osm' || basemap === 'streets' || basemap === 'light' || basemap === 'dark') return 'osm'
+  return 'google'
+}
+
+/** Expand single upstream tile hostnames into multi-origin shards for faster parallel streaming. */
 export function expandBasemapTileUrls(rawUrl: string): string[] {
+  if (rawUrl.includes('mt0.google.com/')) {
+    return ['mt0', 'mt1', 'mt2', 'mt3'].map((sub) => rawUrl.replace('mt0.google.com/', `${sub}.google.com/`))
+  }
   if (rawUrl.includes('server.arcgisonline.com/')) {
     return [rawUrl, rawUrl.replace('server.arcgisonline.com/', 'services.arcgisonline.com/')]
   }
@@ -285,7 +263,7 @@ export class MapLibreRenderer implements MapRenderer {
   private addedLayers: Map<string, OverlayLayer> = new Map()
   private layerOrder: string[] = []
   private projection: 'globe' | 'mercator' = 'mercator'
-  private activeBasemap: string = 'satellite'
+  private activeBasemap: string = 'google'
   private basemapLabels: boolean = true
   private layerFilters: Map<string, any[] | null> = new Map()
   private toolsGeoJson: any = { type: 'FeatureCollection', features: [] }
@@ -314,7 +292,9 @@ export class MapLibreRenderer implements MapRenderer {
     }
 
     this.projection = options.projection || 'mercator'
-    this.activeBasemap = typeof options.style === 'string' && options.style ? options.style : 'satellite'
+    this.activeBasemap = typeof options.style === 'string' && options.style
+      ? normalizeBasemapId(options.style)
+      : 'google'
     this.basemapLabels = options.showBasemapLabels !== false
     logger.info(`Initializing MapLibre GL on container: ${containerId}`, options)
 
@@ -326,8 +306,8 @@ export class MapLibreRenderer implements MapRenderer {
 
     try {
       const resolvedStyle = typeof options.style === 'string'
-        ? (BASEMAP_STYLES[options.style] || BASEMAP_STYLES['satellite'])
-        : (options.style || BASEMAP_STYLES['satellite'])
+        ? (BASEMAP_STYLES[this.activeBasemap] || BASEMAP_STYLES['google'])
+        : (options.style || BASEMAP_STYLES['google'])
 
       const bounds = options.maxBounds
       const isGlobal = bounds && bounds[0][0] <= -180 && bounds[1][0] >= 180
@@ -337,6 +317,9 @@ export class MapLibreRenderer implements MapRenderer {
       const activeMinZoom = this.projection === 'globe' ? 1.5 : mercatorFullHeightMinZoom
       const initialZoom = Math.max(options.zoom ?? activeMinZoom, activeMinZoom)
 
+      if (typeof maplibregl.setWorkerCount === 'function') {
+        maplibregl.setWorkerCount(4)
+      }
       if (typeof maplibregl.setMaxParallelImageRequests === 'function') {
         maplibregl.setMaxParallelImageRequests(24)
       }
@@ -558,21 +541,22 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   setBasemapStyle(basemap: string): void {
-    this.activeBasemap = basemap
+    const resolvedBasemap = normalizeBasemapId(basemap)
+    this.activeBasemap = resolvedBasemap
     if (!this.mapInstance) return
     if (!this.isMapReady) {
-      this.queue.push(() => this.setBasemapStyle(basemap))
+      this.queue.push(() => this.setBasemapStyle(resolvedBasemap))
       return
     }
-    logger.info(`Setting basemap style: ${basemap}`)
-    
+    logger.info(`Setting basemap style: ${resolvedBasemap}`)
+
     BASEMAPS.forEach((bm) => {
       const layerId = `${bm.id}-layer`
       if (this.mapInstance!.getLayer(layerId)) {
         this.mapInstance!.setLayoutProperty(
           layerId,
           'visibility',
-          bm.id === basemap ? 'visible' : 'none'
+          bm.id === resolvedBasemap ? 'visible' : 'none'
         )
       }
     })
@@ -652,9 +636,9 @@ export class MapLibreRenderer implements MapRenderer {
       center: [lon, lat],
       zoom: zoom !== undefined ? zoom : this.mapInstance.getZoom(),
       essential: true,
-      duration: 1100,
-      curve: 1.3,
-      easing: (t: number) => 1 - Math.pow(1 - t, 4),
+      duration: 600,
+      curve: 1.05,
+      easing: (t: number) => 1 - Math.pow(1 - t, 3),
     })
   }
 

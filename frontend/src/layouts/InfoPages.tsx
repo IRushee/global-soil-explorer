@@ -190,8 +190,8 @@ export const PrivacyPage: React.FC = () => (
           <code>nominatim.openstreetmap.org</code>) for optional place-name geocoding
         </li>
         <li>
-          <strong>Esri World Imagery / Shaded Relief &amp; OpenStreetMap</strong> for basemap imagery
-          tiles
+          <strong>Google Satellite, Esri World Imagery &amp; OpenStreetMap</strong> for basemap
+          imagery and cartographic tiles
         </li>
       </ul>
     </section>
@@ -297,7 +297,7 @@ export const AcknowledgementsPage: React.FC = () => (
           <strong>OpenStreetMap Contributors &amp; Komoot Photon</strong>: Worldwide street map tiles and open geocoding search.
         </li>
         <li>
-          <strong>Esri</strong>: World Imagery &amp; World Shaded Relief basemap tiles.
+          <strong>Google &amp; Esri</strong>: Satellite imagery and place label basemap tiles.
         </li>
       </ul>
     </section>

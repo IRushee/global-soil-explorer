@@ -17,7 +17,7 @@ import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import { SearchBox } from '../components/SearchAndNavigation'
-import { BASEMAPS, expandBasemapTileUrls, MapLibreRenderer } from '../map/wrapper'
+import { BASEMAPS, expandBasemapTileUrls, MapLibreRenderer, normalizeBasemapId } from '../map/wrapper'
 import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import { MeasureDrawPanel } from '../components/MeasureDrawPanel'
@@ -433,20 +433,23 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     renderer.setProjection('mercator')
     expect(setProjection).toHaveBeenCalledWith({ type: 'mercator' })
 
-    // Verify all 5 basemaps are registered across regions and switch visibility cleanly
-    expect(BASEMAPS.map((b) => b.id)).toEqual(['satellite', 'streets', 'terrain', 'light', 'dark'])
+    // Verify the 3 fast basemaps (Google, ESRI, OSM) are registered across regions and switch visibility cleanly
+    expect(BASEMAPS.map((b) => b.id)).toEqual(['google', 'esri', 'osm'])
     expect(expandBasemapTileUrls(BASEMAPS[0].url)).toEqual([
-      BASEMAPS[0].url,
-      BASEMAPS[0].url.replace('server.arcgisonline.com/', 'services.arcgisonline.com/'),
+      'mt0',
+      'mt1',
+      'mt2',
+      'mt3',
+    ].map((sub) => BASEMAPS[0].url.replace('mt0.google.com/', `${sub}.google.com/`)))
+    expect(expandBasemapTileUrls(BASEMAPS[1].url)).toEqual([
+      BASEMAPS[1].url,
+      BASEMAPS[1].url.replace('server.arcgisonline.com/', 'services.arcgisonline.com/'),
     ])
-    expect(expandBasemapTileUrls(BASEMAPS[1].url)).toEqual([BASEMAPS[1].url])
-    expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual([
-      'satellite',
-      'terrain',
-      'streets',
-      'light',
-      'dark',
-    ])
+    expect(expandBasemapTileUrls(BASEMAPS[2].url)).toEqual([BASEMAPS[2].url])
+    expect(normalizeBasemapId('satellite')).toBe('esri')
+    expect(normalizeBasemapId('streets')).toBe('osm')
+    expect(normalizeBasemapId('google')).toBe('google')
+    expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual(['google', 'esri', 'osm'])
     const setLayoutProperty = vi.fn()
     const easeTo = vi.fn()
     const flyTo = vi.fn()
@@ -458,9 +461,10 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       getZoom: vi.fn(() => 4),
       remove: vi.fn(),
     }
-    renderer.setBasemapStyle('dark')
-    expect(setLayoutProperty).toHaveBeenCalledWith('dark-layer', 'visibility', 'visible')
-    expect(setLayoutProperty).toHaveBeenCalledWith('satellite-layer', 'visibility', 'none')
+    renderer.setBasemapStyle('osm')
+    expect(setLayoutProperty).toHaveBeenCalledWith('osm-layer', 'visibility', 'visible')
+    expect(setLayoutProperty).toHaveBeenCalledWith('google-layer', 'visibility', 'none')
+    expect(setLayoutProperty).toHaveBeenCalledWith('esri-layer', 'visibility', 'none')
 
     // Smooth camera transitions (easeTo on zoom & flyTo without pushing map edges)
     renderer.setZoom(6)

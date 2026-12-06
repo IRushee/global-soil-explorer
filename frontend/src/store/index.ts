@@ -155,7 +155,7 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   // MapSlice
   center: [worldStudyAreaCenterLongitude(defaultStudyArea), worldStudyAreaCenterLatitude(defaultStudyArea)],
   zoom: defaultStudyArea.defaultZoom,
-  basemap: defaultStudyArea.availableBasemaps[0] || 'satellite',
+  basemap: defaultStudyArea.availableBasemaps[0] || 'google',
   basemapLabels: readStoredString('gse_basemap_labels', ['true', 'false'] as const, 'true') === 'true',
   mapProjection: readStoredString('gse_projection', ['globe', 'mercator'] as const, 'mercator'),
   overlays: [],

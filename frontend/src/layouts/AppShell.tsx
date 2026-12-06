@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { useTheme } from '../providers/ThemeProvider'
 import { scientificRenderingEngine } from '../map/renderingEngine'
+import { normalizeBasemapId } from '../map/wrapper'
 import { studyAreaRegistry } from '../services/studyArea'
 import { logger } from '../utils/logger'
 import { abortActiveObservationRequest, loadSoilObservationForCoordinate, soilApi } from '../api/client'
@@ -52,7 +53,7 @@ import {
   Compass,
   FileText,
   Globe,
-  Mountain,
+  Layers,
   Check,
   LocateFixed,
   Tag,
@@ -96,11 +97,9 @@ const BASEMAPS: Array<{
   desc: string
   Icon: React.ComponentType<{ className?: string }>
 }> = [
-  { id: 'satellite', name: 'Satellite', desc: 'Imagery', Icon: Globe },
-  { id: 'terrain', name: 'Terrain', desc: 'Relief', Icon: Mountain },
-  { id: 'streets', name: 'Streets', desc: 'OSM', Icon: MapIcon },
-  { id: 'light', name: 'Light', desc: 'Gray Base', Icon: Sun },
-  { id: 'dark', name: 'Dark', desc: 'Slate Base', Icon: Moon },
+  { id: 'google', name: 'Google', desc: 'Satellite', Icon: Globe },
+  { id: 'esri', name: 'ESRI', desc: 'World Imagery', Icon: Layers },
+  { id: 'osm', name: 'OSM', desc: 'OpenStreetMap', Icon: MapIcon },
 ]
 
 const HORIZON_IDS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'] as const
@@ -477,8 +476,8 @@ export const AppShell: React.FC = () => {
     }
 
     const savedBasemap = localStorage.getItem('gse_active_basemap')
-    if (savedBasemap && BASEMAPS.some((b) => b.id === savedBasemap)) {
-      store.setBasemap(savedBasemap)
+    if (savedBasemap) {
+      store.setBasemap(normalizeBasemapId(savedBasemap))
     }
 
     const isValidLat = (v: number) => Number.isFinite(v) && v >= -90 && v <= 90
@@ -1008,7 +1007,7 @@ export const AppShell: React.FC = () => {
     eventBus.dispatch('StudyAreaChanged', area)
 
     if (!area.availableBasemaps.includes(store.basemap)) {
-      const defaultBm = area.availableBasemaps[0] || 'satellite'
+      const defaultBm = area.availableBasemaps[0] || 'google'
       store.setBasemap(defaultBm)
       scientificRenderingEngine.setBasemapStyle(defaultBm)
       eventBus.dispatch('BasemapChanged', defaultBm)
@@ -1078,9 +1077,10 @@ export const AppShell: React.FC = () => {
     store.setCenter(view.center)
     store.setZoom(view.zoom)
 
-    store.setBasemap(view.basemap)
-    scientificRenderingEngine.setBasemapStyle(view.basemap)
-    eventBus.dispatch('BasemapChanged', view.basemap)
+    const normalizedBm = normalizeBasemapId(view.basemap)
+    store.setBasemap(normalizedBm)
+    scientificRenderingEngine.setBasemapStyle(normalizedBm)
+    eventBus.dispatch('BasemapChanged', normalizedBm)
 
     const updatedOverlays = store.overlays.map((l) => {
       const isVisible = view.visibleLayers.includes(l.id)
@@ -1893,7 +1893,7 @@ export const AppShell: React.FC = () => {
               ? { width: `${effectiveLeftWidth}px` }
               : undefined
           }
-          className={`absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
+          className={`absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
             sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-6 opacity-0 pointer-events-none invisible'
@@ -1939,7 +1939,7 @@ export const AppShell: React.FC = () => {
               ? { width: `${effectiveRightWidth}px` }
               : undefined
           }
-          className={`absolute top-[60px] md:top-4 right-3 md:right-4 left-[62px] bottom-12 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-xl rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
+          className={`absolute top-[60px] md:top-4 right-3 md:right-4 left-[62px] bottom-12 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
             infoPanelOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : 'translate-x-8 opacity-0 pointer-events-none invisible'
@@ -2099,7 +2099,7 @@ export const AppShell: React.FC = () => {
                     <div
                       role="menu"
                       aria-label="Observation Export Formats"
-                      className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
+                      className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
                     >
                     <button
                       type="button"
@@ -2183,7 +2183,7 @@ export const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={handleResetToGlobal}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-panel backdrop-blur-xl border border-theme-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 shadow-premium cursor-pointer transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-panel backdrop-blur-sm border border-theme-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 shadow-premium cursor-pointer transition-colors"
               title="Exit regional lock and return to Global view"
             >
               <span>
@@ -2198,7 +2198,7 @@ export const AppShell: React.FC = () => {
         {/* Unified Left Command Rail (Full-height Workbench on Desktop; compact rail on Mobile) */}
         <nav
           aria-label="Workspace Tools"
-          className="absolute top-[60px] md:top-4 md:bottom-4 left-3 md:left-4 z-20 flex flex-col gap-1.5 font-sans items-center p-1.5 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none w-11 md:w-12 max-h-[calc(100dvh-7.5rem)] md:max-h-none overflow-y-auto"
+          className="absolute top-[60px] md:top-4 md:bottom-4 left-3 md:left-4 z-20 flex flex-col gap-1.5 font-sans items-center p-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none w-11 md:w-12 max-h-[calc(100dvh-7.5rem)] md:max-h-none overflow-y-auto"
         >
           <button
             type="button"
@@ -2346,7 +2346,7 @@ export const AppShell: React.FC = () => {
         >
           <div
             ref={basemapContainerRef}
-            className="relative flex items-center bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium divide-x divide-theme-border-sec select-none"
+            className="relative flex items-center bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium divide-x divide-theme-border-sec select-none"
           >
             <button
               type="button"
@@ -2394,7 +2394,7 @@ export const AppShell: React.FC = () => {
               <div
                 role="menu"
                 aria-label="Available Basemaps"
-                className="absolute right-0 top-12 w-44 bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
+                className="absolute right-0 top-12 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
               >
                 <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
                   Basemap
@@ -2480,7 +2480,7 @@ export const AppShell: React.FC = () => {
           <div
             role="group"
             aria-label="Map Camera Controls"
-            className="pointer-events-auto flex flex-col bg-theme-panel backdrop-blur-xl border border-theme-border rounded-xl shadow-premium divide-y divide-theme-border-sec overflow-hidden w-9 md:w-10 select-none shrink-0"
+            className="pointer-events-auto flex flex-col bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium divide-y divide-theme-border-sec overflow-hidden w-9 md:w-10 select-none shrink-0"
           >
             <button
               type="button"
@@ -2537,7 +2537,7 @@ export const AppShell: React.FC = () => {
             }}
             aria-label="Open Scientific Profile Panel"
             aria-expanded={infoPanelOpen}
-            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-xl border border-r-0 border-theme-border hover:border-stone-800 text-stone-950 dark:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-12 w-9 pointer-events-auto select-none"
+            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-sm border border-r-0 border-theme-border hover:border-stone-800 text-stone-950 dark:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-12 w-9 pointer-events-auto select-none"
             title="Open Scientific Panel"
           >
             <ChevronLeft className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />
@@ -2553,7 +2553,7 @@ export const AppShell: React.FC = () => {
         <div
           role="region"
           aria-label="Active Drawing Tool HUD"
-          className="absolute bottom-14 md:bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
+          className="absolute bottom-14 md:bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel/95 backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
         >
           <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
           <span className="font-bold text-theme-text">
@@ -2610,7 +2610,7 @@ export const AppShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel/95 backdrop-blur-xl border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans"
+          className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel/95 backdrop-blur-sm border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${

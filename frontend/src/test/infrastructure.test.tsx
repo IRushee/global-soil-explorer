@@ -98,7 +98,7 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
     expect(mapRenderer.getCenter()).toBeNull()
     expect(mapRenderer.getZoom()).toBeNull()
     expect(() => mapRenderer.setMaxBounds([[-180, -90], [180, 90]])).not.toThrow()
-    expect(() => mapRenderer.setBasemapStyle('satellite')).not.toThrow()
+    expect(() => mapRenderer.setBasemapStyle('google')).not.toThrow()
     expect(() => mapRenderer.setSelectionMarker(12.34, 56.78)).not.toThrow()
     expect(() => mapRenderer.setCursor('wait')).not.toThrow()
     expect(() => mapRenderer.fitBounds([[-180, -90], [180, 90]])).not.toThrow()
