@@ -251,11 +251,11 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
       {/* Contextual Horizon Depth Selector (only when a depth-varying overlay is active) */}
       {hasVisibleDepthLayer && (
         <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider whitespace-nowrap">
               Horizon Depth
             </h3>
-            <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400">
+            <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400 whitespace-nowrap">
               {activeHorizonInfo?.range} · {activeHorizonInfo?.label}
             </span>
           </div>
@@ -704,7 +704,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                       <div
                                         className={
                                           layer.legend.labels.length === 3
-                                            ? 'grid grid-cols-2 @[290px]:grid-cols-3 gap-1.5'
+                                            ? 'grid grid-cols-3 gap-1.5'
                                             : layer.legend.labels.length <= 6
                                               ? 'flex flex-wrap items-center gap-x-3.5 gap-y-1.5'
                                               : 'grid grid-cols-1 @[230px]:grid-cols-2 gap-x-2.5 gap-y-1 max-h-40 overflow-y-auto pr-1'

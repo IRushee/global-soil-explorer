@@ -619,23 +619,25 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
       {(usdaTexture || soterTexture || hasTexturePercentages) && (
         <div className="flex flex-col gap-1.5 pb-1.5 border-b border-theme-border-sec">
           {(usdaTexture || soterTexture || canPlotTriangle) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {usdaTexture && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[11px] font-bold">
-                  <span className="uppercase tracking-wider opacity-75">USDA:</span> {usdaTexture}
-                </span>
-              )}
-              {soterTexture && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/25 text-[11px] font-bold">
-                  <span className="uppercase tracking-wider opacity-75">SOTER:</span> {soterTexture}
-                </span>
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                {usdaTexture && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[11px] font-bold whitespace-nowrap">
+                    <span className="uppercase tracking-wider opacity-75">USDA:</span> {usdaTexture}
+                  </span>
+                )}
+                {soterTexture && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/25 text-[11px] font-bold whitespace-nowrap">
+                    <span className="uppercase tracking-wider opacity-75">SOTER:</span> {soterTexture}
+                  </span>
+                )}
+              </div>
               {canPlotTriangle && (
                 <button
                   type="button"
                   onClick={() => setShowTriangle((prev) => !prev)}
                   aria-pressed={showTriangle}
-                  className="ml-auto px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer"
+                  className="w-full @[420px]:w-auto px-2.5 py-1 rounded-md bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer text-center whitespace-nowrap shrink-0"
                 >
                   {showTriangle ? 'Hide Triangle' : 'Texture Triangle'}
                 </button>
@@ -676,42 +678,42 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   <div style={{ width: `${clay.value}%` }} className="bg-red-500/80 h-full" title={`Clay: ${clay.value}%`} />
                 )}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px] font-mono text-theme-text-muted">
+              <div className="grid grid-cols-3 gap-1 text-[10.5px] @[340px]:text-[11.5px] font-mono text-theme-text-muted">
                 <button
                   type="button"
                   aria-pressed={selectedProp === 'sand'}
                   aria-label={`Explain Sand fraction (${sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'})`}
                   onClick={() => setSelectedProp(selectedProp === 'sand' ? null : 'sand')}
-                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`flex items-center justify-center gap-1 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     selectedProp === 'sand' ? 'bg-amber-500/15 text-amber-800 dark:text-amber-400 font-bold' : 'text-theme-text-muted'
                   }`}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block" aria-hidden="true"></span>
-                  Sand: {sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'}
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block shrink-0" aria-hidden="true"></span>
+                  <span>Sand: {sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'}</span>
                 </button>
                 <button
                   type="button"
                   aria-pressed={selectedProp === 'silt'}
                   aria-label={`Explain Silt fraction (${silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'})`}
                   onClick={() => setSelectedProp(selectedProp === 'silt' ? null : 'silt')}
-                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`flex items-center justify-center gap-1 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     selectedProp === 'silt' ? 'bg-slate-400/15 text-slate-700 dark:text-slate-300 font-bold' : 'text-theme-text-muted'
                   }`}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block" aria-hidden="true"></span>
-                  Silt: {silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'}
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 inline-block shrink-0" aria-hidden="true"></span>
+                  <span>Silt: {silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'}</span>
                 </button>
                 <button
                   type="button"
                   aria-pressed={selectedProp === 'clay'}
                   aria-label={`Explain Clay fraction (${clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'})`}
                   onClick={() => setSelectedProp(selectedProp === 'clay' ? null : 'clay')}
-                  className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`flex items-center justify-center gap-1 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     selectedProp === 'clay' ? 'bg-red-500/15 text-red-700 dark:text-red-400 font-bold' : 'text-theme-text-muted'
                   }`}
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block" aria-hidden="true"></span>
-                  Clay: {clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'}
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block shrink-0" aria-hidden="true"></span>
+                  <span>Clay: {clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'}</span>
                 </button>
               </div>
             </>
@@ -736,17 +738,17 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
               aria-pressed={isSelected}
               aria-label={`${row.label}: ${displayValue}. Click for scientific definition.`}
               onClick={() => setSelectedProp(isSelected ? null : row.key)}
-              className={`w-full flex justify-between items-center text-left cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+              className={`w-full flex justify-between items-center gap-2 text-left cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                 isSelected
                   ? 'bg-slate-900 text-white font-extrabold border-l-4 border-teal-400 shadow-sm dark:bg-teal-500/25 dark:text-teal-200 dark:border-l-4 dark:border-teal-400'
                   : 'text-theme-text-sec'
               }`}
               title={`Click to explain ${row.label}`}
             >
-              <span className={isSelected ? 'text-white font-extrabold dark:text-teal-200' : 'text-theme-text-muted font-semibold'}>
+              <span className={`min-w-0 ${isSelected ? 'text-white font-extrabold dark:text-teal-200' : 'text-theme-text-muted font-semibold'}`}>
                 {row.label}
               </span>
-              <span className={`font-mono font-bold ${isSelected ? 'text-white dark:text-teal-200' : 'text-theme-text'}`}>
+              <span className={`font-mono font-bold whitespace-nowrap shrink-0 ${isSelected ? 'text-white dark:text-teal-200' : 'text-theme-text'}`}>
                 {displayValue}
               </span>
             </button>
@@ -865,29 +867,48 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
           </button>
         </div>
 
-        {/* Balanced Multi-Column Depth Horizon Selector */}
-        <div className="grid grid-cols-2 @[315px]:grid-cols-3 @[400px]:grid-cols-4 gap-1.5 w-full">
-          {layers.map((layer: SoilLayer, idx: number) => {
-            const isActive = idx === activeLayerIndex
-            const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
-            return (
-              <button
-                key={idx}
-                type="button"
-                aria-pressed={isActive}
-                aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
-                onClick={() => onLayerSelect(isActive ? null : idx)}
-                className={`w-full min-w-0 py-1 px-1.5 rounded-lg border text-center transition-all duration-150 cursor-pointer select-none font-mono text-[11px] whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                  isActive
-                    ? 'bg-stone-900 text-white border-stone-900 font-extrabold shadow-sm dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
-                    : 'bg-theme-btn-bg border-theme-border text-theme-text hover:bg-theme-btn-bg/80 font-semibold'
-                }`}
-                title={`Horizon D${idx + 1}: ${intervalLabel}`}
-              >
-                {intervalLabel}
-              </button>
-            )
-          })}
+        {/* Single-Row Unified 7-Horizon Bar (D1–D7) + Selected Interval Caption */}
+        <div className="flex flex-col gap-1.5 w-full">
+          <div
+            style={{ gridTemplateColumns: `repeat(${Math.max(1, layers.length)}, minmax(0, 1fr))` }}
+            className="grid gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border w-full"
+          >
+            {layers.map((layer: SoilLayer, idx: number) => {
+              const isActive = idx === activeLayerIndex
+              const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
+              const compactRange = intervalLabel.replace(/\s*(cm|in)$/i, '')
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-pressed={isActive}
+                  aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
+                  onClick={() => onLayerSelect(isActive ? null : idx)}
+                  className={`w-full min-w-0 py-1 px-0.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                    isActive
+                      ? 'bg-stone-900 text-white border-stone-900 font-extrabold shadow-sm dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
+                      : 'border-transparent text-theme-text-muted hover:text-theme-text hover:bg-theme-card/60 font-semibold'
+                  }`}
+                  title={`Horizon D${idx + 1}: ${intervalLabel}`}
+                >
+                  <span className="font-mono text-[11px] font-extrabold leading-none">{`D${idx + 1}`}</span>
+                  <span className="hidden @[340px]:block font-mono text-[8.5px] opacity-80 leading-none tracking-tight whitespace-nowrap">
+                    {compactRange}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {selectedLayer && (
+            <div className="flex items-center justify-between px-1.5 text-[11px] font-mono text-theme-text-muted">
+              <span className="font-semibold uppercase tracking-wider text-[10px]">
+                Selected Horizon (D{(activeLayerIndex ?? 0) + 1})
+              </span>
+              <span className="font-bold text-theme-text">
+                {formatDepthInterval(selectedLayer.top_depth_cm, selectedLayer.bottom_depth_cm, depthUnits)}
+              </span>
+            </div>
+          )}
         </div>
 
         {isShallowProfile && (
