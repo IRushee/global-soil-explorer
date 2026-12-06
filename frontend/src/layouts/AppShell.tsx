@@ -2464,7 +2464,7 @@ export const AppShell: React.FC = () => {
 
         {/* Bottom-Right Unified Anchor Dock: Active Legend + Camera Navigation Segmented Control */}
         <div
-          className={`absolute bottom-12 md:bottom-14 right-3 md:right-4 z-20 ${
+          className={`absolute bottom-14 right-3 md:right-4 z-20 ${
             isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
           } items-end gap-2.5 pointer-events-none ${
             isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
@@ -2525,8 +2525,8 @@ export const AppShell: React.FC = () => {
           </div>
         </div>
 
-        {/* Persistent edge tab toggle */}
-        {!infoPanelOpen && (
+        {/* Persistent edge tab toggle (hidden on mobile while left sheet spans full width) */}
+        {!infoPanelOpen && !(isMobile && sidebarOpen) && (
           <button
             type="button"
             onClick={() => {
@@ -2549,60 +2549,74 @@ export const AppShell: React.FC = () => {
         <MapHoverOverlay mapReadyGen={mapReadyGen} />
       </div>
 
-      {/* Floating Active Drawing HUD Pill (Bottom-center so top Search & Toast stay clear) */}
+      {/* Floating Active Drawing HUD Pill: centered in unoccluded map canvas; hidden under mobile sheets */}
       {mapToolMode !== 'inspect' && (
         <div
-          role="region"
-          aria-label="Active Drawing Tool HUD"
-          className="absolute bottom-14 md:bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel/95 backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
+          style={
+            isMobile
+              ? { left: '12px', right: '12px' }
+              : {
+                  left: `${sidebarOpen ? effectiveLeftWidth + 92 : 16}px`,
+                  right: `${infoPanelOpen ? effectiveRightWidth + 24 : 16}px`,
+                }
+          }
+          className={`absolute bottom-3 md:bottom-4 z-30 pointer-events-none justify-center ${
+            isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
+          }`}
         >
-          <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
-          <span className="font-bold text-theme-text">
-            {mapToolMode === 'aoi-box'
-              ? 'Box AOI'
-              : mapToolMode === 'measure-area'
-                ? 'Area'
-                : mapToolMode === 'measure-line'
-                  ? 'Distance'
-                  : 'Transect A→B'}
-          </span>
-          <span className="font-mono text-theme-text-muted">
-            {mapToolMode === 'aoi-box' && toolVertices.length >= 2
-              ? `${(sphericalPolygonAreaSqM(expandBoxCorners(toolVertices)) / 1e6).toFixed(2)} km²`
-              : mapToolMode === 'measure-area' && toolVertices.length >= 3
-                ? `${(sphericalPolygonAreaSqM(toolVertices) / 10000).toFixed(1)} ha`
-                : toolVertices.length >= 2
-                  ? `${polylineLengthKm(toolVertices).toFixed(2)} km`
-                  : `${toolVertices.length} pt${toolVertices.length === 1 ? '' : 's'}`}
-          </span>
-          {toolVertices.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={() => setToolVertices(toolVertices.slice(0, -1))}
-                className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  useGlobalStore.getState().clearToolVertices()
-                  scientificRenderingEngine.setToolsGeoJson({ type: 'FeatureCollection', features: [] })
-                }}
-                className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
-              >
-                Clear
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => useGlobalStore.getState().setMapToolMode('inspect')}
-            className="px-2 py-0.5 rounded-full bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 text-[10.5px] font-bold cursor-pointer"
+          <div
+            role="region"
+            aria-label="Active Drawing Tool HUD"
+            className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
           >
-            Done
-          </button>
+            <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
+            <span className="font-bold text-theme-text">
+              {mapToolMode === 'aoi-box'
+                ? 'Box AOI'
+                : mapToolMode === 'measure-area'
+                  ? 'Area'
+                  : mapToolMode === 'measure-line'
+                    ? 'Distance'
+                    : 'Transect A→B'}
+            </span>
+            <span className="font-mono text-theme-text-muted">
+              {mapToolMode === 'aoi-box' && toolVertices.length >= 2
+                ? `${(sphericalPolygonAreaSqM(expandBoxCorners(toolVertices)) / 1e6).toFixed(2)} km²`
+                : mapToolMode === 'measure-area' && toolVertices.length >= 3
+                  ? `${(sphericalPolygonAreaSqM(toolVertices) / 10000).toFixed(1)} ha`
+                  : toolVertices.length >= 2
+                    ? `${polylineLengthKm(toolVertices).toFixed(2)} km`
+                    : `${toolVertices.length} pt${toolVertices.length === 1 ? '' : 's'}`}
+            </span>
+            {toolVertices.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setToolVertices(toolVertices.slice(0, -1))}
+                  className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    useGlobalStore.getState().clearToolVertices()
+                    scientificRenderingEngine.setToolsGeoJson({ type: 'FeatureCollection', features: [] })
+                  }}
+                  className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
+                >
+                  Clear
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => useGlobalStore.getState().setMapToolMode('inspect')}
+              className="px-2 py-0.5 rounded-full bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 text-[10.5px] font-bold cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
         </div>
       )}
 
@@ -2611,7 +2625,7 @@ export const AppShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel/95 backdrop-blur-sm border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans"
+          className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel backdrop-blur-sm border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${

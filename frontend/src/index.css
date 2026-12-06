@@ -23,7 +23,7 @@
   /* Warm natural Light Mode palette: comfortable stone canvas (no harsh pure white!) */
   --bg-primary: #f2f0e9;       /* Soft natural stone canvas */
   --bg-secondary: #e7e5dc;     /* Warm parchment panel background */
-  --bg-panel: rgba(231, 229, 220, 0.94); /* Translucent floating controls */
+  --bg-panel: rgba(231, 229, 220, 0.97); /* High-opacity stone panels prevent map label bleed-through */
   --border-primary: #d6d3c7;   /* Crisp natural stone border */
   --border-secondary: #dfdcd2; /* Inner card divider border */
 
@@ -45,7 +45,7 @@
   /* Slate-blue dark mode to avoid harsh pure blacks */
   --bg-primary: #0f1219;
   --bg-secondary: #161923;
-  --bg-panel: rgba(15, 18, 25, 0.88);
+  --bg-panel: rgba(15, 18, 25, 0.94);
   --border-primary: rgba(255, 255, 255, 0.09);
   --border-secondary: rgba(255, 255, 255, 0.05);
 

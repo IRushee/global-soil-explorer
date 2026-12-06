@@ -48,6 +48,7 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
   const projection = useGlobalStore((s) => s.activeStudyArea.projection)
   const mapProjection = useGlobalStore((s) => s.mapProjection)
   const coordFormat = useGlobalStore((s) => s.coordFormat)
+  const mapToolMode = useGlobalStore((s) => s.mapToolMode)
 
   const [hoverCoord, setHoverCoord] = useState<Coordinate | null>(null)
   const [scaleString, setScaleString] = useState('Scale: 1 : --')
@@ -233,8 +234,12 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
 
   return (
     <>
-      {/* Region 6: Unobtrusive single-line dynamic status bar anchored bottom-left */}
-      <div className="absolute bottom-3 md:bottom-4 left-3 md:left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec max-w-[calc(100vw-4.5rem)] md:max-w-[calc(100vw-16rem)]">
+      {/* Region 6: Unobtrusive single-line dynamic status bar anchored bottom-left; yields on narrow screens while drawing */}
+      <div
+        className={`absolute bottom-3 md:bottom-4 left-3 md:left-4 z-20 ${
+          mapToolMode !== 'inspect' ? 'hidden lg:flex' : 'flex'
+        } items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec max-w-[calc(100vw-4.5rem)] md:max-w-[calc(100vw-16rem)]`}
+      >
         {hoverProperties && (
           <>
             <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300 font-bold truncate max-w-[180px]">
@@ -269,7 +274,7 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
             pointerEvents: 'none',
             zIndex: 40,
           }}
-          className="px-2.5 py-1.5 bg-theme-panel/95 backdrop-blur-md border border-theme-border/80 rounded-xl shadow-premium text-[11px] font-sans text-theme-text flex flex-col gap-0.5 select-none"
+          className="px-2.5 py-1.5 bg-theme-panel backdrop-blur-md border border-theme-border/80 rounded-xl shadow-premium text-[11px] font-sans text-theme-text flex flex-col gap-0.5 select-none"
         >
           <div className="font-extrabold text-[9px] text-teal-800 dark:text-teal-300 uppercase tracking-wider">
             Soil Property

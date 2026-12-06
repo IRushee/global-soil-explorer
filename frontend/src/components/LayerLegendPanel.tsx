@@ -683,7 +683,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                     value={Math.round(layer.opacity * 100)}
                                     onChange={(e) => changeLayerOpacity(layer.id, parseInt(e.target.value, 10))}
                                     aria-label={`Opacity for ${layer.title}`}
-                                    className="w-full h-1.5 bg-theme-btn-bg rounded-lg appearance-none cursor-pointer accent-stone-900 dark:accent-teal-400"
+                                    style={{
+                                      background: `linear-gradient(to right, #0d9488 ${Math.round(layer.opacity * 100)}%, rgba(148, 163, 184, 0.45) ${Math.round(layer.opacity * 100)}%)`,
+                                    }}
+                                    className="w-full h-1.5 rounded-lg border border-theme-btn-border appearance-none cursor-pointer accent-stone-900 dark:accent-teal-400"
                                   />
                                 </div>
 
