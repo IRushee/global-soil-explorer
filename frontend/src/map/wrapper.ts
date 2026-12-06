@@ -85,7 +85,15 @@ export function expandBasemapTileUrls(rawUrl: string): string[] {
 
 const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => {
   const sources: Record<string, any> = {}
-  const layers: any[] = []
+  const layers: any[] = [
+    {
+      id: 'basemap-bg',
+      type: 'background',
+      paint: {
+        'background-color': activeId === 'osm' ? '#aad3df' : '#0b1829',
+      },
+    },
+  ]
 
   basemaps.forEach((basemap) => {
     sources[`${basemap.id}-tiles`] = {
@@ -105,7 +113,7 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
         visibility: basemap.id === activeId ? 'visible' : 'none',
       },
       paint: {
-        'raster-fade-duration': 0,
+        'raster-fade-duration': 100,
       },
     })
   })
@@ -265,6 +273,8 @@ export class MapLibreRenderer implements MapRenderer {
   private projection: 'globe' | 'mercator' = 'mercator'
   private activeBasemap: string = 'esri'
   private basemapLabels: boolean = true
+  private basemapSwitchToken = 0
+  private basemapSwitchTimer: ReturnType<typeof setTimeout> | null = null
   private layerFilters: Map<string, any[] | null> = new Map()
   private toolsGeoJson: any = { type: 'FeatureCollection', features: [] }
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
@@ -272,6 +282,23 @@ export class MapLibreRenderer implements MapRenderer {
   private getMercatorMinZoom(): number {
     const h = this.mapInstance?.getContainer?.()?.clientHeight || window.innerHeight || 768
     return Math.max(1.45, Math.log2(Math.max(h, 512) / 512) + 0.25)
+  }
+
+  private prewarmRootTiles(basemapId: string): void {
+    if (typeof fetch !== 'function') return
+    const def = BASEMAPS.find((b) => b.id === basemapId)
+    if (!def) return
+    const roots: Array<[number, number, number]> = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 0, 1],
+      [1, 1, 0],
+      [1, 1, 1],
+    ]
+    roots.forEach(([z, x, y]) => {
+      const url = def.url.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
+      fetch(url, { mode: 'cors' }).catch(() => {})
+    })
   }
 
   private syncBasemapLabels(): void {
@@ -356,6 +383,7 @@ export class MapLibreRenderer implements MapRenderer {
       this.mapInstance.on('load', () => {
         logger.info('MapLibre GL Map load complete')
         this.isMapReady = true
+        this.prewarmRootTiles(this.activeBasemap)
         this.flushQueue()
       })
 
@@ -541,6 +569,7 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   setBasemapStyle(basemap: string): void {
+    const prevBasemap = this.activeBasemap
     const resolvedBasemap = normalizeBasemapId(basemap)
     this.activeBasemap = resolvedBasemap
     if (!this.mapInstance) return
@@ -550,9 +579,37 @@ export class MapLibreRenderer implements MapRenderer {
     }
     logger.info(`Setting basemap style: ${resolvedBasemap}`)
 
+    if (
+      this.mapInstance.getLayer('basemap-bg') &&
+      typeof this.mapInstance.setPaintProperty === 'function'
+    ) {
+      this.mapInstance.setPaintProperty(
+        'basemap-bg',
+        'background-color',
+        resolvedBasemap === 'osm' ? '#aad3df' : '#0b1829'
+      )
+    }
+
+    const token = ++this.basemapSwitchToken
+    if (this.basemapSwitchTimer) {
+      clearTimeout(this.basemapSwitchTimer)
+      this.basemapSwitchTimer = null
+    }
+
+    const prevLayerId = `${prevBasemap}-layer`
+    const nextLayerId = `${resolvedBasemap}-layer`
+    const canKeepOldUntilIdle =
+      prevBasemap !== resolvedBasemap &&
+      typeof this.mapInstance.once === 'function' &&
+      Boolean(this.mapInstance.getLayer(prevLayerId)) &&
+      Boolean(this.mapInstance.getLayer(nextLayerId))
+
     BASEMAPS.forEach((bm) => {
       const layerId = `${bm.id}-layer`
-      if (this.mapInstance!.getLayer(layerId)) {
+      if (!this.mapInstance!.getLayer(layerId)) return
+      if (canKeepOldUntilIdle && bm.id === prevBasemap) {
+        this.mapInstance!.setLayoutProperty(layerId, 'visibility', 'visible')
+      } else {
         this.mapInstance!.setLayoutProperty(
           layerId,
           'visibility',
@@ -560,8 +617,32 @@ export class MapLibreRenderer implements MapRenderer {
         )
       }
     })
+
+    // Ensure the incoming basemap sits above the temporary outgoing fallback basemap
+    if (canKeepOldUntilIdle && typeof this.mapInstance.moveLayer === 'function') {
+      const firstLabel = Object.values(BASEMAP_LABEL_OVERLAYS).find((lbl) =>
+        this.mapInstance!.getLayer(`${lbl.id}-layer`)
+      )
+      this.mapInstance.moveLayer(nextLayerId, firstLabel ? `${firstLabel.id}-layer` : undefined)
+    }
+
     this.syncBasemapLabels()
     this.applyLayerOrder()
+
+    if (canKeepOldUntilIdle) {
+      const finalizeHidePrev = () => {
+        if (this.basemapSwitchToken !== token || !this.mapInstance) return
+        if (this.basemapSwitchTimer) {
+          clearTimeout(this.basemapSwitchTimer)
+          this.basemapSwitchTimer = null
+        }
+        if (this.mapInstance.getLayer(prevLayerId)) {
+          this.mapInstance.setLayoutProperty(prevLayerId, 'visibility', 'none')
+        }
+      }
+      this.mapInstance.once('idle', finalizeHidePrev)
+      this.basemapSwitchTimer = setTimeout(finalizeHidePrev, 3200)
+    }
   }
 
   setBasemapLabels(visible: boolean): void {
@@ -876,6 +957,11 @@ export class MapLibreRenderer implements MapRenderer {
   }
 
   destroy(): void {
+    ++this.basemapSwitchToken
+    if (this.basemapSwitchTimer) {
+      clearTimeout(this.basemapSwitchTimer)
+      this.basemapSwitchTimer = null
+    }
     if (this.selectionMarker) {
       this.selectionMarker.remove()
       this.selectionMarker = null

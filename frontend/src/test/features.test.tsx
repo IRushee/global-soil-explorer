@@ -466,6 +466,21 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(setLayoutProperty).toHaveBeenCalledWith('google-layer', 'visibility', 'none')
     expect(setLayoutProperty).toHaveBeenCalledWith('esri-layer', 'visibility', 'none')
 
+    // Zero-flash basemap switching keeps previous basemap visible beneath incoming until map idle
+    const idleCallbacks: Array<() => void> = []
+    const once = vi.fn((ev: string, cb: () => void) => {
+      if (ev === 'idle') idleCallbacks.push(cb)
+    })
+    ;(renderer as any).mapInstance.once = once
+    ;(renderer as any).mapInstance.moveLayer = vi.fn()
+    setLayoutProperty.mockClear()
+    renderer.setBasemapStyle('google')
+    expect(setLayoutProperty).toHaveBeenCalledWith('google-layer', 'visibility', 'visible')
+    expect(setLayoutProperty).toHaveBeenCalledWith('osm-layer', 'visibility', 'visible')
+    expect(idleCallbacks).toHaveLength(1)
+    idleCallbacks[0]()
+    expect(setLayoutProperty).toHaveBeenCalledWith('osm-layer', 'visibility', 'none')
+
     // Smooth camera transitions (easeTo on zoom & flyTo without pushing map edges)
     renderer.setZoom(6)
     expect(easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 6, duration: 240 }))
