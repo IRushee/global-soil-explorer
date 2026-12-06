@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { isChunkLoadError } from '../utils/lazyRetry'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useGlobalStore } from '../store'
@@ -779,5 +780,14 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     const narrow = computeDrawerWidths(1024, true, true, 500, 520)
     expect(narrow.leftWidth + narrow.rightWidth).toBeLessThanOrEqual(704)
     expect(computeDrawerWidths(1440, true, true, 304, 384)).toEqual({ leftWidth: 304, rightWidth: 384 })
+  })
+
+  test('isChunkLoadError identifies Vite dynamic module fetch failures', () => {
+    expect(
+      isChunkLoadError(
+        new TypeError('Failed to fetch dynamically imported module: https://gsoil.vercel.app/assets/MeasureDrawPanel-5fBTX9N8.js')
+      )
+    ).toBe(true)
+    expect(isChunkLoadError(new Error('Network Error'))).toBe(false)
   })
 })

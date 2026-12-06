@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyWithRetry } from '../utils/lazyRetry'
 import { Link } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
@@ -62,31 +63,31 @@ import {
   Upload,
 } from 'lucide-react'
 
-const ObservationSummary = lazy(() =>
+const ObservationSummary = lazyWithRetry(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.ObservationSummary }))
 )
-const LayerList = lazy(() =>
+const LayerList = lazyWithRetry(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.LayerList }))
 )
-const ClassificationCard = lazy(() =>
+const ClassificationCard = lazyWithRetry(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.ClassificationCard }))
 )
-const SiteComparisonCard = lazy(() =>
+const SiteComparisonCard = lazyWithRetry(() =>
   import('../components/ScientificPanelComponents').then((m) => ({ default: m.SiteComparisonCard }))
 )
-const BookmarksPanel = lazy(() =>
+const BookmarksPanel = lazyWithRetry(() =>
   import('../components/BookmarksPanel').then((m) => ({ default: m.BookmarksPanel }))
 )
-const LayerLegendPanel = lazy(() =>
+const LayerLegendPanel = lazyWithRetry(() =>
   import('../components/LayerLegendPanel').then((m) => ({ default: m.LayerLegendPanel }))
 )
-const MeasureDrawPanel = lazy(() =>
+const MeasureDrawPanel = lazyWithRetry(() =>
   import('../components/MeasureDrawPanel').then((m) => ({ default: m.MeasureDrawPanel }))
 )
-const SoilAnalysisPanel = lazy(() =>
+const SoilAnalysisPanel = lazyWithRetry(() =>
   import('../components/SoilAnalysisPanel').then((m) => ({ default: m.SoilAnalysisPanel }))
 )
-const DataConnectPanel = lazy(() =>
+const DataConnectPanel = lazyWithRetry(() =>
   import('../components/DataConnectPanel').then((m) => ({ default: m.DataConnectPanel }))
 )
 
