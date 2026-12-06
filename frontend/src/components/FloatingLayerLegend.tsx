@@ -212,11 +212,11 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
 
       {/* Horizon Switcher (only shown for depth-dependent layers) */}
       {topLayer.depthDependent !== false && (
-        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-theme-border-sec">
+        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-theme-border-sec">
           <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
             Depth
           </span>
-          <div className="flex items-center gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border">
+          <div className="flex-1 grid grid-cols-7 gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border min-w-0">
             {HORIZONS.map((h) => {
               const isActive = activeDepthHorizon === h.id
               return (
@@ -227,7 +227,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
                   aria-pressed={isActive}
                   aria-label={`Horizon ${h.id} (${formatDepthInterval(h.topCm, h.bottomCm, depthUnits)})`}
                   title={`${h.id}: ${formatDepthInterval(h.topCm, h.bottomCm, depthUnits)}`}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-colors cursor-pointer ${
+                  className={`px-0.5 py-0.5 rounded text-[10px] font-mono font-bold transition-colors cursor-pointer text-center min-w-0 ${
                     isActive
                       ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
                       : 'text-theme-text-muted hover:text-theme-text'

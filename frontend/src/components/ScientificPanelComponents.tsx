@@ -678,13 +678,13 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   <div style={{ width: `${clay.value}%` }} className="bg-red-500/80 h-full" title={`Clay: ${clay.value}%`} />
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1 text-[10.5px] @[340px]:text-[11.5px] font-mono text-theme-text-muted">
+              <div className="grid grid-cols-3 gap-0.5 @[310px]:gap-1 text-[10px] @[310px]:text-[11px] font-mono text-theme-text-muted">
                 <button
                   type="button"
                   aria-pressed={selectedProp === 'sand'}
                   aria-label={`Explain Sand fraction (${sand.value !== null ? `${sand.value.toFixed(1)}%` : 'N/A'})`}
                   onClick={() => setSelectedProp(selectedProp === 'sand' ? null : 'sand')}
-                  className={`flex items-center justify-center gap-1 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`flex items-center justify-center gap-0.5 @[310px]:gap-1 px-0.5 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     selectedProp === 'sand' ? 'bg-amber-500/15 text-amber-800 dark:text-amber-400 font-bold' : 'text-theme-text-muted'
                   }`}
                 >
@@ -696,7 +696,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   aria-pressed={selectedProp === 'silt'}
                   aria-label={`Explain Silt fraction (${silt.value !== null ? `${silt.value.toFixed(1)}%` : 'N/A'})`}
                   onClick={() => setSelectedProp(selectedProp === 'silt' ? null : 'silt')}
-                  className={`flex items-center justify-center gap-1 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`flex items-center justify-center gap-0.5 @[310px]:gap-1 px-0.5 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     selectedProp === 'silt' ? 'bg-slate-400/15 text-slate-700 dark:text-slate-300 font-bold' : 'text-theme-text-muted'
                   }`}
                 >
@@ -708,7 +708,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   aria-pressed={selectedProp === 'clay'}
                   aria-label={`Explain Clay fraction (${clay.value !== null ? `${clay.value.toFixed(1)}%` : 'N/A'})`}
                   onClick={() => setSelectedProp(selectedProp === 'clay' ? null : 'clay')}
-                  className={`flex items-center justify-center gap-1 px-1 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`flex items-center justify-center gap-0.5 @[310px]:gap-1 px-0.5 py-0.5 rounded whitespace-nowrap cursor-pointer hover:bg-theme-btn-bg/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     selectedProp === 'clay' ? 'bg-red-500/15 text-red-700 dark:text-red-400 font-bold' : 'text-theme-text-muted'
                   }`}
                 >
@@ -1728,11 +1728,11 @@ export const SiteComparisonCard: React.FC<SiteComparisonCardProps> = React.memo(
             <tbody>
               {rows.map((row) => (
                 <tr key={row.label} className="border-b border-theme-border-sec last:border-none">
-                  <td className="py-1.5 px-2 font-semibold text-theme-text-muted">{row.label}</td>
-                  <td className="py-1.5 px-2 font-mono text-theme-text">{row.aText}</td>
-                  <td className="py-1.5 px-2 font-mono text-theme-text">{row.bText}</td>
+                  <td className="py-1.5 px-1.5 font-semibold text-theme-text-muted">{row.label}</td>
+                  <td className="py-1.5 px-1.5 font-mono text-theme-text">{row.aText}</td>
+                  <td className="py-1.5 px-1.5 font-mono text-theme-text">{row.bText}</td>
                   <td
-                    className={`py-1.5 px-2 font-mono font-bold text-right ${
+                    className={`py-1.5 px-1.5 font-mono font-bold text-right whitespace-nowrap ${
                       row.deltaSign > 0
                         ? 'text-emerald-700 dark:text-emerald-400'
                         : row.deltaSign < 0

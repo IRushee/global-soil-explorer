@@ -183,15 +183,17 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
           )}
           {areaSqM > 0 && (
             <div className="flex flex-col gap-1 font-mono text-[11.5px]">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="font-sans text-theme-text-muted font-semibold">Hectares:</span>
-                <span className="font-bold text-theme-text">{(areaSqM / 10000).toFixed(1)} ha</span>
+                <span className="font-bold text-theme-text whitespace-nowrap">{(areaSqM / 10000).toFixed(1)} ha</span>
               </div>
-              <div className="flex justify-between">
-                <span className="font-sans text-theme-text-muted font-semibold">Area (km² / ac):</span>
-                <span className="font-bold text-theme-text">
-                  {(areaSqM / 1e6).toFixed(2)} km² · {(areaSqM / 4046.856).toFixed(1)} ac
-                </span>
+              <div className="flex justify-between gap-2">
+                <span className="font-sans text-theme-text-muted font-semibold">Area (km²):</span>
+                <span className="font-bold text-theme-text whitespace-nowrap">{(areaSqM / 1e6).toFixed(2)} km²</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="font-sans text-theme-text-muted font-semibold">Acres:</span>
+                <span className="font-bold text-theme-text whitespace-nowrap">{(areaSqM / 4046.856).toFixed(1)} ac</span>
               </div>
             </div>
           )}

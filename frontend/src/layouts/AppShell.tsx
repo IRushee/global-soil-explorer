@@ -2100,7 +2100,7 @@ export const AppShell: React.FC = () => {
                     <div
                       role="menu"
                       aria-label="Observation Export Formats"
-                      className="absolute right-0 top-8 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
+                      className="absolute right-0 top-8 w-48 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
                     >
                     <button
                       type="button"
@@ -2554,7 +2554,7 @@ export const AppShell: React.FC = () => {
         <div
           style={
             isMobile
-              ? { left: '12px', right: '12px' }
+              ? { left: '12px', right: '44px' }
               : {
                   left: `${sidebarOpen ? effectiveLeftWidth + 92 : 16}px`,
                   right: `${infoPanelOpen ? effectiveRightWidth + 24 : 16}px`,
@@ -2567,7 +2567,7 @@ export const AppShell: React.FC = () => {
           <div
             role="region"
             aria-label="Active Drawing Tool HUD"
-            className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11.5px] font-sans select-none"
+            className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11px] sm:text-[11.5px] font-sans select-none max-w-full"
           >
             <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
             <span className="font-bold text-theme-text">

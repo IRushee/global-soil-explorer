@@ -335,7 +335,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
             {visibleOverlays.map((vl, vIdx) => (
               <div
                 key={`active-chip-${vl.id}`}
-                className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-theme-card border border-theme-border text-[11.5px] font-semibold text-theme-text"
+                className="flex flex-wrap items-center justify-between gap-1 px-2 py-1 rounded-lg bg-theme-card border border-theme-border text-[11.5px] font-semibold text-theme-text"
               >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <span
@@ -350,7 +350,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1 shrink-0 ml-auto">
                   {visibleCount > 1 && (
                     <>
                       <button
