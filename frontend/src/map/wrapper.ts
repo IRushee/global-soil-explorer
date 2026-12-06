@@ -251,6 +251,28 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
       basemap.id === 'esri' || basemap.id === 'google'
         ? rawTiles.map((u) => `smart://${u}`)
         : rawTiles
+
+    // Low-zoom world pyramid stays pinned in GPU memory (z<=3) across all zooms so superfast zooms never show blank boxes
+    sources[`${basemap.id}-base-tiles`] = {
+      type: basemap.type,
+      tiles: rawTiles,
+      tileSize: basemap.tileSize,
+      maxzoom: 3,
+      attribution: basemap.attribution,
+    }
+    layers.push({
+      id: `${basemap.id}-base-layer`,
+      type: basemap.type,
+      source: `${basemap.id}-base-tiles`,
+      minzoom: basemap.minZoom,
+      layout: {
+        visibility: basemap.id === activeId ? 'visible' : 'none',
+      },
+      paint: {
+        'raster-fade-duration': 0,
+      },
+    })
+
     sources[`${basemap.id}-tiles`] = {
       type: basemap.type,
       tiles,
@@ -752,7 +774,9 @@ export class MapLibreRenderer implements MapRenderer {
       this.basemapSwitchTimer = null
     }
 
+    const prevBaseId = `${prevBasemap}-base-layer`
     const prevLayerId = `${prevBasemap}-layer`
+    const nextBaseId = `${resolvedBasemap}-base-layer`
     const nextLayerId = `${resolvedBasemap}-layer`
     const canKeepOldUntilIdle =
       prevBasemap !== resolvedBasemap &&
@@ -761,25 +785,31 @@ export class MapLibreRenderer implements MapRenderer {
       Boolean(this.mapInstance.getLayer(nextLayerId))
 
     BASEMAPS.forEach((bm) => {
-      const layerId = `${bm.id}-layer`
-      if (!this.mapInstance!.getLayer(layerId)) return
-      if (canKeepOldUntilIdle && bm.id === prevBasemap) {
-        this.mapInstance!.setLayoutProperty(layerId, 'visibility', 'visible')
-      } else {
-        this.mapInstance!.setLayoutProperty(
-          layerId,
-          'visibility',
-          bm.id === resolvedBasemap ? 'visible' : 'none'
-        )
-      }
+      const layerIds = [`${bm.id}-base-layer`, `${bm.id}-layer`]
+      layerIds.forEach((layerId) => {
+        if (!this.mapInstance!.getLayer(layerId)) return
+        if (canKeepOldUntilIdle && bm.id === prevBasemap) {
+          this.mapInstance!.setLayoutProperty(layerId, 'visibility', 'visible')
+        } else {
+          this.mapInstance!.setLayoutProperty(
+            layerId,
+            'visibility',
+            bm.id === resolvedBasemap ? 'visible' : 'none'
+          )
+        }
+      })
     })
 
-    // Ensure the incoming basemap sits above the temporary outgoing fallback basemap
+    // Ensure the incoming base pyramid & detail layer sit above the temporary outgoing fallback
     if (canKeepOldUntilIdle && typeof this.mapInstance.moveLayer === 'function') {
       const firstLabel = Object.values(BASEMAP_LABEL_OVERLAYS).find((lbl) =>
         this.mapInstance!.getLayer(`${lbl.id}-layer`)
       )
-      this.mapInstance.moveLayer(nextLayerId, firstLabel ? `${firstLabel.id}-layer` : undefined)
+      const beforeId = firstLabel ? `${firstLabel.id}-layer` : undefined
+      if (this.mapInstance.getLayer(nextBaseId)) {
+        this.mapInstance.moveLayer(nextBaseId, beforeId)
+      }
+      this.mapInstance.moveLayer(nextLayerId, beforeId)
     }
 
     this.syncBasemapLabels()
@@ -792,9 +822,11 @@ export class MapLibreRenderer implements MapRenderer {
           clearTimeout(this.basemapSwitchTimer)
           this.basemapSwitchTimer = null
         }
-        if (this.mapInstance.getLayer(prevLayerId)) {
-          this.mapInstance.setLayoutProperty(prevLayerId, 'visibility', 'none')
-        }
+        ;[prevLayerId, prevBaseId].forEach((id) => {
+          if (this.mapInstance?.getLayer(id)) {
+            this.mapInstance.setLayoutProperty(id, 'visibility', 'none')
+          }
+        })
       }
       this.mapInstance.once('idle', finalizeHidePrev)
       this.basemapSwitchTimer = setTimeout(finalizeHidePrev, 3200)
