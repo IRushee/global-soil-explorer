@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { isChunkLoadError } from '../utils/lazyRetry'
+import { USDA_TEXTURE_ZONES, matchUsdaPolygonId, projectTexturePoint } from '../utils/textureTriangle'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useGlobalStore } from '../store'
@@ -696,6 +697,19 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(screen.getByText('7.40')).toBeInTheDocument()
     expect(screen.getByText('150 mm')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Horizon D1/i }).parentElement?.className).toContain('grid')
+    expect(screen.getByLabelText('USDA Soil Texture Triangle Plot')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Hide/i }))
+    expect(screen.queryByLabelText('USDA Soil Texture Triangle Plot')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Triangle/i }))
+    expect(screen.getByLabelText('USDA Soil Texture Triangle Plot')).toBeInTheDocument()
+
+    expect(USDA_TEXTURE_ZONES).toHaveLength(12)
+    expect(matchUsdaPolygonId('Clay (light)')).toBe('Clay')
+    expect(matchUsdaPolygonId('Sandy loam')).toBe('Sandy loam')
+    const centroidPt = projectTexturePoint(64, 20, 16)
+    expect(centroidPt).not.toBeNull()
+    expect(centroidPt!.x).toBeGreaterThan(26)
+    expect(centroidPt!.y).toBeLessThan(194)
 
     fireEvent.click(screen.getByRole('tab', { name: 'Depth Graph' }))
     expect(screen.getByLabelText(/Property Trend/i)).toBeInTheDocument()

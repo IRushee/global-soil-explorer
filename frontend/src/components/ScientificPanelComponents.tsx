@@ -5,6 +5,12 @@ import { useGlobalStore } from '../store'
 import { formatCoordinatePair, formatDepthInterval } from '../utils/formatters'
 import { reverseGeocodeLocation, ReversePlaceInfo } from '../services/search'
 import { computeProfileAnalytics } from '../utils/soilIndices'
+import {
+  matchUsdaPolygonId,
+  projectTexturePoint,
+  USDA_TEXTURE_ZONES,
+  zonePolygonPoints,
+} from '../utils/textureTriangle'
 
 // Reusable Collapsible Section Wrapper
 interface CollapsibleSectionProps {
@@ -370,6 +376,9 @@ ProfileSelector.displayName = 'ProfileSelector'
 // 3. ScientificPropertyTable
 interface ScientificPropertyTableProps {
   layer: SoilLayer
+  layers?: SoilLayer[]
+  activeLayerIndex?: number | null
+  onLayerSelect?: (index: number) => void
 }
 
 export const PROPERTY_DEFINITIONS: Record<
@@ -518,10 +527,15 @@ function extractLayerValue(
 }
 
 /** Interactive texture bar, physical/chemical/hydraulic property table, and glossary card. */
-export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = React.memo(({ layer }) => {
+export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = React.memo(({
+  layer,
+  layers,
+  activeLayerIndex,
+  onLayerSelect,
+}) => {
   const [selectedProp, setSelectedProp] = useState<string | null>(null)
   const [showAllProps, setShowAllProps] = useState(false)
-  const [showTriangle, setShowTriangle] = useState(false)
+  const [showTriangle, setShowTriangle] = useState(true)
 
   const { sand, silt, clay, rows } = useMemo(() => {
     const sandVal = extractLayerValue(layer, 'physical', 'sand')
@@ -584,16 +598,46 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
   const canPlotTriangle = sand.value !== null && silt.value !== null && clay.value !== null
   const triangleDot = useMemo(() => {
     if (!canPlotTriangle) return null
-    const sum = sand.value! + silt.value! + clay.value!
-    if (sum <= 0) return null
-    const sa = sand.value! / sum
-    const si = silt.value! / sum
-    const cl = clay.value! / sum
-    return {
-      cx: Number((sa * 20 + si * 180 + cl * 100).toFixed(1)),
-      cy: Number((sa * 144 + si * 144 + cl * 14).toFixed(1)),
-    }
+    return projectTexturePoint(sand.value!, silt.value!, clay.value!)
   }, [canPlotTriangle, sand.value, silt.value, clay.value])
+
+  const activeZoneId = useMemo(() => matchUsdaPolygonId(usdaTexture), [usdaTexture])
+
+  const horizonDistribution = useMemo(() => {
+    const sourceLayers = layers && layers.length > 0 ? layers : [layer]
+    return sourceLayers
+      .map((l, idx) => {
+        const sa = extractLayerValue(l, 'physical', 'sand').value
+        const si = extractLayerValue(l, 'physical', 'silt').value
+        const cl = extractLayerValue(l, 'physical', 'clay').value
+        if (sa === null || si === null || cl === null) return null
+        const pt = projectTexturePoint(sa, si, cl)
+        if (!pt) return null
+        return {
+          index: idx,
+          label: `D${idx + 1}`,
+          depth: `${l.top_depth_cm}–${l.bottom_depth_cm} cm`,
+          usda: l.texture?.usda_texture_description || '',
+          sa,
+          si,
+          cl,
+          x: pt.x,
+          y: pt.y,
+          isActive: activeLayerIndex !== undefined && activeLayerIndex !== null ? idx === activeLayerIndex : l === layer,
+        }
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+  }, [layers, layer, activeLayerIndex])
+
+  const zonePolygons = useMemo(
+    () =>
+      USDA_TEXTURE_ZONES.map((zone) => ({
+        ...zone,
+        points: zonePolygonPoints(zone.vertices),
+        labelPos: projectTexturePoint(...zone.labelCenter),
+      })),
+    []
+  )
 
   return (
     <div className="flex flex-col gap-3 select-none mt-1">
@@ -625,23 +669,122 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
           )}
 
           {showTriangle && triangleDot && (
-            <svg viewBox="0 0 200 162" className="w-full max-w-[210px] self-center my-1 text-theme-text" aria-label="USDA Soil Texture Triangle Plot">
-              <polygon
-                points="100,14 20,144 180,144"
-                fill="currentColor"
-                fillOpacity="0.04"
-                stroke="currentColor"
-                strokeOpacity="0.35"
-                strokeWidth="1.2"
-              />
-              <line x1="60" y1="79" x2="140" y2="79" stroke="currentColor" strokeOpacity="0.16" strokeDasharray="3 2" />
-              <line x1="40" y1="111.5" x2="160" y2="111.5" stroke="currentColor" strokeOpacity="0.16" strokeDasharray="3 2" />
-              <line x1="100" y1="14" x2="100" y2="144" stroke="currentColor" strokeOpacity="0.12" strokeDasharray="3 2" />
-              <text x="100" y="9" textAnchor="middle" fontSize="8" fill="currentColor" fontWeight="700">100% Clay</text>
-              <text x="20" y="156" textAnchor="start" fontSize="8" fill="currentColor" fontWeight="700">100% Sand</text>
-              <text x="180" y="156" textAnchor="end" fontSize="8" fill="currentColor" fontWeight="700">100% Silt</text>
-              <circle cx={triangleDot.cx} cy={triangleDot.cy} r="5" fill="#0d9488" stroke="#ffffff" strokeWidth="1.5" />
-            </svg>
+            <div className="flex flex-col items-center gap-1 my-1">
+              <svg
+                viewBox="0 0 260 214"
+                className="w-full max-w-[244px] self-center text-theme-text"
+                aria-label="USDA Soil Texture Triangle Plot"
+              >
+                {/* Outer ternary frame */}
+                <polygon
+                  points="130,18 26,194 234,194"
+                  fill="currentColor"
+                  fillOpacity="0.025"
+                  stroke="currentColor"
+                  strokeOpacity="0.4"
+                  strokeWidth="1.2"
+                />
+
+                {/* 12 canonical USDA texture class regions */}
+                {zonePolygons.map((zone) => {
+                  const isActive = zone.id === activeZoneId
+                  return (
+                    <g key={zone.id}>
+                      <polygon
+                        points={zone.points}
+                        fill={isActive ? '#0d9488' : 'none'}
+                        fillOpacity={isActive ? 0.16 : 0}
+                        stroke={isActive ? '#0d9488' : 'currentColor'}
+                        strokeOpacity={isActive ? 0.72 : 0.22}
+                        strokeWidth={isActive ? 1.15 : 0.65}
+                      >
+                        <title>{zone.id}</title>
+                      </polygon>
+                      {zone.labelPos && (
+                        <text
+                          x={zone.labelPos.x}
+                          y={zone.labelPos.y + 2}
+                          textAnchor="middle"
+                          fontSize="6.5"
+                          fontWeight={isActive ? '800' : '600'}
+                          fill="currentColor"
+                          fillOpacity={isActive ? 0.95 : 0.45}
+                          className="pointer-events-none select-none"
+                        >
+                          {zone.code}
+                        </text>
+                      )}
+                    </g>
+                  )
+                })}
+
+                {/* Vertex Labels */}
+                <text x="130" y="11" textAnchor="middle" fontSize="8" fill="currentColor" fontWeight="700">
+                  100% Clay
+                </text>
+                <text x="22" y="207" textAnchor="start" fontSize="8" fill="currentColor" fontWeight="700">
+                  100% Sand
+                </text>
+                <text x="238" y="207" textAnchor="end" fontSize="8" fill="currentColor" fontWeight="700">
+                  100% Silt
+                </text>
+
+                {/* Depth horizon distribution path (D1 -> D7) */}
+                {horizonDistribution.length > 1 && (
+                  <polyline
+                    points={horizonDistribution.map((h) => `${h.x},${h.y}`).join(' ')}
+                    fill="none"
+                    stroke="#0d9488"
+                    strokeOpacity="0.5"
+                    strokeWidth="1.2"
+                    strokeDasharray="2.5 2"
+                  />
+                )}
+
+                {/* Non-active horizon markers (clickable to switch horizon) */}
+                {horizonDistribution
+                  .filter((h) => !h.isActive)
+                  .map((h) => (
+                    <circle
+                      key={`horizon-dot-${h.index}`}
+                      cx={h.x}
+                      cy={h.y}
+                      r="2.6"
+                      fill="#0f766e"
+                      fillOpacity="0.55"
+                      stroke="#ffffff"
+                      strokeWidth="0.8"
+                      className={onLayerSelect ? 'cursor-pointer hover:opacity-100' : undefined}
+                      onClick={() => onLayerSelect?.(h.index)}
+                    >
+                      <title>{`${h.label} (${h.depth}): ${h.usda || 'Texture'} · ${h.sa.toFixed(0)}% Sa / ${h.si.toFixed(0)}% Si / ${h.cl.toFixed(0)}% Cl`}</title>
+                    </circle>
+                  ))}
+
+                {/* Active horizon marker rendered on top */}
+                {(() => {
+                  const activePt = horizonDistribution.find((h) => h.isActive)
+                  const ax = activePt ? activePt.x : triangleDot.x
+                  const ay = activePt ? activePt.y : triangleDot.y
+                  return (
+                    <circle cx={ax} cy={ay} r="4.8" fill="#0d9488" stroke="#ffffff" strokeWidth="1.5">
+                      <title>
+                        {activePt
+                          ? `${activePt.label} (${activePt.depth}): ${activePt.sa.toFixed(1)}% Sand, ${activePt.si.toFixed(1)}% Silt, ${activePt.cl.toFixed(1)}% Clay`
+                          : `${sand.value?.toFixed(1)}% Sand, ${silt.value?.toFixed(1)}% Silt, ${clay.value?.toFixed(1)}% Clay`}
+                      </title>
+                    </circle>
+                  )
+                })()}
+              </svg>
+              {(horizonDistribution.length > 1 || activeZoneId) && (
+                <div className="text-[10px] text-theme-text-muted text-center leading-tight">
+                  {(horizonDistribution.find((h) => h.isActive)?.label || 'Horizon')}
+                  {activeZoneId ? ` in ${activeZoneId}` : ''}
+                  {horizonDistribution.length > 1 ? ` · ${horizonDistribution.length}-horizon depth path` : ''}
+                </div>
+              )}
+            </div>
           )}
 
           {hasTexturePercentages && (
@@ -900,7 +1043,12 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
             embedded
           />
         ) : selectedLayer ? (
-          <ScientificPropertyTable layer={selectedLayer} />
+          <ScientificPropertyTable
+            layer={selectedLayer}
+            layers={layers}
+            activeLayerIndex={activeLayerIndex}
+            onLayerSelect={(idx) => onLayerSelect(idx)}
+          />
         ) : (
           <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
             Select a depth horizon above to inspect measurements.
