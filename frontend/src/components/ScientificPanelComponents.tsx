@@ -10,18 +10,21 @@ import { computeProfileAnalytics } from '../utils/soilIndices'
 interface CollapsibleSectionProps {
   title: string
   sessionKey: string
+  defaultCollapsed?: boolean
   children: React.ReactNode
 }
 
-/** Accessible collapsible card section persisting collapse state in sessionStorage. */
+/** Accessible collapsible flat section band persisting collapse state in sessionStorage. */
 export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(({
   title,
   sessionKey,
+  defaultCollapsed = false,
   children
 }) => {
   const contentId = useId()
   const [collapsed, setCollapsed] = useState(() => {
-    return sessionStorage.getItem(sessionKey) === 'true'
+    const saved = sessionStorage.getItem(sessionKey)
+    return saved !== null ? saved === 'true' : defaultCollapsed
   })
 
   const toggleCollapse = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -35,8 +38,8 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(
 
   return (
     <div
-      className={`bg-theme-card border border-theme-border rounded-xl transition-all duration-200 hover-float flex flex-col ${
-        collapsed ? 'p-2 px-3 gap-0' : 'p-3 gap-2.5 shadow-premium'
+      className={`border-b border-theme-border-sec last:border-b-0 px-3.5 transition-all duration-200 flex flex-col ${
+        collapsed ? 'py-2.5 gap-0' : 'py-3 gap-2'
       }`}
     >
       <h2 className="m-0">
@@ -1003,7 +1006,7 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = React.memo(
   ].filter((r) => Boolean(r.value))
 
   return (
-    <CollapsibleSection title="Classification, Hydrology & Limits" sessionKey="gse_collapse_class">
+    <CollapsibleSection title="Classification, Hydrology & Limits" sessionKey="gse_collapse_class" defaultCollapsed={true}>
       <div className="flex flex-col gap-3 mt-1">
         <div className="flex items-start justify-between gap-3 pb-1.5 border-b border-theme-border-sec">
           <div className="flex flex-col gap-0.5">

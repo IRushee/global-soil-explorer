@@ -268,6 +268,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     render(<FloatingLayerLegend onOpenLayers={openLayersSpy} />)
 
     expect(screen.getByText('Soil pH (H₂O)')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Layer Legend' }))
     fireEvent.click(screen.getByRole('button', { name: /Horizon D3/i }))
     expect(useGlobalStore.getState().activeDepthHorizon).toBe('D3')
 
@@ -409,9 +410,9 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     render(<LayerLegendPanel />)
     fireEvent.click(screen.getAllByRole('button', { name: /Soil pH \(H₂O\)/i })[0])
     expect(useGlobalStore.getState().overlays[0].visible).toBe(true)
-    expect(screen.getByText(/Active on Map \(1\)/i)).toBeInTheDocument()
+    expect(screen.getByText('Clear')).toBeInTheDocument()
 
-    // Test multi-layer stacking reorder & Solo inside Active on Map
+    // Test multi-layer stacking reorder & Solo inside Overlay Stack (shown for 2+ visible overlays)
     act(() => {
       useGlobalStore.setState({
         overlays: [
@@ -420,6 +421,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
         ],
       })
     })
+    expect(screen.getByText(/Overlay Stack \(2\)/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Move Soil pH \(H₂O\) down/i }))
     expect(useGlobalStore.getState().overlays.map((l) => l.id)).toEqual(['hwsd_oc', 'hwsd_ph'])
 

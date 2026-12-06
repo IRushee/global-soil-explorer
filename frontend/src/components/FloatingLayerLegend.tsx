@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo } from 'react'
-import { Layers, X } from 'lucide-react'
+import React, { useCallback, useMemo, useState } from 'react'
+import { ChevronDown, Layers, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
@@ -54,6 +54,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
 
   const visibleLayers = useMemo(() => overlays.filter((l) => l.visible), [overlays])
   const topLayer = visibleLayers.length > 0 ? visibleLayers[0] : null
+  const [isExpanded, setIsExpanded] = useState(false)
 
   const handleHideTopLayer = useCallback(() => {
     if (!topLayer) return
@@ -71,8 +72,8 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
   const positionStyle = !embeddedInDock && rightOffsetPx !== undefined ? { right: `${rightOffsetPx}px` } : undefined
   const mobileVisibilityClass = hiddenOnMobile ? 'hidden md:flex' : 'flex'
 
-  if (sidebarOpen) {
-    if (hideCollapsedPill) return null
+  if (sidebarOpen || !isExpanded) {
+    if (sidebarOpen && hideCollapsedPill) return null
     return (
       <div
         role="region"
@@ -82,14 +83,14 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
           embeddedInDock
             ? 'relative max-w-[15rem]'
             : 'absolute bottom-10 right-3 md:right-4 z-20 max-w-xs'
-        } ${mobileVisibilityClass} items-center gap-2 px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-full shadow-premium pointer-events-auto select-none transition-all duration-300`}
+        } ${mobileVisibilityClass} items-center gap-1.5 px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-full shadow-premium pointer-events-auto select-none transition-all duration-300`}
       >
         <button
           type="button"
-          onClick={onOpenLayers}
+          onClick={sidebarOpen ? onOpenLayers : () => setIsExpanded(true)}
           className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-          title="Open Layers Sidebar"
-          aria-label="Open Layers Sidebar"
+          title={sidebarOpen ? 'Open Layers Sidebar' : 'Expand Layer Legend'}
+          aria-label={sidebarOpen ? 'Open Layers Sidebar' : 'Expand Layer Legend'}
         >
           <Layers className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
           <span className="text-[12px] font-bold text-theme-text truncate">{topLayer.title}</span>
@@ -156,6 +157,15 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsExpanded(false)}
+            className="p-1 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg transition-colors cursor-pointer"
+            title="Collapse Legend"
+            aria-label="Collapse Layer Legend"
+          >
+            <ChevronDown className="w-3.5 h-3.5 stroke-[2]" />
+          </button>
           <button
             type="button"
             onClick={onOpenLayers}

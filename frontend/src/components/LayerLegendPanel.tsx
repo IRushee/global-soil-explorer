@@ -63,6 +63,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
     taxonomy: true,
   })
   const [expandedMetadata, setExpandedMetadata] = useState<Record<string, boolean>>({})
+  const [expandedOptions, setExpandedOptions] = useState<Record<string, boolean>>({})
 
   // Set default active layer dynamically on mount/load
   useEffect(() => {
@@ -310,12 +311,12 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       )}
 
-      {/* Active Layer Stack Manager */}
-      {visibleCount > 0 && (
+      {/* Stack Order Controls (only shown when 2+ layers are overlaid) */}
+      {visibleCount > 1 && (
         <div className="p-2.5 rounded-xl border border-teal-600/35 dark:border-teal-500/30 bg-teal-500/10 flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300 whitespace-nowrap">
-              Active on Map ({visibleCount})
+              Overlay Stack ({visibleCount})
             </span>
             <button
               type="button"
@@ -410,13 +411,30 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
 
       {/* Soil Layers Catalog Card */}
       <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2.5">
-        <div className="flex items-center justify-between border-b border-theme-border/35 pb-1.5">
+        <div className="flex items-center justify-between border-b border-theme-border/35 pb-1.5 gap-2">
           <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
             Soil Layers
           </h3>
-          <span className="text-[11px] font-mono text-theme-text-muted">
-            {visibleCount}/{overlays.length}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {visibleCount === 1 && (
+              <button
+                type="button"
+                onClick={(e) =>
+                  batchToggleGroup(
+                    visibleOverlays.map((l) => l.id),
+                    false,
+                    e
+                  )
+                }
+                className="text-[10.5px] font-bold text-teal-800 dark:text-teal-300 hover:underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+            <span className="text-[11px] font-mono text-theme-text-muted">
+              {visibleCount}/{overlays.length}
+            </span>
+          </div>
         </div>
 
         {/* Filter & Active-only Controls */}
@@ -526,10 +544,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                         return (
                           <div
                             key={layer.id}
-                            className={`border rounded-xl p-2 bg-theme-bg/35 flex flex-col gap-2 transition-all duration-150 ${
-                              layer.visible || isSelected
-                                ? 'border-stone-800/70 dark:border-teal-500/40'
-                                : 'border-theme-border hover:border-theme-border/80'
+                            className={`rounded-lg px-2 py-1.5 flex flex-col gap-2 transition-all duration-150 ${
+                              layer.visible || isMetaExpanded
+                                ? 'border border-stone-800/70 dark:border-teal-500/40 bg-theme-bg/50'
+                                : 'border border-transparent hover:bg-theme-btn-bg/45'
                             }`}
                           >
                             {/* Compact Aligned Layer Row */}
@@ -741,69 +759,90 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                             <span key={idx}>{label}</span>
                                           ))}
                                         </div>
-
-                                        {/* Threshold Filter (min-max cutoff directly on vector tiles) */}
-                                        {layer.styleRule?.property && (() => {
-                                          const currentFilter = layerValueFilters[layer.id] || { min: null, max: null }
-                                          const filterProp = layer.styleRule!.property
-                                          return (
-                                            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-theme-border/30">
-                                              <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
-                                                Filter
-                                              </span>
-                                              <div className="flex items-center gap-1">
-                                                <input
-                                                  type="number"
-                                                  step="any"
-                                                  placeholder="Min"
-                                                  aria-label={`Minimum value filter for ${layer.title}`}
-                                                  value={currentFilter.min ?? ''}
-                                                  onChange={(e) => {
-                                                    const nextMin = e.target.value === '' ? null : Number(e.target.value)
-                                                    setLayerValueFilter(layer.id, nextMin, currentFilter.max)
-                                                    scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, nextMin, currentFilter.max)
-                                                  }}
-                                                  className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
-                                                />
-                                                <span className="text-theme-text-muted text-[10px]">–</span>
-                                                <input
-                                                  type="number"
-                                                  step="any"
-                                                  placeholder="Max"
-                                                  aria-label={`Maximum value filter for ${layer.title}`}
-                                                  value={currentFilter.max ?? ''}
-                                                  onChange={(e) => {
-                                                    const nextMax = e.target.value === '' ? null : Number(e.target.value)
-                                                    setLayerValueFilter(layer.id, currentFilter.min, nextMax)
-                                                    scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, currentFilter.min, nextMax)
-                                                  }}
-                                                  className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
-                                                />
-                                              </div>
-                                            </div>
-                                          )
-                                        })()}
                                       </>
                                     )}
 
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        const fc = scientificRenderingEngine.exportRenderedLayerGeoJson(layer.id)
-                                        if (!fc || !fc.features?.length) return
-                                        downloadTextFile(
-                                          JSON.stringify(fc, null, 2),
-                                          `${layer.id}_viewport.geojson`,
-                                          'application/geo+json;charset=utf-8;'
-                                        )
-                                      }}
-                                      className="self-end inline-flex items-center gap-1 px-2 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-sec hover:text-theme-text cursor-pointer"
-                                      title="Export currently rendered vector polygons in viewport as GeoJSON"
-                                    >
-                                      <Download className="w-3 h-3" />
-                                      Export Viewport GeoJSON
-                                    </button>
+                                    {(() => {
+                                      const isOptOpen = !!expandedOptions[layer.id]
+                                      const currentFilter = layerValueFilters[layer.id] || { min: null, max: null }
+                                      const filterProp = layer.styleRule?.property
+                                      return (
+                                        <div className="pt-1 border-t border-theme-border/30 flex flex-col gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation()
+                                              setExpandedOptions((prev) => ({ ...prev, [layer.id]: !isOptOpen }))
+                                            }}
+                                            aria-expanded={isOptOpen}
+                                            className="flex items-center justify-between text-[10.5px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer"
+                                          >
+                                            <span>{filterProp ? 'Filter & Export' : 'Export Layer'}</span>
+                                            {isOptOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                                          </button>
+
+                                          {isOptOpen && (
+                                            <div className="flex flex-col gap-1.5 pt-0.5 animate-fade-in">
+                                              {filterProp && (
+                                                <div className="flex items-center justify-between gap-1.5">
+                                                  <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
+                                                    Range
+                                                  </span>
+                                                  <div className="flex items-center gap-1">
+                                                    <input
+                                                      type="number"
+                                                      step="any"
+                                                      placeholder="Min"
+                                                      aria-label={`Minimum value filter for ${layer.title}`}
+                                                      value={currentFilter.min ?? ''}
+                                                      onChange={(e) => {
+                                                        const nextMin = e.target.value === '' ? null : Number(e.target.value)
+                                                        setLayerValueFilter(layer.id, nextMin, currentFilter.max)
+                                                        scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, nextMin, currentFilter.max)
+                                                      }}
+                                                      className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
+                                                    />
+                                                    <span className="text-theme-text-muted text-[10px]">–</span>
+                                                    <input
+                                                      type="number"
+                                                      step="any"
+                                                      placeholder="Max"
+                                                      aria-label={`Maximum value filter for ${layer.title}`}
+                                                      value={currentFilter.max ?? ''}
+                                                      onChange={(e) => {
+                                                        const nextMax = e.target.value === '' ? null : Number(e.target.value)
+                                                        setLayerValueFilter(layer.id, currentFilter.min, nextMax)
+                                                        scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, currentFilter.min, nextMax)
+                                                      }}
+                                                      className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
+                                                    />
+                                                  </div>
+                                                </div>
+                                              )}
+
+                                              <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                  e.stopPropagation()
+                                                  const fc = scientificRenderingEngine.exportRenderedLayerGeoJson(layer.id)
+                                                  if (!fc || !fc.features?.length) return
+                                                  downloadTextFile(
+                                                    JSON.stringify(fc, null, 2),
+                                                    `${layer.id}_viewport.geojson`,
+                                                    'application/geo+json;charset=utf-8;'
+                                                  )
+                                                }}
+                                                className="self-start inline-flex items-center gap-1 px-2 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-sec hover:text-theme-text cursor-pointer"
+                                                title="Export currently rendered vector polygons in viewport as GeoJSON"
+                                              >
+                                                <Download className="w-3 h-3" />
+                                                Export Viewport GeoJSON
+                                              </button>
+                                            </div>
+                                          )}
+                                        </div>
+                                      )
+                                    })()}
                                   </div>
                                 )}
                               </div>

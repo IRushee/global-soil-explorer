@@ -1479,11 +1479,11 @@ export const AppShell: React.FC = () => {
     const activeProfile = profiles[activeProfileIndex] || profiles[0]
 
     return (
-      <div className="flex-1 p-4 text-theme-text-sec text-[14px] flex flex-col gap-3.5 overflow-y-auto select-none relative">
+      <div className="flex-1 text-theme-text-sec text-[14px] flex flex-col overflow-y-auto select-none relative">
         {error && activeObservation && (
           <div
             role="alert"
-            className="bg-red-500/10 border border-red-500/40 p-3 rounded-xl text-[13px] text-red-800 dark:bg-red-950/30 dark:border-red-800/60 dark:text-red-300"
+            className="mx-3.5 mt-3 bg-red-500/10 border border-red-500/40 p-3 rounded-xl text-[13px] text-red-800 dark:bg-red-950/30 dark:border-red-800/60 dark:text-red-300"
           >
             <span className="font-semibold block font-sans">Data Refresh Alert</span>
             <p className="leading-relaxed mt-0.5">
@@ -1521,7 +1521,7 @@ export const AppShell: React.FC = () => {
           )}
 
           {activeProfile ? (
-            <div className="flex flex-col gap-3.5">
+            <>
               <LayerList
                 layers={activeProfile.layers || []}
                 activeLayerIndex={activeLayerIndex}
@@ -1529,9 +1529,9 @@ export const AppShell: React.FC = () => {
               />
 
               <ClassificationCard profile={activeProfile} />
-            </div>
+            </>
           ) : (
-            !loading && <div className="text-[13px] text-theme-text-muted italic">No profile data available.</div>
+            !loading && <div className="px-3.5 py-3 text-[13px] text-theme-text-muted italic">No profile data available.</div>
           )}
         </Suspense>
       </div>
@@ -1764,12 +1764,15 @@ export const AppShell: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1 flex items-center gap-1">
-                <HelpCircle className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" />
-                <span>Keyboard Shortcuts</span>
-              </span>
-              <div className="flex flex-col gap-1.5 mt-1 text-[12px]">
+            <details className="group border border-theme-border bg-theme-card rounded-xl p-3">
+              <summary className="font-bold text-theme-text uppercase tracking-wider text-[12px] flex items-center justify-between cursor-pointer list-none">
+                <span className="flex items-center gap-1.5">
+                  <HelpCircle className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
+                  <span>Keyboard Shortcuts</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="flex flex-col gap-1.5 mt-2.5 pt-2 border-t border-theme-border-sec text-[12px]">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-theme-text-muted min-w-0">Close Popover / Drawer:</span>
                   <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold whitespace-nowrap shrink-0">
@@ -1801,57 +1804,62 @@ export const AppShell: React.FC = () => {
                   </kbd>
                 </div>
               </div>
-            </div>
+            </details>
 
-            <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1 flex items-center gap-1">
-                <FileText className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
-                <span>Policies, History &amp; AI Docs</span>
-              </span>
-              <div className="grid grid-cols-1 @[250px]:grid-cols-2 gap-1.5 mt-1 text-[11.5px]">
-                <Link
-                  to="/history"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
-                >
-                  History &amp; Dataset
-                </Link>
-                <Link
-                  to="/privacy"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
-                >
-                  Privacy Policy
-                </Link>
-                <Link
-                  to="/security"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
-                >
-                  Security Policy
-                </Link>
-                <Link
-                  to="/acknowledgements"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
-                >
-                  Credits &amp; MIT License
-                </Link>
-                <Link
-                  to="/contributions"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
-                >
-                  Contributions
-                </Link>
-                <a
-                  href="/llms.txt"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
-                >
-                  AI Guide (llms.txt)
-                </a>
+            <details className="group border border-theme-border bg-theme-card rounded-xl p-3">
+              <summary className="font-bold text-theme-text uppercase tracking-wider text-[12px] flex items-center justify-between cursor-pointer list-none">
+                <span className="flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
+                  <span>Policies, History &amp; AI Docs</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-theme-text-muted transition-transform group-open:rotate-90" />
+              </summary>
+              <div className="pt-2 mt-2.5 border-t border-theme-border-sec">
+                <div className="grid grid-cols-1 @[250px]:grid-cols-2 gap-1.5 text-[11.5px]">
+                  <Link
+                    to="/history"
+                    className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
+                  >
+                    History &amp; Dataset
+                  </Link>
+                  <Link
+                    to="/privacy"
+                    className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
+                  >
+                    Privacy Policy
+                  </Link>
+                  <Link
+                    to="/security"
+                    className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
+                  >
+                    Security Policy
+                  </Link>
+                  <Link
+                    to="/acknowledgements"
+                    className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
+                  >
+                    Credits &amp; MIT License
+                  </Link>
+                  <Link
+                    to="/contributions"
+                    className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
+                  >
+                    Contributions
+                  </Link>
+                  <a
+                    href="/llms.txt"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
+                  >
+                    AI Guide (llms.txt)
+                  </a>
+                </div>
+                <p className="text-[11px] text-theme-text-muted leading-snug mt-2">
+                  MIT Open Source · FAO HWSD v2.0 (30″ grid) · No tracking cookies
+                </p>
               </div>
-              <p className="text-[11px] text-theme-text-muted leading-snug mt-0.5">
-                MIT Open Source · FAO HWSD v2.0 (30″ grid) · No tracking cookies
-              </p>
-            </div>
+            </details>
           </div>
         )
       default:
@@ -2018,17 +2026,17 @@ export const AppShell: React.FC = () => {
             </div>
           </div>
 
-          {/* Export & Site Actions Bar */}
+          {/* Slim Ghost Site Utility Strip */}
           {activeObservation && (
-            <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
-              <div className="inline-flex items-center rounded-lg bg-theme-btn-bg border border-theme-btn-border divide-x divide-theme-border-sec overflow-hidden shrink-0">
+            <div className="px-3.5 py-1.5 border-b border-theme-border-sec flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
+              <div className="inline-flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleToggleBookmark}
-                  className={`p-1.5 transition-colors cursor-pointer ${
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                     isCurrentBookmarked
                       ? 'bg-teal-500/18 text-teal-800 dark:text-teal-300'
-                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
                   }`}
                   title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
                   aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
@@ -2039,7 +2047,7 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCopyCoordinates}
-                  className="p-1.5 text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg transition-colors cursor-pointer"
                   title="Copy Coordinates"
                   aria-label="Copy Coordinates"
                 >
@@ -2048,7 +2056,7 @@ export const AppShell: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleShareObservation}
-                  className="p-1.5 text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg transition-colors cursor-pointer"
                   title="Share Observation Link"
                   aria-label="Share Observation Link"
                 >
