@@ -2195,10 +2195,10 @@ export const AppShell: React.FC = () => {
           )}
         </div>
 
-        {/* Unified Left Command Rail (Full-height Workbench on Desktop; compact rail on Mobile) */}
+        {/* Unified Left Command Rail (Compact Self-Sized Floating Toolbar) */}
         <nav
           aria-label="Workspace Tools"
-          className="absolute top-[60px] md:top-4 md:bottom-4 left-3 md:left-4 z-20 flex flex-col gap-1.5 font-sans items-center p-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none w-11 md:w-12 max-h-[calc(100dvh-7.5rem)] md:max-h-none overflow-y-auto"
+          className="absolute top-[60px] md:top-4 left-3 md:left-4 z-20 flex flex-col gap-1.5 font-sans items-center p-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none w-11 md:w-12 max-h-[calc(100dvh-7.5rem)] md:max-h-[calc(100dvh-5rem)] overflow-y-auto"
         >
           <button
             type="button"
@@ -2296,7 +2296,7 @@ export const AppShell: React.FC = () => {
           </div>
 
           {/* Bottom Utility Anchors (Settings & Theme) */}
-          <div className="md:mt-auto flex flex-col gap-1 items-center w-full shrink-0 pt-1.5 border-t border-theme-border/45">
+          <div className="flex flex-col gap-1 items-center w-full shrink-0 pt-1.5 border-t border-theme-border/45">
             <button
               type="button"
               onClick={() => handleTabClick('settings')}

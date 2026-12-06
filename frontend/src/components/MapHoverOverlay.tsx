@@ -233,8 +233,8 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
 
   return (
     <>
-      {/* Region 6: Unobtrusive single-line dynamic status bar aligned with Left Rail */}
-      <div className="absolute bottom-3 md:bottom-4 left-3 md:left-[76px] z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-md border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec max-w-[calc(100vw-4.5rem)] md:max-w-[calc(100vw-16rem)]">
+      {/* Region 6: Unobtrusive single-line dynamic status bar anchored bottom-left */}
+      <div className="absolute bottom-3 md:bottom-4 left-3 md:left-4 z-20 flex items-center gap-2 px-2.5 py-1 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-lg shadow-premium pointer-events-auto select-none text-[10px] font-mono text-theme-text-sec max-w-[calc(100vw-4.5rem)] md:max-w-[calc(100vw-16rem)]">
         {hoverProperties && (
           <>
             <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300 font-bold truncate max-w-[180px]">
