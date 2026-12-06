@@ -130,7 +130,7 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
           )}
         </div>
 
-        <div role="radiogroup" aria-label="Spatial Draw Mode" className="grid grid-cols-2 gap-1.5">
+        <div role="radiogroup" aria-label="Spatial Draw Mode" className="grid grid-cols-1 @[230px]:grid-cols-2 gap-1.5">
           {DRAW_MODES.map((m) => {
             const Icon = m.Icon
             const active = mapToolMode === m.id
@@ -141,7 +141,7 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
                 role="radio"
                 aria-checked={active}
                 onClick={() => handleSelectMode(m.id)}
-                className={`flex items-center gap-1.5 py-1.5 px-2 rounded-lg border text-[11.5px] font-bold cursor-pointer transition-colors ${
+                className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg border text-[11.5px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
                     : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'

@@ -186,11 +186,11 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
     <div className="flex flex-col gap-3 select-none font-sans text-[12px]">
       {/* 1. Vector / GPS CSV Import */}
       <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text">
             Import Vector / GPS CSV
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {importedShapes.length > 0 && (
               <button
                 type="button"
@@ -212,9 +212,9 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer whitespace-nowrap"
             >
-              <Upload className="w-3 h-3" />
+              <Upload className="w-3 h-3 shrink-0" />
               Upload
             </button>
           </div>
@@ -271,28 +271,28 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
           <span>QGIS &amp; REST API Connect</span>
         </div>
 
-        <div className="flex items-center justify-between gap-1.5 text-[11px]">
+        <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1 text-[11px]">
           <span className="text-theme-text-muted font-semibold truncate">
             QGIS MVT ({topVisibleOverlay?.title || 'Soil pH'})
           </span>
           <button
             type="button"
             onClick={() => copyText('qgis', qgisTileUrl)}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Copy className="w-3 h-3" />
+            <Copy className="w-3 h-3 shrink-0" />
             {copiedKey === 'qgis' ? 'Copied' : 'Copy XYZ'}
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-1.5 text-[11px]">
+        <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1 text-[11px]">
           <span className="text-theme-text-muted font-semibold truncate">REST Point Query (curl)</span>
           <button
             type="button"
             onClick={() => copyText('curl', `curl -s "${apiSampleUrl}"`)}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Copy className="w-3 h-3" />
+            <Copy className="w-3 h-3 shrink-0" />
             {copiedKey === 'curl' ? 'Copied' : 'Copy curl'}
           </button>
         </div>

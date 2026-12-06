@@ -343,14 +343,14 @@ export const AppShell: React.FC = () => {
     setHistoryCounts(commandManager.getHistory())
   }, [])
 
-  // Panel widths states (resizing specifications)
+  // Panel widths states (resizing specifications with sane structural floors)
   const [rightPanelWidth, setRightPanelWidth] = useState(() => {
-    const saved = localStorage.getItem('gse_right_panel_width')
-    return saved ? parseInt(saved, 10) : 384
+    const saved = parseInt(localStorage.getItem('gse_right_panel_width') || '', 10)
+    return Number.isFinite(saved) ? Math.max(320, Math.min(520, saved)) : 384
   })
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
-    const saved = localStorage.getItem('gse_left_panel_width')
-    return saved ? parseInt(saved, 10) : 304
+    const saved = parseInt(localStorage.getItem('gse_left_panel_width') || '', 10)
+    return Number.isFinite(saved) ? Math.max(268, Math.min(500, saved)) : 304
   })
   const [isResizingLeft, setIsResizingLeft] = useState(false)
   const [isResizingRight, setIsResizingRight] = useState(false)
@@ -428,12 +428,12 @@ export const AppShell: React.FC = () => {
     const startX = e.clientX
     const startWidth = leftPanelWidth
     const maxAllowed = Math.max(
-      220,
+      268,
       Math.min(500, window.innerWidth - (infoPanelOpen ? rightPanelWidth + 320 : 120))
     )
     let latestWidth = startWidth
     const handleMouseMove = (moveEvent: MouseEvent) => {
-      latestWidth = Math.max(200, Math.min(maxAllowed, startWidth + (moveEvent.clientX - startX)))
+      latestWidth = Math.max(268, Math.min(maxAllowed, startWidth + (moveEvent.clientX - startX)))
       setLeftPanelWidth(latestWidth)
     }
     const handleMouseUp = () => {
@@ -1312,30 +1312,30 @@ export const AppShell: React.FC = () => {
             <p className="text-[12.5px] text-theme-text-muted">
               Open-source Web GIS for querying FAO/IIASA Harmonized World Soil Database v2.0 profiles, depth horizons, and regional statistics.
             </p>
-            <div className="grid grid-cols-3 gap-1.5 pt-1">
-              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center">
-                <div className="text-[12px] font-mono font-extrabold text-theme-text">~1 km</div>
-                <div className="text-[10px] text-theme-text-muted">30 arc-sec</div>
+            <div className="grid grid-cols-1 @[270px]:grid-cols-3 gap-1.5 pt-1">
+              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
+                <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">~1 km</div>
+                <div className="text-[10px] text-theme-text-muted truncate">30 arc-sec</div>
               </div>
-              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center">
-                <div className="text-[12px] font-mono font-extrabold text-theme-text">D1–D7</div>
-                <div className="text-[10px] text-theme-text-muted">0–200 cm</div>
+              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
+                <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">D1–D7</div>
+                <div className="text-[10px] text-theme-text-muted truncate">0–200 cm</div>
               </div>
-              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center">
-                <div className="text-[12px] font-mono font-extrabold text-theme-text">WRB 2022</div>
-                <div className="text-[10px] text-theme-text-muted">&amp; FAO-90</div>
+              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
+                <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">WRB 2022</div>
+                <div className="text-[10px] text-theme-text-muted truncate">&amp; FAO-90</div>
               </div>
             </div>
           </div>
 
           {/* One-Click Benchmark Soil Sites */}
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider flex items-center gap-1.5">
-                <Compass className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                <span>Benchmark Soil Sites</span>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+                <Compass className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+                <span className="truncate">Benchmark Soil Sites</span>
               </span>
-              <span className="text-[10px] text-theme-text-muted">Click to inspect</span>
+              <span className="text-[10px] text-theme-text-muted whitespace-nowrap shrink-0">Click to inspect</span>
             </div>
             <div className="grid grid-cols-1 gap-1.5">
               {BENCHMARK_SITES.map((site) => (
@@ -1343,9 +1343,9 @@ export const AppShell: React.FC = () => {
                   key={site.id}
                   type="button"
                   onClick={() => void selectCoordinateWithCommand(site.coordinate, site.zoom)}
-                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-theme-card border border-theme-border hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-all cursor-pointer text-left group"
+                  className="flex flex-col @[290px]:flex-row @[290px]:items-center justify-between gap-1 @[290px]:gap-2 p-2.5 rounded-xl bg-theme-card border border-theme-border hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-all cursor-pointer text-left group"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-[12.5px] font-bold text-theme-text group-hover:text-teal-800 dark:group-hover:text-teal-300 truncate">
                       {site.name}
                     </div>
@@ -1353,7 +1353,7 @@ export const AppShell: React.FC = () => {
                       {site.region} · {site.soilHint}
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono font-semibold text-theme-text-muted shrink-0">
+                  <span className="text-[10px] font-mono font-semibold text-theme-text-muted whitespace-nowrap shrink-0">
                     {formatCoordinatePair(site.coordinate.latitude, site.coordinate.longitude, coordFormat, 1).combined}
                   </span>
                 </button>
@@ -1599,12 +1599,12 @@ export const AppShell: React.FC = () => {
 
             {/* Saved Views Panel */}
             <div className="border border-theme-border bg-theme-card p-3 rounded-xl flex flex-col gap-2.5 text-[13px]">
-              <div className="flex justify-between items-center border-b border-theme-border-sec pb-1 select-none">
-                <span className="font-semibold text-theme-text uppercase tracking-wider text-[13px]">Saved Views</span>
+              <div className="flex flex-wrap justify-between items-center gap-1.5 border-b border-theme-border-sec pb-1.5 select-none">
+                <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Saved Views</span>
                 <button
                   type="button"
                   onClick={handleSaveView}
-                  className="text-[12px] px-2 py-1 rounded bg-stone-900 text-white font-bold dark:bg-teal-500/20 dark:text-teal-300 transition-colors cursor-pointer"
+                  className="text-[11.5px] px-2.5 py-1 rounded-lg bg-stone-900 text-white font-bold dark:bg-teal-500/20 dark:text-teal-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Capture View
                 </button>
@@ -1770,33 +1770,33 @@ export const AppShell: React.FC = () => {
                 <span>Keyboard Shortcuts</span>
               </span>
               <div className="flex flex-col gap-1.5 mt-1 text-[12px]">
-                <div className="flex justify-between items-center">
-                  <span className="text-theme-text-muted">Close Popover / Drawer:</span>
-                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-theme-text-muted min-w-0">Close Popover / Drawer:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold whitespace-nowrap shrink-0">
                     Esc
                   </kbd>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-theme-text-muted">Zoom In / Out:</span>
-                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-theme-text-muted min-w-0">Zoom In / Out:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold whitespace-nowrap shrink-0">
                     + / -
                   </kbd>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-theme-text-muted">Step Horizon (D1–D7):</span>
-                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-theme-text-muted min-w-0">Step Horizon (D1–D7):</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold whitespace-nowrap shrink-0">
                     [ / ]
                   </kbd>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-theme-text-muted">Undo / Redo Selection:</span>
-                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-theme-text-muted min-w-0">Undo / Redo Selection:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold whitespace-nowrap shrink-0">
                     ⌘/Ctrl+Z
                   </kbd>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-theme-text-muted">Pan Map View:</span>
-                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold">
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-theme-text-muted min-w-0">Pan Map View:</span>
+                  <kbd className="px-1.5 py-0.5 bg-theme-btn-bg border border-theme-btn-border rounded text-[11px] font-mono text-theme-text font-bold whitespace-nowrap shrink-0">
                     Arrow Keys
                   </kbd>
                 </div>
@@ -1805,37 +1805,37 @@ export const AppShell: React.FC = () => {
 
             <div className="flex flex-col gap-2 p-3 border border-theme-border bg-theme-card rounded-xl">
               <span className="font-bold text-theme-text uppercase tracking-wider text-[13px] border-b border-theme-border pb-1 flex items-center gap-1">
-                <FileText className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2]" />
+                <FileText className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
                 <span>Policies, History &amp; AI Docs</span>
               </span>
-              <div className="grid grid-cols-2 gap-1.5 mt-1 text-[12px]">
+              <div className="grid grid-cols-1 @[250px]:grid-cols-2 gap-1.5 mt-1 text-[11.5px]">
                 <Link
                   to="/history"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
                 >
                   History &amp; Dataset
                 </Link>
                 <Link
                   to="/privacy"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
                 >
                   Privacy Policy
                 </Link>
                 <Link
                   to="/security"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
                 >
                   Security Policy
                 </Link>
                 <Link
                   to="/acknowledgements"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
                 >
                   Credits &amp; MIT License
                 </Link>
                 <Link
                   to="/contributions"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
                 >
                   Contributions
                 </Link>
@@ -1843,7 +1843,7 @@ export const AppShell: React.FC = () => {
                   href="/llms.txt"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors text-center font-medium"
+                  className="px-2 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-500 transition-colors flex items-center justify-center text-center font-medium leading-tight"
                 >
                   AI Guide (llms.txt)
                 </a>
@@ -1894,7 +1894,7 @@ export const AppShell: React.FC = () => {
               ? { width: `${effectiveLeftWidth}px` }
               : undefined
           }
-          className={`absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
+          className={`@container absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
             sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-6 opacity-0 pointer-events-none invisible'
@@ -1940,7 +1940,7 @@ export const AppShell: React.FC = () => {
               ? { width: `${effectiveRightWidth}px` }
               : undefined
           }
-          className={`absolute top-[60px] md:top-4 right-3 md:right-4 left-[62px] bottom-12 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
+          className={`@container absolute top-[60px] md:top-4 right-3 md:right-4 left-[62px] bottom-12 md:left-auto md:bottom-auto flex flex-col border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 md:h-[calc(100dvh-2rem)] overflow-hidden z-15 will-change-transform ${
             infoPanelOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : 'translate-x-8 opacity-0 pointer-events-none invisible'
@@ -2020,7 +2020,7 @@ export const AppShell: React.FC = () => {
 
           {/* Export & Site Actions Bar */}
           {activeObservation && (
-            <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex items-center justify-between gap-2 shrink-0 select-none">
+            <div className="px-3.5 py-2 border-b border-theme-border-sec bg-theme-card/60 flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
               <div className="inline-flex items-center rounded-lg bg-theme-btn-bg border border-theme-btn-border divide-x divide-theme-border-sec overflow-hidden shrink-0">
                 <button
                   type="button"

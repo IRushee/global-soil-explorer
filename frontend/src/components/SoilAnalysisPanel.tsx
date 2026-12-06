@@ -309,7 +309,7 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
             <p className="text-[11px] text-theme-text-muted leading-snug">
               Draw an AOI box on the map or import a polygon to sample soils.
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-1 @[240px]:grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -317,19 +317,19 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
                   clearToolVertices()
                   onOpenTab?.('measure')
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer whitespace-nowrap"
               >
-                <Square className="w-3 h-3" />
-                Draw Box AOI
+                <Square className="w-3 h-3 shrink-0" />
+                <span>Draw Box AOI</span>
               </button>
               {onOpenTab && (
                 <button
                   type="button"
                   onClick={() => onOpenTab('import')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 cursor-pointer whitespace-nowrap"
                 >
-                  <Upload className="w-3 h-3" />
-                  Import Shape
+                  <Upload className="w-3 h-3 shrink-0" />
+                  <span>Import Shape</span>
                 </button>
               )}
             </div>

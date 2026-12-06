@@ -92,14 +92,14 @@ export const BookmarksPanel: React.FC = React.memo(() => {
     <div className="flex flex-col gap-4 font-sans text-[13px]">
       {/* Bookmarks Section */}
       <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
-        <div className="flex justify-between items-center border-b border-theme-border-sec pb-1.5">
+        <div className="flex flex-wrap justify-between items-center gap-1.5 border-b border-theme-border-sec pb-1.5">
           <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Saved Bookmarks</span>
           {selectedCoordinate && !isCurrentBookmarked && (
             <button
               type="button"
               onClick={handleSaveCurrent}
               aria-label="Save current location as bookmark"
-              className="text-[12px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              className="text-[11.5px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 border border-teal-500/30 font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
             >
               Save Current
             </button>
@@ -196,16 +196,16 @@ export const BookmarksPanel: React.FC = React.memo(() => {
 
       {/* Recent History Section */}
       <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
-        <div className="flex justify-between items-center border-b border-theme-border-sec pb-1.5 gap-2">
+        <div className="flex flex-wrap justify-between items-center border-b border-theme-border-sec pb-1.5 gap-1.5">
           <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Recent Searches</span>
           {history.length > 0 && (
             confirmClearHistory ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleConfirmClearHistory}
                   aria-label="Confirm clear search history"
-                  className="text-[11px] px-2 py-0.5 rounded bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                  className="text-[11px] px-2 py-0.5 rounded bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 font-semibold cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >
                   Confirm Clear
                 </button>
@@ -213,7 +213,7 @@ export const BookmarksPanel: React.FC = React.memo(() => {
                   type="button"
                   onClick={() => setConfirmClearHistory(false)}
                   aria-label="Cancel clear search history"
-                  className="text-[11px] px-1.5 py-0.5 rounded text-theme-text-muted hover:text-theme-text cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                  className="text-[11px] px-1.5 py-0.5 rounded text-theme-text-muted hover:text-theme-text cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                 >
                   Cancel
                 </button>
@@ -223,7 +223,7 @@ export const BookmarksPanel: React.FC = React.memo(() => {
                 type="button"
                 onClick={() => setConfirmClearHistory(true)}
                 aria-label="Clear search history"
-                className="text-[12px] text-theme-text-muted hover:text-theme-text cursor-pointer rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                className="text-[11.5px] text-theme-text-muted hover:text-theme-text cursor-pointer rounded px-1 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
               >
                 Clear History
               </button>

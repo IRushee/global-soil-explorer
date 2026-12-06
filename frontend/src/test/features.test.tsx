@@ -693,7 +693,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(screen.getByRole('tab', { name: 'Info' })).toBeInTheDocument()
     expect(screen.getByText('7.4')).toBeInTheDocument()
     expect(screen.getByText('150 mm')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Horizon D1/i }).parentElement?.className).toContain('justify-center')
+    expect(screen.getByRole('button', { name: /Horizon D1/i }).parentElement?.className).toContain('grid')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Depth Graph' }))
     expect(screen.getByLabelText(/Property Trend/i)).toBeInTheDocument()
@@ -779,6 +779,8 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(computeDrawerWidths(768, true, true, 304, 384)).toEqual({ leftWidth: 304, rightWidth: 340 })
     const narrow = computeDrawerWidths(1024, true, true, 500, 520)
     expect(narrow.leftWidth + narrow.rightWidth).toBeLessThanOrEqual(704)
+    expect(narrow.leftWidth).toBeGreaterThanOrEqual(268)
+    expect(narrow.rightWidth).toBeGreaterThanOrEqual(300)
     expect(computeDrawerWidths(1440, true, true, 304, 384)).toEqual({ leftWidth: 304, rightWidth: 384 })
   })
 

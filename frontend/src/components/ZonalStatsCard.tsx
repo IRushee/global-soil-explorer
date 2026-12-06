@@ -78,12 +78,12 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
 
   return (
     <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card text-[13px] font-sans">
-      <div className="flex items-center justify-between gap-2 border-b border-theme-border/40 pb-1.5">
-        <span className="flex items-center gap-1.5 font-bold text-theme-text uppercase tracking-wider text-[12px]">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-theme-border/40 pb-1.5">
+        <span className="flex items-center gap-1.5 font-bold text-theme-text uppercase tracking-wider text-[11.5px] min-w-0">
           <BarChart3 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
-          <span>Zonal Statistics</span>
+          <span className="truncate">Zonal Statistics</span>
         </span>
-        <span className="text-[10.5px] font-mono text-theme-text-muted truncate" title={activeStudyAreaName}>
+        <span className="text-[10.5px] font-mono font-bold text-theme-text-muted whitespace-nowrap shrink-0" title={activeStudyAreaName}>
           {horizon}
         </span>
       </div>

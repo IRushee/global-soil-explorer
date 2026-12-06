@@ -8,26 +8,28 @@ export function computeDrawerWidths(
   leftPreferred: number,
   rightPreferred: number
 ): { leftWidth: number; rightWidth: number } {
+  const minLeft = 268
+  const minRight = 300
   if (viewportWidth < 1024) {
     return {
-      leftWidth: Math.min(leftPreferred, Math.max(220, viewportWidth - 96)),
-      rightWidth: Math.min(rightPreferred, Math.max(260, Math.min(340, viewportWidth - 88))),
+      leftWidth: Math.min(leftPreferred, Math.max(minLeft, viewportWidth - 96)),
+      rightWidth: Math.min(rightPreferred, Math.max(minRight, Math.min(340, viewportWidth - 88))),
     }
   }
   if (!leftOpen || !rightOpen) {
     return {
-      leftWidth: Math.min(leftPreferred, Math.max(220, viewportWidth - 96)),
-      rightWidth: Math.min(rightPreferred, Math.max(260, viewportWidth - 88)),
+      leftWidth: Math.min(leftPreferred, Math.max(minLeft, viewportWidth - 96)),
+      rightWidth: Math.min(rightPreferred, Math.max(minRight, viewportWidth - 88)),
     }
   }
-  const budget = Math.max(440, viewportWidth - 320)
+  const budget = Math.max(568, viewportWidth - 320)
   const total = leftPreferred + rightPreferred
   if (total <= budget) {
     return { leftWidth: leftPreferred, rightWidth: rightPreferred }
   }
   const scale = budget / total
-  const leftWidth = Math.max(220, Math.floor(leftPreferred * scale))
-  const rightWidth = Math.max(260, budget - leftWidth)
+  const leftWidth = Math.max(minLeft, Math.floor(leftPreferred * scale))
+  const rightWidth = Math.max(minRight, budget - leftWidth)
   return { leftWidth, rightWidth }
 }
 

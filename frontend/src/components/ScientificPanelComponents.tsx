@@ -865,8 +865,8 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
           </button>
         </div>
 
-        {/* Center-Aligned 7-Option Depth Horizon Selector */}
-        <div className="flex flex-wrap justify-center items-center gap-1.5 w-full">
+        {/* Balanced Multi-Column Depth Horizon Selector */}
+        <div className="grid grid-cols-2 @[315px]:grid-cols-3 @[400px]:grid-cols-4 gap-1.5 w-full">
           {layers.map((layer: SoilLayer, idx: number) => {
             const isActive = idx === activeLayerIndex
             const intervalLabel = formatDepthInterval(layer.top_depth_cm, layer.bottom_depth_cm, depthUnits)
@@ -877,7 +877,7 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
                 aria-pressed={isActive}
                 aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
                 onClick={() => onLayerSelect(isActive ? null : idx)}
-                className={`min-w-[74px] py-1 px-2 rounded-lg border text-center transition-all duration-150 cursor-pointer select-none font-mono text-[11.5px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                className={`w-full min-w-0 py-1 px-1.5 rounded-lg border text-center transition-all duration-150 cursor-pointer select-none font-mono text-[11px] whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                   isActive
                     ? 'bg-stone-900 text-white border-stone-900 font-extrabold shadow-sm dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
                     : 'bg-theme-btn-bg border-theme-border text-theme-text hover:bg-theme-btn-bg/80 font-semibold'
@@ -906,22 +906,22 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
         ) : selectedLayer ? (
           <div className="flex flex-col gap-2.5">
             {/* Compact 3-Metric Quick Snapshot Strip */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">pH (H₂O)</div>
-                <div className="font-mono text-[13px] font-extrabold text-theme-text">
+            <div className="grid grid-cols-1 @[240px]:grid-cols-3 gap-1.5">
+              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted truncate">pH (H₂O)</div>
+                <div className="font-mono text-[13px] font-extrabold text-theme-text whitespace-nowrap">
                   {typeof quickPh === 'number' ? quickPh.toFixed(1) : '—'}
                 </div>
               </div>
-              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">Org. C</div>
-                <div className="font-mono text-[13px] font-extrabold text-theme-text">
+              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted truncate">Org. C</div>
+                <div className="font-mono text-[13px] font-extrabold text-theme-text whitespace-nowrap">
                   {typeof quickOc === 'number' ? `${quickOc.toFixed(2)}%` : '—'}
                 </div>
               </div>
-              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">AWC</div>
-                <div className="font-mono text-[13px] font-extrabold text-theme-text">
+              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted truncate">AWC</div>
+                <div className="font-mono text-[13px] font-extrabold text-theme-text whitespace-nowrap">
                   {typeof quickAwc === 'number' ? `${Math.round(quickAwc)} mm` : '—'}
                 </div>
               </div>
@@ -1635,7 +1635,7 @@ export const SiteComparisonCard: React.FC<SiteComparisonCardProps> = React.memo(
     <CollapsibleSection title="Site-to-Site Comparison" sessionKey="gse_collapse_compare">
       <div className="flex flex-col gap-2.5 mt-1">
         {/* Controls Header */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           {hasSubsoil ? (
             <div className="flex bg-theme-btn-bg rounded-lg p-0.5 border border-theme-btn-border">
               <button

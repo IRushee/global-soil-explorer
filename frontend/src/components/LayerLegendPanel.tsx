@@ -295,13 +295,13 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
           <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-theme-text-muted">
             Quick Start Layers
           </span>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
             {STARTER_PRESETS.filter((p) => overlays.some((l) => l.id === p.id)).map((preset) => (
               <button
                 key={preset.id}
                 type="button"
                 onClick={(e) => soloLayer(preset.id, e)}
-                className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-center truncate whitespace-nowrap"
               >
                 + {preset.label}
               </button>
@@ -313,8 +313,8 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
       {/* Active Layer Stack Manager */}
       {visibleCount > 0 && (
         <div className="p-2.5 rounded-xl border border-teal-600/35 dark:border-teal-500/30 bg-teal-500/10 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300 whitespace-nowrap">
               Active on Map ({visibleCount})
             </span>
             <button
@@ -326,7 +326,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                   e
                 )
               }
-              className="text-[11px] font-bold text-teal-900 hover:underline dark:text-teal-300 cursor-pointer"
+              className="text-[11px] font-bold text-teal-900 hover:underline dark:text-teal-300 cursor-pointer whitespace-nowrap shrink-0"
             >
               Clear All
             </button>
@@ -645,13 +645,13 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                               <div className="flex flex-col gap-2 pt-2 border-t border-theme-border-sec animate-fade-in">
                                 {/* Balanced Full-Width Opacity Control */}
                                 <div className="flex flex-col gap-1.5">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-theme-text-muted uppercase tracking-wider">
+                                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-theme-text-muted uppercase tracking-wider whitespace-nowrap shrink-0">
                                       <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
                                       <span>Opacity</span>
                                       <span className="font-mono text-theme-text">{Math.round(layer.opacity * 100)}%</span>
                                     </div>
-                                    <div className="flex items-center gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border">
+                                    <div className="flex items-center gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border shrink-0">
                                       {[25, 50, 75, 100].map((preset) => {
                                         const isPresetActive = Math.round(layer.opacity * 100) === preset
                                         return (
@@ -664,7 +664,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                             }}
                                             aria-label={`Set ${layer.title} opacity to ${preset}%`}
                                             aria-pressed={isPresetActive}
-                                            className={`px-1.5 py-0.5 rounded-md text-[10.5px] font-bold font-mono transition-colors cursor-pointer ${
+                                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono transition-colors cursor-pointer whitespace-nowrap ${
                                               isPresetActive
                                                 ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
                                                 : 'text-theme-text-muted hover:text-theme-text'
@@ -704,10 +704,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                       <div
                                         className={
                                           layer.legend.labels.length === 3
-                                            ? 'grid grid-cols-3 gap-2'
+                                            ? 'grid grid-cols-2 @[290px]:grid-cols-3 gap-1.5'
                                             : layer.legend.labels.length <= 6
                                               ? 'flex flex-wrap items-center gap-x-3.5 gap-y-1.5'
-                                              : 'grid grid-cols-2 gap-x-2.5 gap-y-1 max-h-40 overflow-y-auto pr-1'
+                                              : 'grid grid-cols-1 @[230px]:grid-cols-2 gap-x-2.5 gap-y-1 max-h-40 overflow-y-auto pr-1'
                                         }
                                       >
                                         {layer.legend.labels.map((label: string, idx: number) => (
