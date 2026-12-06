@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react'
 import { SoilObservation, Coordinate, SoilProfile, SoilLayer, SoilProperty } from '../types'
-import { ChevronDown, ChevronRight, ArrowLeftRight, Pin, PinOff } from 'lucide-react'
+import { ChevronDown, ChevronRight, ArrowLeftRight, Pin, PinOff, Triangle } from 'lucide-react'
 import { useGlobalStore } from '../store'
 import { formatCoordinatePair, formatDepthInterval } from '../utils/formatters'
 import { reverseGeocodeLocation, ReversePlaceInfo } from '../services/search'
@@ -177,79 +177,58 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
   return (
     <CollapsibleSection title="Site Overview & Soil Units" sessionKey="gse_collapse_obs">
       <div className="flex flex-col gap-3 mt-1">
-        {/* Place / Country, Coordinates, Climate & SMU Reference */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-mono text-[12.5px] font-bold text-theme-text">
-              <span>{latText}</span>
-              <span className="text-theme-text-muted">/</span>
-              <span>{lonText}</span>
+        {/* Calm Typographic Location & Metadata Summary */}
+        <div className="flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
+              <span className="text-[14px] font-bold text-theme-text truncate">
+                {placeInfo?.place || placeInfo?.region || `${latText}, ${lonText}`}
+              </span>
+              {placeInfo?.country && (
+                <span className="text-[12px] font-medium text-theme-text-muted shrink-0">
+                  {placeInfo.country}
+                </span>
+              )}
             </div>
-            {koppenDisplay && (
-              <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/25 font-mono font-bold text-[11px]">
-                {koppenDisplay}
+            {uniqueRefs.length > 0 && (
+              <span
+                className="text-[11px] font-mono font-semibold text-theme-text-muted select-all shrink-0 whitespace-nowrap"
+                title={uniqueRefs.map(([k, v]) => `${k}: ${v}`).join(' · ')}
+              >
+                {uniqueRefs[0][0]} <span>{uniqueRefs[0][1]}</span>
               </span>
             )}
           </div>
-          {(placeInfo || uniqueRefs.length > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              {placeInfo ? (
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-theme-text font-semibold truncate">
-                    {placeInfo.place || placeInfo.region || placeInfo.country}
-                  </span>
-                  {placeInfo.country && (
-                    <span className="px-2 py-0.5 rounded-md bg-theme-btn-bg border border-theme-border text-[11px] font-bold text-theme-text shrink-0">
-                      {placeInfo.country}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <span />
-              )}
-              {uniqueRefs.map(([key, val], idx) => (
-                <span
-                  key={idx}
-                  className="px-2 py-0.5 bg-theme-btn-bg border border-theme-border rounded-md text-[11px] font-mono inline-flex gap-1 items-center select-all shrink-0"
-                >
-                  <span className="text-theme-text-muted uppercase font-sans font-bold">{key}:</span>
-                  <span className="text-theme-text font-bold">{val}</span>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Integrated Mapping Unit Component Switcher */}
-        {(analytics.socStock30CmTHA !== null || analytics.constraints.length > 0) && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-theme-border-sec">
+          <div className="text-[11.5px] font-mono text-theme-text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+            {(placeInfo?.place || placeInfo?.region) && <span>{latText}, {lonText}</span>}
+            {koppenDisplay && <span>{koppenDisplay}</span>}
             {analytics.socStock30CmTHA !== null && (
               <span
-                className="px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-800 dark:text-teal-300 border border-teal-500/25 text-[10.5px] font-mono font-bold"
+                className="text-teal-800 dark:text-teal-300 font-semibold"
                 title={
                   analytics.socStockProfileTHA !== null
                     ? `FAO GSOC stock — 0–30 cm: ${analytics.socStock30CmTHA} t C/ha | Full profile (${analytics.profileDepthCm} cm): ${analytics.socStockProfileTHA} t C/ha`
                     : 'FAO GSOC organic carbon stock (0–30 cm)'
                 }
               >
-                SOC (0–30 cm): {analytics.socStock30CmTHA} t C/ha
+                SOC {analytics.socStock30CmTHA} t C/ha
               </span>
             )}
             {analytics.constraints.map((flag) => (
               <span
                 key={flag.id}
                 title={flag.detail}
-                className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold ${
+                className={
                   flag.severity === 'warn'
-                    ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30'
-                    : 'bg-theme-btn-bg text-theme-text-muted border-theme-border'
-                }`}
+                    ? 'text-amber-700 dark:text-amber-300 font-sans font-semibold'
+                    : 'font-sans'
+                }
               >
                 {flag.label}
               </span>
             ))}
           </div>
-        )}
+        </div>
 
         {unitProfiles.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
@@ -579,7 +558,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
       { key: 'bd', label: 'Bulk Density', value: bd.value, unit: bd.unit || 'g/cm³' },
       { key: 'rbd', label: 'Reference Bulk Density', value: rbd.value, unit: rbd.unit || 'g/cm³' },
       { key: 'coarse', label: 'Coarse Fragments', value: coarse.value, unit: coarse.unit || '%' },
-      { key: 'awc', label: 'Available Water Capacity', value: awc.value, unit: awc.unit || 'mm' },
+      { key: 'awc', label: 'Available Water Capacity', value: awc.value, unit: awc.unit || 'mm', formatter: (v, u) => (v !== null ? `${Math.round(v)}${u ? ' ' + u : ''}` : 'N/A') },
       { key: 'ph', label: 'pH (H₂O)', value: ph.value, unit: '', formatter: formatPh },
       { key: 'oc', label: 'Organic Carbon', value: oc.value, unit: oc.unit || '%' },
       { key: 'tn', label: 'Total Nitrogen', value: tn.value, unit: tn.unit || 'g/kg' },
@@ -618,20 +597,16 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
 
   return (
     <div className="flex flex-col gap-3 select-none mt-1">
-      {/* Texture Class Badges + Sand/Silt/Clay Display */}
+      {/* Compact Inline Texture Summary + Plot Toggle */}
       {(usdaTexture || soterTexture || hasTexturePercentages) && (
         <div className="flex flex-col gap-1.5 pb-1.5 border-b border-theme-border-sec">
           {(usdaTexture || soterTexture || canPlotTriangle) && (
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                {usdaTexture && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25 text-[11px] font-bold whitespace-nowrap">
-                    <span className="uppercase tracking-wider opacity-75">USDA:</span> {usdaTexture}
-                  </span>
-                )}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11.5px]">
+              <div className="min-w-0 text-theme-text">
+                {usdaTexture && <span className="font-bold">USDA: {usdaTexture}</span>}
                 {soterTexture && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-500/10 text-slate-700 dark:text-slate-300 border border-slate-500/25 text-[11px] font-bold whitespace-nowrap">
-                    <span className="uppercase tracking-wider opacity-75">SOTER:</span> {soterTexture}
+                  <span className="text-theme-text-muted">
+                    {usdaTexture ? ' · ' : ''}SOTER: {soterTexture}
                   </span>
                 )}
               </div>
@@ -640,9 +615,10 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   type="button"
                   onClick={() => setShowTriangle((prev) => !prev)}
                   aria-pressed={showTriangle}
-                  className="w-full @[420px]:w-auto px-2.5 py-1 rounded-md bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer text-center whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 dark:text-teal-300 hover:underline cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  {showTriangle ? 'Hide Triangle' : 'Texture Triangle'}
+                  <Triangle className="w-3 h-3" aria-hidden="true" />
+                  <span>{showTriangle ? 'Hide' : 'Triangle'}</span>
                 </button>
               )}
             </div>
@@ -729,7 +705,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
         {rows
           .filter((row, idx) => {
             if (showAllProps || selectedProp === row.key) return true
-            return idx === 0 || idx === 2 || idx === 3 || idx === 4 || idx === 5 || idx === 6 || idx === 8
+            return idx === 0 || idx === 3 || idx === 4 || idx === 5 || idx === 6
           })
           .map((row) => {
           const isSelected = selectedProp === row.key
@@ -769,7 +745,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
       </div>
 
       {/* Interactive Glossary Detail Card */}
-      {selectedProp && PROPERTY_DEFINITIONS[selectedProp] ? (
+      {selectedProp && PROPERTY_DEFINITIONS[selectedProp] && (
         <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-[13px] leading-relaxed transition-all duration-200 shadow-premium">
           <div className="flex justify-between items-center mb-1 border-b border-theme-border pb-0.5">
             <span className="font-extrabold text-slate-900 dark:text-teal-300 text-[12px] uppercase tracking-wider">
@@ -793,10 +769,6 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
             </span>
             {PROPERTY_DEFINITIONS[selectedProp].significance}
           </div>
-        </div>
-      ) : (
-        <div className="mt-0.5 text-center text-[13px] text-theme-text-muted italic select-none">
-          Tip: Click any row or texture label to view its scientific explanation.
         </div>
       )}
     </div>
@@ -928,30 +900,7 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
             embedded
           />
         ) : selectedLayer ? (
-          <div className="flex flex-col gap-2.5">
-            {/* Compact 3-Metric Quick Snapshot Strip */}
-            <div className="grid grid-cols-1 @[240px]:grid-cols-3 gap-1.5">
-              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted truncate">pH (H₂O)</div>
-                <div className="font-mono text-[13px] font-extrabold text-theme-text whitespace-nowrap">
-                  {typeof quickPh === 'number' ? quickPh.toFixed(1) : '—'}
-                </div>
-              </div>
-              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted truncate">Org. C</div>
-                <div className="font-mono text-[13px] font-extrabold text-theme-text whitespace-nowrap">
-                  {typeof quickOc === 'number' ? `${quickOc.toFixed(2)}%` : '—'}
-                </div>
-              </div>
-              <div className="px-2 py-1.5 rounded-lg bg-theme-bg/50 border border-theme-border-sec text-center min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted truncate">AWC</div>
-                <div className="font-mono text-[13px] font-extrabold text-theme-text whitespace-nowrap">
-                  {typeof quickAwc === 'number' ? `${Math.round(quickAwc)} mm` : '—'}
-                </div>
-              </div>
-            </div>
-            <ScientificPropertyTable layer={selectedLayer} />
-          </div>
+          <ScientificPropertyTable layer={selectedLayer} />
         ) : (
           <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
             Select a depth horizon above to inspect measurements.

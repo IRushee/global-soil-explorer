@@ -693,7 +693,7 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       />
     )
     expect(screen.getByRole('tab', { name: 'Info' })).toBeInTheDocument()
-    expect(screen.getByText('7.4')).toBeInTheDocument()
+    expect(screen.getByText('7.40')).toBeInTheDocument()
     expect(screen.getByText('150 mm')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Horizon D1/i }).parentElement?.className).toContain('grid')
 

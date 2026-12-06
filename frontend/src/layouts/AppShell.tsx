@@ -1959,64 +1959,173 @@ export const AppShell: React.FC = () => {
             className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
           />
 
-          {/* Panel Header */}
-          <div className="px-3 lg:px-4 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5 lg:gap-2">
-            <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[12.5px] lg:text-[15px] uppercase truncate">
-              Scientific Profile
+          {/* Unified Single-Row Panel Header */}
+          <div className="px-3 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5">
+            <h2 className="min-w-0 truncate font-black text-theme-text tracking-normal lg:tracking-wider text-[12.5px] lg:text-[14px] uppercase">
+              Soil Profile
             </h2>
 
-            <div className="flex items-center gap-0.5 lg:gap-1 ml-auto shrink-0">
-              {(historyCounts.undoCount > 0 || historyCounts.redoCount > 0) && (
+            <div className="flex items-center gap-0.5 @[350px]:gap-1 ml-auto shrink-0">
+              {activeObservation && (
                 <>
                   <button
                     type="button"
-                    onClick={() => void handleUndo()}
-                    disabled={historyCounts.undoCount === 0}
-                    className={`p-1 lg:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                      historyCounts.undoCount > 0
-                        ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                        : 'text-theme-text-muted opacity-30 cursor-not-allowed'
+                    onClick={handleToggleBookmark}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      isCurrentBookmarked
+                        ? 'bg-teal-500/18 text-teal-800 dark:text-teal-300'
+                        : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
                     }`}
-                    title="Undo Location (Ctrl/Cmd+Z)"
-                    aria-label="Undo Location"
+                    title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
+                    aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
+                    aria-pressed={isCurrentBookmarked}
                   >
-                    <Undo2 className="w-4 h-4 stroke-[2]" />
+                    <BookmarkIcon className={`w-3.5 h-3.5 ${isCurrentBookmarked ? 'fill-current' : ''}`} />
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => void handleRedo()}
-                    disabled={historyCounts.redoCount === 0}
-                    className={`p-1 lg:p-1.5 rounded-lg transition-all duration-200 flex items-center justify-center ${
-                      historyCounts.redoCount > 0
-                        ? 'text-stone-900 dark:text-teal-400 hover:bg-theme-btn-bg cursor-pointer'
-                        : 'text-theme-text-muted opacity-30 cursor-not-allowed'
+                    onClick={handleTogglePinSite}
+                    aria-pressed={isActiveSitePinned}
+                    aria-label={isActiveSitePinned ? 'Unpin Site A' : 'Pin as Site A for Comparison'}
+                    className={`inline-flex items-center gap-1 px-1.5 @[340px]:px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      isActiveSitePinned
+                        ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/50'
+                        : 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:border-teal-600/40'
                     }`}
-                    title="Redo Location (Ctrl/Cmd+Shift+Z)"
-                    aria-label="Redo Location"
                   >
-                    <Redo2 className="w-4 h-4 stroke-[2]" />
+                    {isActiveSitePinned ? (
+                      <>
+                        <PinOff className="w-3 h-3" />
+                        <span className="hidden @[340px]:inline">Unpin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pin className="w-3 h-3" />
+                        <span className="hidden @[340px]:inline">{pinnedObservation ? 'Site A' : 'Pin'}</span>
+                      </>
+                    )}
                   </button>
+
+                  {/* Unified Export & Actions Menu */}
+                  <div ref={exportMenuContainerRef} className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsExportMenuOpen((prev) => !prev)}
+                      aria-expanded={isExportMenuOpen}
+                      aria-haspopup="menu"
+                      aria-label="Export Observation Menu"
+                      className="inline-flex items-center gap-1 px-1.5 @[340px]:px-2 py-1 rounded-lg text-[11px] font-bold bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-600/40 transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span className="hidden @[320px]:inline">Export</span>
+                      <ChevronDown className="w-3 h-3" />
+                    </button>
+
+                    {isExportMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label="Observation Export Formats"
+                        className="absolute right-0 top-8 w-48 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            handleCopyCoordinates()
+                            setIsExportMenuOpen(false)
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-2"
+                        >
+                          <Copy className="w-3.5 h-3.5 text-theme-text-muted" />
+                          <span>Copy Coordinates</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            handleShareObservation()
+                            setIsExportMenuOpen(false)
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-2"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-theme-text-muted" />
+                          <span>Share Link</span>
+                        </button>
+                        <div className="h-px bg-theme-border-sec my-0.5" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleExportFormat('csv')}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                        >
+                          <span>CSV Table</span>
+                          <span className="text-[10px] font-mono text-theme-text-muted">.csv</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleExportFormat('geojson')}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                        >
+                          <span>GeoJSON Feature</span>
+                          <span className="text-[10px] font-mono text-theme-text-muted">.geojson</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleExportFormat('kml')}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                        >
+                          <span>Google Earth KML</span>
+                          <span className="text-[10px] font-mono text-theme-text-muted">.kml</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleExportFormat('json')}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
+                        >
+                          <span>Raw JSON</span>
+                          <span className="text-[10px] font-mono text-theme-text-muted">.json</span>
+                        </button>
+                        <div className="h-px bg-theme-border-sec my-0.5" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleExportFormat('citation')}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-1.5"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                          <span>Copy Citation</span>
+                        </button>
+                        {selectedCoordinate && (
+                          <>
+                            <div className="h-px bg-theme-border-sec my-0.5" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                handleClearSelection()
+                                setIsExportMenuOpen(false)
+                              }}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-red-700 dark:text-red-300 hover:bg-red-500/10 cursor-pointer flex items-center gap-2"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Clear Selected Site</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
-
-              {selectedCoordinate && (
-                <button
-                  type="button"
-                  onClick={handleClearSelection}
-                  className="p-1 lg:p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
-                  title="Clear Selected Site"
-                  aria-label="Clear Selected Site"
-                >
-                  <X className="w-4 h-4 stroke-[2]" />
-                </button>
-              )}
-
-              <div className="w-px h-4 bg-theme-border/40 mx-0.5 shrink-0" />
 
               <button
                 type="button"
                 onClick={() => useGlobalStore.getState().setInfoPanelOpen(false)}
-                className="p-1 lg:p-1.5 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                className="p-1 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
                 title="Collapse Scientific Panel"
                 aria-label="Collapse Scientific Panel"
                 aria-expanded={infoPanelOpen}
@@ -2025,143 +2134,6 @@ export const AppShell: React.FC = () => {
               </button>
             </div>
           </div>
-
-          {/* Slim Ghost Site Utility Strip */}
-          {activeObservation && (
-            <div className="px-3.5 py-1.5 border-b border-theme-border-sec flex flex-wrap items-center justify-between gap-2 shrink-0 select-none">
-              <div className="inline-flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleToggleBookmark}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                    isCurrentBookmarked
-                      ? 'bg-teal-500/18 text-teal-800 dark:text-teal-300'
-                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
-                  }`}
-                  title={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
-                  aria-label={isCurrentBookmarked ? 'Remove Bookmark' : 'Save Bookmark'}
-                  aria-pressed={isCurrentBookmarked}
-                >
-                  <BookmarkIcon className={`w-3.5 h-3.5 ${isCurrentBookmarked ? 'fill-current' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyCoordinates}
-                  className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg transition-colors cursor-pointer"
-                  title="Copy Coordinates"
-                  aria-label="Copy Coordinates"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareObservation}
-                  className="p-1.5 rounded-lg text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg transition-colors cursor-pointer"
-                  title="Share Observation Link"
-                  aria-label="Share Observation Link"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleTogglePinSite}
-                  aria-pressed={isActiveSitePinned}
-                  aria-label={isActiveSitePinned ? 'Unpin Site A' : 'Pin as Site A for Comparison'}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                    isActiveSitePinned
-                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-400/50'
-                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text hover:border-teal-600/40'
-                  }`}
-                >
-                  {isActiveSitePinned ? (
-                    <>
-                      <PinOff className="w-3 h-3" />
-                      <span>Unpin</span>
-                    </>
-                  ) : (
-                    <>
-                      <Pin className="w-3 h-3" />
-                      <span>{pinnedObservation ? 'Site A' : 'Pin'}</span>
-                    </>
-                  )}
-                </button>
-
-                {/* Export Menu */}
-                <div ref={exportMenuContainerRef} className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsExportMenuOpen((prev) => !prev)}
-                    aria-expanded={isExportMenuOpen}
-                    aria-haspopup="menu"
-                    aria-label="Export Observation Menu"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-theme-btn-bg border border-theme-btn-border text-theme-text hover:border-teal-600/40 transition-colors cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Export</span>
-                    <ChevronDown className="w-3 h-3" />
-                  </button>
-
-                  {isExportMenuOpen && (
-                    <div
-                      role="menu"
-                      aria-label="Observation Export Formats"
-                      className="absolute right-0 top-8 w-48 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1 z-30 flex flex-col gap-0.5 animate-fade-in"
-                    >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleExportFormat('csv')}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                    >
-                      <span>CSV Table</span>
-                      <span className="text-[10px] font-mono text-theme-text-muted">.csv</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleExportFormat('geojson')}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                    >
-                      <span>GeoJSON Feature</span>
-                      <span className="text-[10px] font-mono text-theme-text-muted">.geojson</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleExportFormat('kml')}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                    >
-                      <span>Google Earth KML</span>
-                      <span className="text-[10px] font-mono text-theme-text-muted">.kml</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleExportFormat('json')}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center justify-between"
-                    >
-                      <span>Raw JSON</span>
-                      <span className="text-[10px] font-mono text-theme-text-muted">.json</span>
-                    </button>
-                    <div className="h-px bg-theme-border-sec my-0.5" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleExportFormat('citation')}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-1.5"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-                      <span>Copy Citation</span>
-                    </button>
-                  </div>
-                )}
-                </div>
-              </div>
-            </div>
-          )}
 
           <div className="flex-1 overflow-y-auto">
             {renderScientificProfile()}
