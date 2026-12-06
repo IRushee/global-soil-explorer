@@ -17,7 +17,15 @@ import { FloatingLayerLegend } from '../components/FloatingLayerLegend'
 import { LayerLegendPanel } from '../components/LayerLegendPanel'
 import { ZonalStatsCard } from '../components/ZonalStatsCard'
 import { SearchBox } from '../components/SearchAndNavigation'
-import { BASEMAPS, expandBasemapTileUrls, MapLibreRenderer, normalizeBasemapId } from '../map/wrapper'
+import {
+  BASEMAPS,
+  expandBasemapTileUrls,
+  isEsriPlaceholderBytes,
+  MapLibreRenderer,
+  normalizeBasemapId,
+  parseTileCoords,
+  replaceTileCoords,
+} from '../map/wrapper'
 import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import { MeasureDrawPanel } from '../components/MeasureDrawPanel'
@@ -449,6 +457,16 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(normalizeBasemapId('satellite')).toBe('esri')
     expect(normalizeBasemapId('streets')).toBe('osm')
     expect(normalizeBasemapId('google')).toBe('google')
+    expect(parseTileCoords('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/18/109311/187293')).toEqual({ z: 18, y: 109311, x: 187293 })
+    expect(parseTileCoords('https://mt0.google.com/vt/lyrs=s&x=187880&y=108833&z=18')).toEqual({ x: 187880, y: 108833, z: 18 })
+    expect(replaceTileCoords('https://mt0.google.com/vt/lyrs=s&x=10&y=20&z=18', 17, 5, 10)).toBe('https://mt0.google.com/vt/lyrs=s&x=5&y=10&z=17')
+    const fakePlaceholder = new Uint8Array(2521)
+    fakePlaceholder[1200] = 222
+    fakePlaceholder[1201] = 24
+    fakePlaceholder[1202] = 230
+    fakePlaceholder[1203] = 246
+    expect(isEsriPlaceholderBytes(fakePlaceholder.buffer)).toBe(true)
+    expect(isEsriPlaceholderBytes(new ArrayBuffer(2135))).toBe(false)
     expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual(['esri', 'osm', 'google'])
     const setLayoutProperty = vi.fn()
     const easeTo = vi.fn()

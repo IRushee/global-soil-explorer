@@ -13,11 +13,11 @@ export const BASEMAPS: BasemapDefinition[] = [
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     tileSize: 256,
     minZoom: 0,
-    maxZoom: 16,
+    maxZoom: 19,
     attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
-    maxZoomAdvertised: 16,
-    maxZoomObserved: 16,
-    providerLimitations: 'Esri World Imagery native tiles terminate at zoom 16 in remote/global areas. Setting maxzoom: 16 enables client-side WebGL overzooming up to zoom 22 without fetching "Map data not yet available" placeholder tiles.',
+    maxZoomAdvertised: 19,
+    maxZoomObserved: 19,
+    providerLimitations: 'Esri World Imagery reaches zoom 18–19 in covered areas and automatically upscales the nearest available ancestor tile via smart:// wherever a "Map data not yet available" placeholder appears.',
   },
   {
     id: 'osm',
@@ -39,11 +39,11 @@ export const BASEMAPS: BasemapDefinition[] = [
     url: 'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
     tileSize: 256,
     minZoom: 0,
-    maxZoom: 18,
+    maxZoom: 19,
     attribution: 'Imagery &copy; Google',
     maxZoomAdvertised: 19,
-    maxZoomObserved: 18,
-    providerLimitations: 'Google Satellite sharded across mt0–mt3 with zoom 18 rural land imagery, though unauthenticated /vt/ bursts throttle around ~2s/tile.',
+    maxZoomObserved: 19,
+    providerLimitations: 'Google Satellite sharded across mt0–mt3 up to zoom 19 in covered land areas with automatic parent-quadrant upscaling on 404 ocean/remote tiles; unauthenticated /vt/ bursts throttle around ~2s/tile.',
   },
 ]
 
@@ -83,6 +83,156 @@ export function expandBasemapTileUrls(rawUrl: string): string[] {
   return [rawUrl]
 }
 
+/** Extract Z/X/Y tile coordinates from supported ESRI REST or Google /vt URLs. */
+export function parseTileCoords(url: string): { z: number; x: number; y: number } | null {
+  const esriMatch = url.match(/\/tile\/(\d+)\/(\d+)\/(\d+)/)
+  if (esriMatch) {
+    return { z: Number(esriMatch[1]), y: Number(esriMatch[2]), x: Number(esriMatch[3]) }
+  }
+  const googleMatch = url.match(/[?&]x=(\d+)&y=(\d+)&z=(\d+)/)
+  if (googleMatch) {
+    return { x: Number(googleMatch[1]), y: Number(googleMatch[2]), z: Number(googleMatch[3]) }
+  }
+  return null
+}
+
+/** Rewrite tile coordinates inside an ESRI REST or Google /vt URL cleanly. */
+export function replaceTileCoords(url: string, z: number, x: number, y: number): string {
+  if (/\/tile\/\d+\/\d+\/\d+/.test(url)) {
+    return url.replace(/\/tile\/\d+\/\d+\/\d+/, `/tile/${z}/${y}/${x}`)
+  }
+  return url.replace(/([?&])x=\d+&y=\d+&z=\d+/, `$1x=${x}&y=${y}&z=${z}`)
+}
+
+/** Detect Esri's exact static 2,521-byte "Map data not yet available" JPEG placeholder. */
+export function isEsriPlaceholderBytes(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength !== 2521) return false
+  const bytes = new Uint8Array(buffer)
+  return bytes[1200] === 222 && bytes[1201] === 24 && bytes[1202] === 230 && bytes[1203] === 246
+}
+
+const smartParentTileCache = new Map<string, Promise<ArrayBuffer | null>>()
+let smartProtocolRegistered = false
+
+async function fetchValidTileBuffer(url: string): Promise<ArrayBuffer | null> {
+  try {
+    const res = await fetch(url, { mode: 'cors' })
+    if (!res.ok) return null
+    const buf = await res.arrayBuffer()
+    if (url.includes('arcgisonline.com/') && isEsriPlaceholderBytes(buf)) {
+      return null
+    }
+    return buf
+  } catch {
+    return null
+  }
+}
+
+function getCachedAncestorTile(url: string): Promise<ArrayBuffer | null> {
+  const cached = smartParentTileCache.get(url)
+  if (cached) return cached
+  const p = fetchValidTileBuffer(url).then((buf) => {
+    if (!buf) smartParentTileCache.delete(url)
+    return buf
+  })
+  smartParentTileCache.set(url, p)
+  if (smartParentTileCache.size > 24) {
+    const oldest = smartParentTileCache.keys().next().value
+    if (oldest !== undefined) smartParentTileCache.delete(oldest)
+  }
+  return p
+}
+
+async function cropAncestorQuadrant(
+  parentBuf: ArrayBuffer,
+  dx: number,
+  dy: number,
+  tilesPerSide: number
+): Promise<ArrayBuffer> {
+  if (typeof createImageBitmap !== 'function') return parentBuf
+  const bitmap = await createImageBitmap(new Blob([parentBuf], { type: 'image/jpeg' }))
+  try {
+    const sw = bitmap.width / tilesPerSide
+    const sh = bitmap.height / tilesPerSide
+    const sx = dx * sw
+    const sy = dy * sh
+    if (typeof OffscreenCanvas !== 'undefined') {
+      const canvas = new OffscreenCanvas(256, 256)
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, 256, 256)
+        const out = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })
+        return await out.arrayBuffer()
+      }
+    } else if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas')
+      canvas.width = 256
+      canvas.height = 256
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, 256, 256)
+        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.9))
+        if (blob) return await blob.arrayBuffer()
+      }
+    }
+    return parentBuf
+  } finally {
+    bitmap.close?.()
+  }
+}
+
+function ensureSmartTileProtocol(): void {
+  if (smartProtocolRegistered || typeof maplibregl.addProtocol !== 'function') return
+  smartProtocolRegistered = true
+  maplibregl.addProtocol('smart', async (params, abortController) => {
+    const targetUrl = params.url.slice('smart://'.length)
+    const coords = parseTileCoords(targetUrl)
+
+    // Fast path below z=14 where global satellite coverage is always native
+    if (!coords || coords.z < 14) {
+      const res = await fetch(targetUrl, { mode: 'cors', signal: abortController.signal })
+      if (!res.ok) throw new Error(`Tile fetch failed (${res.status})`)
+      return { data: await res.arrayBuffer() }
+    }
+
+    const res = await fetch(targetUrl, { mode: 'cors', signal: abortController.signal })
+    if (res.ok) {
+      const buf = await res.arrayBuffer()
+      if (!targetUrl.includes('arcgisonline.com/') || !isEsriPlaceholderBytes(buf)) {
+        return { data: buf }
+      }
+    }
+
+    // Dynamically walk up up to 6 zoom levels to crop nearest valid ancestor tile
+    const minFallbackZ = Math.max(8, coords.z - 6)
+    for (let pz = coords.z - 1; pz >= minFallbackZ; pz--) {
+      if (abortController.signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError')
+      }
+      const delta = coords.z - pz
+      const px = coords.x >> delta
+      const py = coords.y >> delta
+      const parentUrl = replaceTileCoords(targetUrl, pz, px, py)
+      const parentBuf = await getCachedAncestorTile(parentUrl)
+      if (parentBuf) {
+        if (abortController.signal.aborted) {
+          throw new DOMException('Aborted', 'AbortError')
+        }
+        const tilesPerSide = 1 << delta
+        const dx = coords.x - (px << delta)
+        const dy = coords.y - (py << delta)
+        return { data: await cropAncestorQuadrant(parentBuf, dx, dy, tilesPerSide) }
+      }
+    }
+
+    throw new Error(`No basemap imagery available near z=${coords.z}`)
+  })
+}
+
 const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => {
   const sources: Record<string, any> = {}
   const layers: any[] = [
@@ -96,9 +246,14 @@ const buildCombinedStyle = (basemaps: BasemapDefinition[], activeId: string) => 
   ]
 
   basemaps.forEach((basemap) => {
+    const rawTiles = expandBasemapTileUrls(basemap.url)
+    const tiles =
+      basemap.id === 'esri' || basemap.id === 'google'
+        ? rawTiles.map((u) => `smart://${u}`)
+        : rawTiles
     sources[`${basemap.id}-tiles`] = {
       type: basemap.type,
-      tiles: expandBasemapTileUrls(basemap.url),
+      tiles,
       tileSize: basemap.tileSize,
       maxzoom: basemap.maxZoom,
       attribution: basemap.attribution,
@@ -332,6 +487,7 @@ export class MapLibreRenderer implements MapRenderer {
     }
 
     try {
+      ensureSmartTileProtocol()
       const resolvedStyle = typeof options.style === 'string'
         ? (BASEMAP_STYLES[this.activeBasemap] || BASEMAP_STYLES['esri'])
         : (options.style || BASEMAP_STYLES['esri'])
