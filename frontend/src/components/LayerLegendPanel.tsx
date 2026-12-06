@@ -302,7 +302,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                 key={preset.id}
                 type="button"
                 onClick={(e) => soloLayer(preset.id, e)}
-                className="px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-center truncate whitespace-nowrap"
+                className="px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-center leading-tight"
               >
                 + {preset.label}
               </button>
@@ -343,7 +343,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                     className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15 dark:border-white/20"
                     style={{ backgroundColor: vl.legend?.colors?.[0] || '#14b8a6' }}
                   />
-                  <span className="truncate">{vl.title}</span>
+                  <span className="leading-snug">{vl.title}</span>
                   {vIdx === 0 && visibleCount > 1 && (
                     <span className="text-[9.5px] font-mono uppercase px-1 rounded bg-theme-btn-bg text-theme-text-muted shrink-0">
                       Top
@@ -512,7 +512,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                       ) : (
                         <ChevronRight className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
                       )}
-                      <span className="text-[11.5px] font-black uppercase tracking-wider text-theme-text truncate">
+                      <span className="text-[11.5px] font-black uppercase tracking-wider text-theme-text text-left leading-tight">
                         {category.name}
                       </span>
                       <span className="text-[10.5px] font-mono text-theme-text-muted">
@@ -567,7 +567,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                   style={{ backgroundColor: layer.legend?.colors?.[0] || '#14b8a6' }}
                                 />
                                 <span
-                                  className={`text-[12.5px] truncate leading-tight ${
+                                  className={`text-[12.5px] leading-snug ${
                                     layer.visible || isSelected
                                       ? 'font-bold text-stone-900 dark:text-teal-200'
                                       : 'font-semibold text-theme-text-sec'
@@ -731,16 +731,16 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                         {layer.legend.labels.map((label: string, idx: number) => (
                                           <div
                                             key={`${layer.id}-cat-${idx}`}
-                                            className="flex items-center gap-1.5 min-w-0"
+                                            className="flex items-start gap-1.5 min-w-0"
                                             title={label}
                                           >
                                             <span
                                               style={{
                                                 backgroundColor: layer.legend.colors[idx] || '#94a3b8',
                                               }}
-                                              className="w-3 h-3 rounded-sm shrink-0 border border-black/15 dark:border-white/20"
+                                              className="w-3 h-3 mt-0.5 rounded-sm shrink-0 border border-black/15 dark:border-white/20"
                                             />
-                                            <span className="text-[11px] font-medium text-theme-text-sec truncate">
+                                            <span className="text-[11px] font-medium text-theme-text-sec leading-snug">
                                               {label}
                                             </span>
                                           </div>

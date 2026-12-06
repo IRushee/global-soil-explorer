@@ -271,8 +271,8 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
           <span>QGIS &amp; REST API Connect</span>
         </div>
 
-        <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1 text-[11px]">
-          <span className="text-theme-text-muted font-semibold truncate">
+        <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1.5 text-[11px]">
+          <span className="text-theme-text-muted font-semibold leading-snug min-w-0">
             QGIS MVT ({topVisibleOverlay?.title || 'Soil pH'})
           </span>
           <button
@@ -285,8 +285,8 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
           </button>
         </div>
 
-        <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1 text-[11px]">
-          <span className="text-theme-text-muted font-semibold truncate">REST Point Query (curl)</span>
+        <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1.5 text-[11px]">
+          <span className="text-theme-text-muted font-semibold leading-snug min-w-0">REST Point Query (curl)</span>
           <button
             type="button"
             onClick={() => copyText('curl', `curl -s "${apiSampleUrl}"`)}

@@ -242,14 +242,14 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
       >
         {hoverProperties && (
           <>
-            <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300 font-bold truncate max-w-[180px]">
+            <span className="inline-flex items-center gap-1 text-teal-800 dark:text-teal-300 font-bold max-w-[240px]">
               <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" aria-hidden="true" />
-              <span className="truncate">{hoverProperties}</span>
+              <span className="leading-tight">{hoverProperties}</span>
             </span>
             <span className="text-theme-border">|</span>
           </>
         )}
-        <span className="truncate max-w-[220px]">
+        <span className="whitespace-nowrap">
           {formattedCoord
             ? `${formattedCoord.latText}, ${formattedCoord.lonText}`
             : 'Click map to inspect'}

@@ -392,7 +392,7 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
                         {item.category === 'bookmark' && <BookmarkIcon className="w-4 h-4 text-stone-900 dark:text-teal-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
                         {item.category === 'history' && <History className="w-4 h-4 text-stone-700 dark:text-slate-300 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
                         {item.category === 'location' && <MapPin className="w-4 h-4 text-stone-900 dark:text-sky-400 stroke-[2] dark:stroke-[1.75] shrink-0" aria-hidden="true" />}
-                        <span className="truncate">{item.label}</span>
+                        <span className="leading-snug">{item.label}</span>
                       </div>
                       <span className={`text-[10px] font-mono shrink-0 ${isActive ? 'text-white/80 dark:text-teal-200/80' : 'text-theme-text-muted'}`}>
                         {item.coordinate.lat.toFixed(2)}, {item.coordinate.lon.toFixed(2)}

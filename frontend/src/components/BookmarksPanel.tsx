@@ -157,7 +157,7 @@ export const BookmarksPanel: React.FC = React.memo(() => {
                       type="button"
                       onClick={() => handleNavigate(b)}
                       aria-label={`Navigate to bookmark ${b.name}`}
-                      className="text-left font-medium text-theme-text-sec hover:text-theme-text truncate flex-1 rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                      className="text-left font-medium text-theme-text-sec hover:text-theme-text leading-snug break-words flex-1 rounded cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                       title={b.name}
                     >
                       {b.name}
@@ -241,9 +241,9 @@ export const BookmarksPanel: React.FC = React.memo(() => {
                     type="button"
                     onClick={() => handleNavigate(h)}
                     aria-label={`Navigate to recent search ${h.name} (${coordLabel})`}
-                    className="w-full flex items-center justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/30 hover:bg-theme-btn-bg/60 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                    className="w-full flex items-start justify-between gap-2 p-1.5 rounded bg-theme-btn-bg/30 hover:bg-theme-btn-bg/60 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                   >
-                    <span className="truncate text-theme-text-sec hover:text-theme-text flex-1">{h.name}</span>
+                    <span className="leading-snug break-words text-theme-text-sec hover:text-theme-text flex-1">{h.name}</span>
                     <span className="text-[12px] font-mono text-theme-text-muted shrink-0">
                       {coordLabel}
                     </span>

@@ -181,7 +181,7 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-2">
             <div className="flex items-baseline gap-1.5 min-w-0 flex-wrap">
-              <span className="text-[14px] font-bold text-theme-text truncate">
+              <span className="text-[14px] font-bold text-theme-text leading-snug">
                 {placeInfo?.place || placeInfo?.region || `${latText}, ${lonText}`}
               </span>
               {placeInfo?.country && (
@@ -271,7 +271,7 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
                     )}
                     <div className="flex items-center gap-2 z-10 min-w-0">
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-teal-400' : 'bg-stone-400/60 dark:bg-slate-400/50'}`} />
-                      <span className="text-[12.5px] font-bold truncate">{profile.classification.class_name}</span>
+                      <span className="text-[12.5px] font-bold leading-snug">{profile.classification.class_name}</span>
                       {profile.classification.codes.class_symbol && (
                         <span className={`text-[10.5px] font-mono font-bold px-1.5 py-0.2 rounded shrink-0 ${
                           isActive ? 'bg-white/15 text-white dark:bg-teal-400/20 dark:text-teal-200' : 'bg-theme-btn-bg text-theme-text-muted'
@@ -1501,7 +1501,7 @@ export const SiteComparisonCard: React.FC<SiteComparisonCardProps> = React.memo(
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-300">
                 Site A Pinned
               </span>
-              <span className="text-[12px] font-bold text-theme-text truncate">
+              <span className="text-[12px] font-bold text-theme-text leading-snug">
                 {profileA?.classification.class_name || 'Soil Site'}
               </span>
               <span className="text-[11px] font-mono text-theme-text-muted">{coordAStr}</span>

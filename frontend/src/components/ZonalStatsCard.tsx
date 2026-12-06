@@ -81,7 +81,7 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-theme-border/40 pb-1.5">
         <span className="flex items-center gap-1.5 font-bold text-theme-text uppercase tracking-wider text-[11.5px] min-w-0">
           <BarChart3 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
-          <span className="truncate">Zonal Statistics</span>
+          <span className="leading-tight">Zonal Statistics</span>
         </span>
         <span className="text-[10.5px] font-mono font-bold text-theme-text-muted whitespace-nowrap shrink-0" title={activeStudyAreaName}>
           {horizon}
@@ -180,7 +180,7 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
               {result.dominant_soil_class && (
                 <div className="p-2 rounded-lg bg-theme-btn-bg/40 border border-theme-border-sec flex items-center justify-between gap-2 text-[11px]">
                   <span className="text-theme-text-muted font-semibold shrink-0">Dominant WRB:</span>
-                  <span className="font-bold text-theme-text truncate text-right" title={result.dominant_soil_class}>
+                  <span className="font-bold text-theme-text leading-snug text-right break-words" title={result.dominant_soil_class}>
                     {result.dominant_soil_class}
                   </span>
                 </div>

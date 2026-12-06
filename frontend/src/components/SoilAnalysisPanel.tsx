@@ -354,7 +354,7 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
                 {aoiSummary.meanSoc30 !== null ? `${aoiSummary.meanSoc30} t C/ha` : '—'}
               </span>
             </div>
-            <div className="col-span-2 text-[11px] font-sans text-theme-text-muted truncate" title={aoiSummary.dominantWrb}>
+            <div className="col-span-2 text-[11px] font-sans text-theme-text-muted leading-snug" title={aoiSummary.dominantWrb}>
               Dominant ({aoiSummary.validSoil}/{aoiSummary.sampled}):{' '}
               <strong className="text-theme-text">{aoiSummary.dominantWrb}</strong>
             </div>

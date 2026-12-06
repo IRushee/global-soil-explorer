@@ -93,7 +93,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
           aria-label={sidebarOpen ? 'Open Layers Sidebar' : 'Expand Layer Legend'}
         >
           <Layers className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
-          <span className="text-[12px] font-bold text-theme-text truncate">{topLayer.title}</span>
+          <span className="text-[12px] font-bold text-theme-text leading-tight">{topLayer.title}</span>
           <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg text-theme-text-sec shrink-0">
             {topLayer.depthDependent === false ? 'Static' : activeDepthHorizon}
           </span>
@@ -135,7 +135,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[12px] font-extrabold text-theme-text leading-tight truncate">
+            <span className="text-[12px] font-extrabold text-theme-text leading-tight">
               {topLayer.title}
             </span>
             {topLayer.depthDependent === false && (

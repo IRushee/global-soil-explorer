@@ -1301,7 +1301,7 @@ export const AppShell: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <BrandLogo className="w-6 h-6 shrink-0" />
-                <h3 className="text-[14px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent truncate">
+                <h3 className="text-[14px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent leading-tight">
                   Global Soil Explorer
                 </h3>
               </div>
@@ -1315,15 +1315,15 @@ export const AppShell: React.FC = () => {
             <div className="grid grid-cols-1 @[270px]:grid-cols-3 gap-1.5 pt-1">
               <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
                 <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">~1 km</div>
-                <div className="text-[10px] text-theme-text-muted truncate">30 arc-sec</div>
+                <div className="text-[10px] text-theme-text-muted leading-tight">30 arc-sec</div>
               </div>
               <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
                 <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">D1–D7</div>
-                <div className="text-[10px] text-theme-text-muted truncate">0–200 cm</div>
+                <div className="text-[10px] text-theme-text-muted leading-tight">0–200 cm</div>
               </div>
               <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
                 <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">WRB 2022</div>
-                <div className="text-[10px] text-theme-text-muted truncate">&amp; FAO-90</div>
+                <div className="text-[10px] text-theme-text-muted leading-tight">&amp; FAO-90</div>
               </div>
             </div>
           </div>
@@ -1333,7 +1333,7 @@ export const AppShell: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider flex items-center gap-1.5 min-w-0">
                 <Compass className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
-                <span className="truncate">Benchmark Soil Sites</span>
+                <span className="leading-tight">Benchmark Soil Sites</span>
               </span>
               <span className="text-[10px] text-theme-text-muted whitespace-nowrap shrink-0">Click to inspect</span>
             </div>
@@ -1346,10 +1346,10 @@ export const AppShell: React.FC = () => {
                   className="flex flex-col @[290px]:flex-row @[290px]:items-center justify-between gap-1 @[290px]:gap-2 p-2.5 rounded-xl bg-theme-card border border-theme-border hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-all cursor-pointer text-left group"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-[12.5px] font-bold text-theme-text group-hover:text-teal-800 dark:group-hover:text-teal-300 truncate">
+                    <div className="text-[12.5px] font-bold text-theme-text group-hover:text-teal-800 dark:group-hover:text-teal-300 leading-snug">
                       {site.name}
                     </div>
-                    <div className="text-[11px] text-theme-text-muted truncate">
+                    <div className="text-[11px] text-theme-text-muted leading-snug">
                       {site.region} · {site.soilHint}
                     </div>
                   </div>
@@ -1617,7 +1617,7 @@ export const AppShell: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleLoadView(v)}
-                        className="font-medium text-theme-text-sec hover:text-theme-text truncate flex-1 text-left cursor-pointer"
+                        className="font-medium text-theme-text-sec hover:text-theme-text leading-snug break-words flex-1 text-left cursor-pointer"
                         title={v.name}
                       >
                         {v.name}
@@ -1961,7 +1961,7 @@ export const AppShell: React.FC = () => {
 
           {/* Unified Single-Row Panel Header */}
           <div className="px-3 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5">
-            <h2 className="min-w-0 truncate font-black text-theme-text tracking-normal lg:tracking-wider text-[12.5px] lg:text-[14px] uppercase">
+            <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[11.5px] @[315px]:text-[13px] lg:text-[14px] uppercase whitespace-nowrap">
               Soil Profile
             </h2>
 
@@ -2401,9 +2401,9 @@ export const AppShell: React.FC = () => {
                       <span className="flex items-center gap-2 min-w-0">
                         <Icon className="w-4 h-4 shrink-0" />
                         <span className="flex flex-col min-w-0 leading-tight">
-                          <span className="text-[12px] font-bold truncate">{bm.name}</span>
+                          <span className="text-[12px] font-bold leading-snug">{bm.name}</span>
                           <span
-                            className={`text-[10px] truncate ${
+                            className={`text-[10px] leading-snug ${
                               isSelected ? 'text-white/75 dark:text-teal-200/75' : 'text-theme-text-muted'
                             }`}
                           >
