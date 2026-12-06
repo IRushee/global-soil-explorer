@@ -433,23 +433,23 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     renderer.setProjection('mercator')
     expect(setProjection).toHaveBeenCalledWith({ type: 'mercator' })
 
-    // Verify the 3 fast basemaps (Google, ESRI, OSM) are registered across regions and switch visibility cleanly
-    expect(BASEMAPS.map((b) => b.id)).toEqual(['google', 'esri', 'osm'])
+    // Verify the 3 fast basemaps (ESRI, OSM, Google) are registered across regions and switch visibility cleanly
+    expect(BASEMAPS.map((b) => b.id)).toEqual(['esri', 'osm', 'google'])
     expect(expandBasemapTileUrls(BASEMAPS[0].url)).toEqual([
+      BASEMAPS[0].url,
+      BASEMAPS[0].url.replace('server.arcgisonline.com/', 'services.arcgisonline.com/'),
+    ])
+    expect(expandBasemapTileUrls(BASEMAPS[1].url)).toEqual([BASEMAPS[1].url])
+    expect(expandBasemapTileUrls(BASEMAPS[2].url)).toEqual([
       'mt0',
       'mt1',
       'mt2',
       'mt3',
-    ].map((sub) => BASEMAPS[0].url.replace('mt0.google.com/', `${sub}.google.com/`)))
-    expect(expandBasemapTileUrls(BASEMAPS[1].url)).toEqual([
-      BASEMAPS[1].url,
-      BASEMAPS[1].url.replace('server.arcgisonline.com/', 'services.arcgisonline.com/'),
-    ])
-    expect(expandBasemapTileUrls(BASEMAPS[2].url)).toEqual([BASEMAPS[2].url])
+    ].map((sub) => BASEMAPS[2].url.replace('mt0.google.com/', `${sub}.google.com/`)))
     expect(normalizeBasemapId('satellite')).toBe('esri')
     expect(normalizeBasemapId('streets')).toBe('osm')
     expect(normalizeBasemapId('google')).toBe('google')
-    expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual(['google', 'esri', 'osm'])
+    expect(studyAreaRegistry.get('india')?.availableBasemaps).toEqual(['esri', 'osm', 'google'])
     const setLayoutProperty = vi.fn()
     const easeTo = vi.fn()
     const flyTo = vi.fn()

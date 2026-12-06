@@ -97,9 +97,9 @@ const BASEMAPS: Array<{
   desc: string
   Icon: React.ComponentType<{ className?: string }>
 }> = [
-  { id: 'google', name: 'Google', desc: 'Satellite', Icon: Globe },
   { id: 'esri', name: 'ESRI', desc: 'World Imagery', Icon: Layers },
   { id: 'osm', name: 'OSM', desc: 'OpenStreetMap', Icon: MapIcon },
+  { id: 'google', name: 'Google', desc: 'Satellite', Icon: Globe },
 ]
 
 const HORIZON_IDS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7'] as const
@@ -1007,7 +1007,7 @@ export const AppShell: React.FC = () => {
     eventBus.dispatch('StudyAreaChanged', area)
 
     if (!area.availableBasemaps.includes(store.basemap)) {
-      const defaultBm = area.availableBasemaps[0] || 'google'
+      const defaultBm = area.availableBasemaps[0] || 'esri'
       store.setBasemap(defaultBm)
       scientificRenderingEngine.setBasemapStyle(defaultBm)
       eventBus.dispatch('BasemapChanged', defaultBm)

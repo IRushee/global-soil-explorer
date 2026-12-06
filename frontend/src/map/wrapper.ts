@@ -7,19 +7,6 @@ import { configService } from '../services/config'
 
 export const BASEMAPS: BasemapDefinition[] = [
   {
-    id: 'google',
-    name: 'Google',
-    type: 'raster',
-    url: 'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-    tileSize: 256,
-    minZoom: 0,
-    maxZoom: 18,
-    attribution: 'Imagery &copy; Google',
-    maxZoomAdvertised: 19,
-    maxZoomObserved: 18,
-    providerLimitations: 'Google Satellite HTTP/2 sharded across mt0–mt3 with global zoom 18 land coverage and client-side WebGL overzooming up to zoom 22.',
-  },
-  {
     id: 'esri',
     name: 'ESRI',
     type: 'raster',
@@ -45,6 +32,19 @@ export const BASEMAPS: BasemapDefinition[] = [
     maxZoomObserved: 19,
     providerLimitations: 'OpenStreetMap provides HTTP/2 vector-derived street raster tile coverage up to zoom 19. Zooming past zoom 19 triggers client-side overzooming seamlessly.',
   },
+  {
+    id: 'google',
+    name: 'Google',
+    type: 'raster',
+    url: 'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+    tileSize: 256,
+    minZoom: 0,
+    maxZoom: 18,
+    attribution: 'Imagery &copy; Google',
+    maxZoomAdvertised: 19,
+    maxZoomObserved: 18,
+    providerLimitations: 'Google Satellite sharded across mt0–mt3 with zoom 18 rural land imagery, though unauthenticated /vt/ bursts throttle around ~2s/tile.',
+  },
 ]
 
 const BASEMAP_LABEL_OVERLAYS: Record<
@@ -65,11 +65,11 @@ const BASEMAP_LABEL_OVERLAYS: Record<
   },
 }
 
-/** Normalize current or legacy basemap IDs onto the active ['google', 'esri', 'osm'] catalog. */
-export function normalizeBasemapId(basemap?: string | null): 'google' | 'esri' | 'osm' {
-  if (basemap === 'esri' || basemap === 'satellite' || basemap === 'terrain') return 'esri'
+/** Normalize current or legacy basemap IDs onto the active ['esri', 'osm', 'google'] catalog. */
+export function normalizeBasemapId(basemap?: string | null): 'esri' | 'osm' | 'google' {
+  if (basemap === 'google') return 'google'
   if (basemap === 'osm' || basemap === 'streets' || basemap === 'light' || basemap === 'dark') return 'osm'
-  return 'google'
+  return 'esri'
 }
 
 /** Expand single upstream tile hostnames into multi-origin shards for faster parallel streaming. */
@@ -263,7 +263,7 @@ export class MapLibreRenderer implements MapRenderer {
   private addedLayers: Map<string, OverlayLayer> = new Map()
   private layerOrder: string[] = []
   private projection: 'globe' | 'mercator' = 'mercator'
-  private activeBasemap: string = 'google'
+  private activeBasemap: string = 'esri'
   private basemapLabels: boolean = true
   private layerFilters: Map<string, any[] | null> = new Map()
   private toolsGeoJson: any = { type: 'FeatureCollection', features: [] }
@@ -294,7 +294,7 @@ export class MapLibreRenderer implements MapRenderer {
     this.projection = options.projection || 'mercator'
     this.activeBasemap = typeof options.style === 'string' && options.style
       ? normalizeBasemapId(options.style)
-      : 'google'
+      : 'esri'
     this.basemapLabels = options.showBasemapLabels !== false
     logger.info(`Initializing MapLibre GL on container: ${containerId}`, options)
 
@@ -306,8 +306,8 @@ export class MapLibreRenderer implements MapRenderer {
 
     try {
       const resolvedStyle = typeof options.style === 'string'
-        ? (BASEMAP_STYLES[this.activeBasemap] || BASEMAP_STYLES['google'])
-        : (options.style || BASEMAP_STYLES['google'])
+        ? (BASEMAP_STYLES[this.activeBasemap] || BASEMAP_STYLES['esri'])
+        : (options.style || BASEMAP_STYLES['esri'])
 
       const bounds = options.maxBounds
       const isGlobal = bounds && bounds[0][0] <= -180 && bounds[1][0] >= 180
