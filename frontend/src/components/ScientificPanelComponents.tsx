@@ -860,7 +860,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
               aria-pressed={isSelected}
               aria-label={`${row.label}: ${displayValue}. Click for scientific definition.`}
               onClick={() => setSelectedProp(isSelected ? null : row.key)}
-              className={`w-full flex justify-between items-center gap-2 text-left cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+              className={`w-full flex justify-between items-center gap-2 text-left cursor-pointer hover:bg-theme-btn-bg/50 px-2 py-1 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                 isSelected
                   ? 'bg-slate-900 text-white font-extrabold border-l-4 border-teal-400 shadow-sm dark:bg-teal-500/25 dark:text-teal-200 dark:border-l-4 dark:border-teal-400'
                   : 'text-theme-text-sec'
@@ -870,7 +870,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
               <span className={`min-w-0 ${isSelected ? 'text-white font-extrabold dark:text-teal-200' : 'text-theme-text-muted font-semibold'}`}>
                 {row.label}
               </span>
-              <span className={`font-mono font-bold whitespace-nowrap shrink-0 ${isSelected ? 'text-white dark:text-teal-200' : 'text-theme-text'}`}>
+              <span className={`font-mono tabular-nums font-bold whitespace-nowrap shrink-0 ${isSelected ? 'text-white dark:text-teal-200' : 'text-theme-text'}`}>
                 {displayValue}
               </span>
             </button>
@@ -1002,7 +1002,7 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
                   aria-pressed={isActive}
                   aria-label={`Horizon D${idx + 1}: ${intervalLabel}`}
                   onClick={() => onLayerSelect(isActive ? null : idx)}
-                  className={`w-full min-w-0 py-1 px-0.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                  className={`w-full min-w-0 py-1 px-0.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                     isActive
                       ? 'bg-stone-900 text-white border-stone-900 font-extrabold shadow-sm dark:bg-teal-500/25 dark:border-teal-400 dark:text-teal-200'
                       : 'border-transparent text-theme-text-muted hover:text-theme-text hover:bg-theme-card/60 font-semibold'

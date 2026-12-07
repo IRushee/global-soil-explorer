@@ -20,6 +20,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* Warm natural Light Mode palette: comfortable stone canvas (no harsh pure white!) */
   --bg-primary: #f2f0e9;       /* Soft natural stone canvas */
   --bg-secondary: #e7e5dc;     /* Warm parchment panel background */
@@ -42,6 +43,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Slate-blue dark mode to avoid harsh pure blacks */
   --bg-primary: #0f1219;
   --bg-secondary: #161923;
@@ -64,6 +66,7 @@
 }
 
 .high-contrast {
+  color-scheme: dark;
   --bg-primary: #000000;
   --bg-secondary: #000000;
   --bg-panel: #000000;

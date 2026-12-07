@@ -189,10 +189,13 @@ export async function loadSoilObservationForCoordinate(
     if (activeObservationController === controller) {
       activeObservationController = null
     }
+    const layerCount = obs?.profiles?.[0]?.layers?.length || 0
+    const horizonMatch = /^D([1-7])$/.exec(useGlobalStore.getState().activeDepthHorizon)
+    const preferredIdx = horizonMatch ? Number(horizonMatch[1]) - 1 : 0
     useGlobalStore.setState({
       activeObservation: obs,
       activeProfileIndex: 0,
-      activeLayerIndex: obs && obs.profiles?.[0]?.layers?.length ? 0 : null,
+      activeLayerIndex: layerCount > 0 ? Math.min(preferredIdx, layerCount - 1) : null,
       loading: false,
     })
     eventBus.dispatch('ObservationLoaded', obs)

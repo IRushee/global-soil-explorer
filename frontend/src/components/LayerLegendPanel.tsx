@@ -544,7 +544,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                         return (
                           <div
                             key={layer.id}
-                            className={`rounded-lg px-2 py-1.5 flex flex-col gap-2 transition-all duration-150 ${
+                            className={`rounded-lg px-2 py-1.5 flex flex-col gap-2 transition-colors duration-150 ${
                               layer.visible || isMetaExpanded
                                 ? 'border border-stone-800/70 dark:border-teal-500/40 bg-theme-bg/50'
                                 : 'border border-transparent hover:bg-theme-btn-bg/45'

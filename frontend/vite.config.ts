@@ -24,7 +24,7 @@ export default defineConfig({
             },
             {
               name: 'vendor-data',
-              test: /node_modules[\\/](@tanstack|axios|zustand)[\\/]/,
+              test: /node_modules[\\/](axios|zustand)[\\/]/,
               priority: 20,
             },
             {

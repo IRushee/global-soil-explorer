@@ -335,6 +335,7 @@ export interface ReversePlaceInfo {
 }
 
 const reverseCache = new Map<string, ReversePlaceInfo | null>()
+const inflightReverse = new Map<string, Promise<ReversePlaceInfo | null>>()
 
 /** Reverse-geocode coordinates via Komoot Photon to surface place, state, and country context. */
 export async function reverseGeocodeLocation(
@@ -350,49 +351,64 @@ export async function reverseGeocodeLocation(
     return reverseCache.get(cacheKey) ?? null
   }
 
-  try {
-    const url = `https://photon.komoot.io/reverse?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&lang=en`
-    const response = await fetch(url, {
-      signal,
-      headers: { Accept: 'application/json' },
-    })
-    if (!response?.ok) return null
+  const existing = !signal ? inflightReverse.get(cacheKey) : undefined
+  if (existing) {
+    return existing
+  }
 
-    const geo = await response.json()
-    const props = geo?.features?.[0]?.properties
-    if (!props) {
+  const run = async (): Promise<ReversePlaceInfo | null> => {
+    try {
+      const url = `https://photon.komoot.io/reverse?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&lang=en`
+      const response = await fetch(url, {
+        signal,
+        headers: { Accept: 'application/json' },
+      })
+      if (!response?.ok) return null
+
+      const geo = await response.json()
+      const props = geo?.features?.[0]?.properties
+      if (!props) {
+        if (reverseCache.size >= MAX_SEARCH_CACHE) {
+          const oldest = reverseCache.keys().next().value
+          if (oldest !== undefined) reverseCache.delete(oldest)
+        }
+        reverseCache.set(cacheKey, null)
+        return null
+      }
+
+      const place = [props.name, props.city !== props.name ? props.city : '', props.county]
+        .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+        .slice(0, 2)
+        .join(', ')
+      const region = props.state || undefined
+      const country = props.country || undefined
+      const summaryParts = [place, region && region !== place ? region : undefined, country].filter(Boolean)
+      const info: ReversePlaceInfo | null =
+        summaryParts.length > 0
+          ? {
+              place: place || undefined,
+              region,
+              country,
+              summary: summaryParts.join(', '),
+            }
+          : null
+
       if (reverseCache.size >= MAX_SEARCH_CACHE) {
         const oldest = reverseCache.keys().next().value
         if (oldest !== undefined) reverseCache.delete(oldest)
       }
-      reverseCache.set(cacheKey, null)
+      reverseCache.set(cacheKey, info)
+      return info
+    } catch {
       return null
+    } finally {
+      inflightReverse.delete(cacheKey)
     }
-
-    const place = [props.name, props.city !== props.name ? props.city : '', props.county]
-      .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
-      .slice(0, 2)
-      .join(', ')
-    const region = props.state || undefined
-    const country = props.country || undefined
-    const summaryParts = [place, region && region !== place ? region : undefined, country].filter(Boolean)
-    const info: ReversePlaceInfo | null =
-      summaryParts.length > 0
-        ? {
-            place: place || undefined,
-            region,
-            country,
-            summary: summaryParts.join(', '),
-          }
-        : null
-
-    if (reverseCache.size >= MAX_SEARCH_CACHE) {
-      const oldest = reverseCache.keys().next().value
-      if (oldest !== undefined) reverseCache.delete(oldest)
-    }
-    reverseCache.set(cacheKey, info)
-    return info
-  } catch {
-    return null
   }
+
+  const pending = run()
+  if (!signal) {
+    inflightReverse.set(cacheKey, pending)
+  }
+  return pending
 }

@@ -60,14 +60,27 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
   const activeLine = useMemo(() => activeShapes.find((s) => s.kind === 'line'), [activeShapes])
   const activePoly = useMemo(() => activeShapes.find((s) => s.kind === 'polygon'), [activeShapes])
 
+  const fetchUniqueGridObservations = async <T extends { latitude: number; longitude: number }>(pts: T[]) => {
+    const uniqueByKey = new Map<string, Promise<Awaited<ReturnType<typeof soilApi.getSoilObservation>>>>()
+    return Promise.all(
+      pts.map((pt) => {
+        const key = `${pt.latitude.toFixed(4)},${pt.longitude.toFixed(4)}`
+        let pending = uniqueByKey.get(key)
+        if (!pending) {
+          pending = soilApi.getSoilObservation({ latitude: pt.latitude, longitude: pt.longitude }).catch(() => null)
+          uniqueByKey.set(key, pending)
+        }
+        return pending
+      })
+    )
+  }
+
   const handleRunTransect = async () => {
     if (!activeLine || activeLine.coordinates.length < 2) return
     setIsSampling(true)
     try {
       const stations = sampleLinePoints(activeLine.coordinates, 8)
-      const obsList = await Promise.all(
-        stations.map((st) => soilApi.getSoilObservation({ latitude: st.latitude, longitude: st.longitude }).catch(() => null))
-      )
+      const obsList = await fetchUniqueGridObservations(stations)
       setTransectRows(
         stations.map((st, idx) => {
           const s = extractObsHorizonSummary(obsList[idx], activeDepthHorizon)
@@ -95,7 +108,7 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
     setIsSampling(true)
     try {
       const pts = samplePolygonGrid(activePoly.coordinates, 12)
-      const obsList = await Promise.all(pts.map((pt) => soilApi.getSoilObservation(pt).catch(() => null)))
+      const obsList = await fetchUniqueGridObservations(pts)
       const summaries = pts.map((pt, idx) => ({ pt, ...extractObsHorizonSummary(obsList[idx], activeDepthHorizon) }))
       const valid = summaries.filter((s) => s.wrb !== 'NoData / Water')
       const avg = (vals: Array<number | null>) => {

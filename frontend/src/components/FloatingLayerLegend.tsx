@@ -83,7 +83,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
           embeddedInDock
             ? 'relative max-w-[15rem]'
             : 'absolute bottom-10 right-3 md:right-4 z-20 max-w-xs'
-        } ${mobileVisibilityClass} items-center gap-1.5 px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-full shadow-premium pointer-events-auto select-none transition-all duration-300`}
+        } ${mobileVisibilityClass} items-center gap-1.5 px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-full shadow-premium pointer-events-auto select-none transition-[transform,opacity] duration-300`}
       >
         <button
           type="button"
@@ -129,7 +129,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
         embeddedInDock
           ? 'relative w-[calc(100vw-7.5rem)] sm:w-72'
           : 'absolute bottom-10 right-3 md:right-4 z-20 w-[calc(100vw-1.5rem)] max-w-xs'
-      } ${mobileVisibilityClass} flex-col gap-2 p-3 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none animate-fade-in transition-all duration-300`}
+      } ${mobileVisibilityClass} flex-col gap-2 p-3 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none animate-fade-in transition-[transform,opacity] duration-300`}
     >
       {/* Header row */}
       <div className="flex items-start justify-between gap-2">

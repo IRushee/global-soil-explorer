@@ -729,7 +729,9 @@ export class MapLibreRenderer implements MapRenderer {
       this.mapInstance.on('load', () => {
         logger.info('MapLibre GL Map load complete')
         this.isMapReady = true
-        this.prewarmRootTiles(this.activeBasemap)
+        if ((this.mapInstance?.getZoom?.() ?? 0) < 2.5) {
+          this.prewarmRootTiles(this.activeBasemap)
+        }
         this.flushQueue()
       })
 

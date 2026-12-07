@@ -28,7 +28,7 @@ import {
   parseTileCoords,
   replaceTileCoords,
 } from '../map/wrapper'
-import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates } from '../services/search'
+import { FastPlaceSearchProvider, matchBuiltinLocations, parseCoordinates, reverseGeocodeLocation } from '../services/search'
 import { SoilDepthProfileChart, SiteComparisonCard, ObservationSummary, LayerList } from '../components/ScientificPanelComponents'
 import { MeasureDrawPanel } from '../components/MeasureDrawPanel'
 import { SoilAnalysisPanel } from '../components/SoilAnalysisPanel'
@@ -807,5 +807,23 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
       )
     ).toBe(true)
     expect(isChunkLoadError(new Error('Network Error'))).toBe(false)
+  })
+
+  test('reverseGeocodeLocation deduplicates concurrent in-flight Photon requests', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: [{ properties: { name: 'Testville', state: 'TestState', country: 'Testland' } }],
+      }),
+    } as Response)
+
+    const [a, b] = await Promise.all([
+      reverseGeocodeLocation(12.34, 56.78),
+      reverseGeocodeLocation(12.34, 56.78),
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(a?.country).toBe('Testland')
+    expect(b?.country).toBe('Testland')
+    fetchMock.mockRestore()
   })
 })

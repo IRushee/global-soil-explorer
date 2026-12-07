@@ -13,9 +13,8 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.api.exceptions import register_exception_handlers
 from backend.api.routers import health, soil, study_area, tiles
@@ -165,21 +164,40 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state._initialized = False
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Attach standard HTTP security headers and ensure serverless initialization."""
+_SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("X-XSS-Protection", "1; mode=block"),
+    ("Referrer-Policy", "strict-origin-when-cross-origin"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
+)
 
-    async def dispatch(self, request: Request, call_next: Any) -> Response:
-        if not getattr(request.app.state, "_initialized", False):
-            _ensure_services_initialized(request.app)
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["X-XSS-Protection"] = "1; mode=block"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = (
-            "camera=(), microphone=(), geolocation=()"
-        )
-        return response
+
+class SecurityHeadersMiddleware:
+    """Attach HTTP security headers via pure ASGI without buffering response bodies."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        app_instance = scope.get("app")
+        if app_instance is not None and not getattr(
+            app_instance.state, "_initialized", False
+        ):
+            _ensure_services_initialized(app_instance)
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for key, value in _SECURITY_HEADERS:
+                    headers[key] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 def create_app() -> FastAPI:

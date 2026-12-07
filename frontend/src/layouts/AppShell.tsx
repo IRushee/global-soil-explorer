@@ -228,11 +228,110 @@ const PanelLazyFallback = (
   </div>
 )
 
+interface DrawingToolHudProps {
+  isMobile: boolean
+  sidebarOpen: boolean
+  infoPanelOpen: boolean
+  effectiveLeftWidth: number
+  effectiveRightWidth: number
+}
+
+/** Isolated HUD subscribing to drawing vertices without re-rendering AppShell on every click. */
+const DrawingToolHud: React.FC<DrawingToolHudProps> = React.memo(({
+  isMobile,
+  sidebarOpen,
+  infoPanelOpen,
+  effectiveLeftWidth,
+  effectiveRightWidth,
+}) => {
+  const { mapToolMode, toolVertices, setToolVertices } = useGlobalStore(
+    useShallow((s) => ({
+      mapToolMode: s.mapToolMode,
+      toolVertices: s.toolVertices,
+      setToolVertices: s.setToolVertices,
+    }))
+  )
+
+  if (mapToolMode === 'inspect') return null
+
+  return (
+    <div
+      style={
+        isMobile
+          ? { left: '12px', right: '44px' }
+          : {
+              left: `${sidebarOpen ? effectiveLeftWidth + 92 : 16}px`,
+              right: `${infoPanelOpen ? effectiveRightWidth + 24 : 16}px`,
+            }
+      }
+      className={`absolute bottom-3 md:bottom-4 z-30 pointer-events-none justify-center ${
+        isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
+      }`}
+    >
+      <div
+        role="region"
+        aria-label="Active Drawing Tool HUD"
+        className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11px] sm:text-[11.5px] font-sans select-none max-w-full"
+      >
+        <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
+        <span className="font-bold text-theme-text">
+          {mapToolMode === 'aoi-box'
+            ? 'Box AOI'
+            : mapToolMode === 'measure-area'
+              ? 'Area'
+              : mapToolMode === 'measure-line'
+                ? 'Distance'
+                : 'Transect A→B'}
+        </span>
+        <span className="font-mono tabular-nums text-theme-text-muted">
+          {mapToolMode === 'aoi-box' && toolVertices.length >= 2
+            ? `${(sphericalPolygonAreaSqM(expandBoxCorners(toolVertices)) / 1e6).toFixed(2)} km²`
+            : mapToolMode === 'measure-area' && toolVertices.length >= 3
+              ? `${(sphericalPolygonAreaSqM(toolVertices) / 10000).toFixed(1)} ha`
+              : toolVertices.length >= 2
+                ? `${polylineLengthKm(toolVertices).toFixed(2)} km`
+                : `${toolVertices.length} pt${toolVertices.length === 1 ? '' : 's'}`}
+        </span>
+        {toolVertices.length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() => setToolVertices(toolVertices.slice(0, -1))}
+              className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                useGlobalStore.getState().clearToolVertices()
+                scientificRenderingEngine.setToolsGeoJson({ type: 'FeatureCollection', features: [] })
+              }}
+              className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
+            >
+              Clear
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => useGlobalStore.getState().setMapToolMode('inspect')}
+          className="px-2 py-0.5 rounded-full bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 text-[10.5px] font-bold cursor-pointer"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  )
+})
+DrawingToolHud.displayName = 'DrawingToolHud'
+
 export const AppShell: React.FC = () => {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const basemapContainerRef = useRef<HTMLDivElement>(null)
   const exportMenuContainerRef = useRef<HTMLDivElement>(null)
   const registeredLayerIdsRef = useRef<Set<string>>(new Set())
+  const pendingUrlLayersRef = useRef<Set<string>>(new Set())
   const prevStudyAreaIdRef = useRef<string | null>(null)
   const prevHorizonRef = useRef<string | null>(null)
   const wasResizingRef = useRef(false)
@@ -255,13 +354,11 @@ export const AppShell: React.FC = () => {
     basemapLabels,
     mapProjection,
     mapToolMode,
-    toolVertices,
     activeProfileIndex,
     activeLayerIndex,
     activeDepthHorizon,
     depthUnits,
     coordFormat,
-    bookmarks,
     addBookmark,
     removeBookmark,
     addToolVertex,
@@ -288,13 +385,11 @@ export const AppShell: React.FC = () => {
       basemapLabels: s.basemapLabels,
       mapProjection: s.mapProjection,
       mapToolMode: s.mapToolMode,
-      toolVertices: s.toolVertices,
       activeProfileIndex: s.activeProfileIndex,
       activeLayerIndex: s.activeLayerIndex,
       activeDepthHorizon: s.activeDepthHorizon,
       depthUnits: s.depthUnits,
       coordFormat: s.coordFormat,
-      bookmarks: s.bookmarks,
       addBookmark: s.addBookmark,
       removeBookmark: s.removeBookmark,
       addToolVertex: s.addToolVertex,
@@ -308,16 +403,36 @@ export const AppShell: React.FC = () => {
     }))
   )
 
+  const isCurrentBookmarked = useGlobalStore((s) => {
+    const sel = s.selectedCoordinate
+    if (!sel) return false
+    return s.bookmarks.some(
+      (b) =>
+        Math.abs(b.latitude - sel.latitude) < 1e-5 &&
+        Math.abs(b.longitude - sel.longitude) < 1e-5
+    )
+  })
+
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   )
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const updateWidth = () => setViewportWidth(window.innerWidth)
-    updateWidth()
-    window.addEventListener('resize', updateWidth)
-    return () => window.removeEventListener('resize', updateWidth)
+    let rafId = 0
+    const updateWidth = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        setViewportWidth(window.innerWidth)
+      })
+    }
+    setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', updateWidth, { passive: true })
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', updateWidth)
+    }
   }, [])
 
   const isMobile = viewportWidth < 768
@@ -477,8 +592,31 @@ export const AppShell: React.FC = () => {
     }
 
     const savedBasemap = localStorage.getItem('gse_active_basemap')
-    if (savedBasemap) {
+    const urlBasemap = params.get('basemap')
+    if (urlBasemap) {
+      store.setBasemap(normalizeBasemapId(urlBasemap))
+    } else if (savedBasemap) {
       store.setBasemap(normalizeBasemapId(savedBasemap))
+    }
+
+    const urlHorizon = params.get('horizon')?.toUpperCase()
+    if (urlHorizon && HORIZON_IDS.includes(urlHorizon as (typeof HORIZON_IDS)[number])) {
+      store.setActiveDepthHorizon(urlHorizon)
+    }
+
+    const urlProj = params.get('proj')
+    if (urlProj === 'globe' || urlProj === 'mercator') {
+      store.setMapProjection(urlProj)
+    }
+
+    const urlLayers = params.get('layers')
+    if (urlLayers) {
+      pendingUrlLayersRef.current = new Set(
+        urlLayers
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      )
     }
 
     const isValidLat = (v: number) => Number.isFinite(v) && v >= -90 && v <= 90
@@ -493,22 +631,17 @@ export const AppShell: React.FC = () => {
 
     const selectedLat = parseFloat(params.get('selected_lat') || '')
     const selectedLon = parseFloat(params.get('selected_lon') || '')
-    let initialTimer: ReturnType<typeof setTimeout> | null = null
     if (isValidLat(selectedLat) && isValidLon(selectedLon)) {
       const coord = { latitude: selectedLat, longitude: selectedLon }
-      initialTimer = setTimeout(() => {
-        store.setSelectedCoordinate(coord)
-        eventBus.dispatch('CoordinateSelected', coord)
-        scientificRenderingEngine.setSelectionMarker(selectedLat, selectedLon)
-        loadSoilObservationForCoordinate(coord, {
-          closeSidebar: true,
-          errorContext: 'Failed to restore soil observation from URL:',
-        })
-      }, 500)
+      store.setSelectedCoordinate(coord)
+      eventBus.dispatch('CoordinateSelected', coord)
+      void loadSoilObservationForCoordinate(coord, {
+        closeSidebar: true,
+        errorContext: 'Failed to restore soil observation from URL:',
+      })
     }
 
     return () => {
-      if (initialTimer) clearTimeout(initialTimer)
       abortActiveObservationRequest()
     }
   }, [])
@@ -519,7 +652,15 @@ export const AppShell: React.FC = () => {
     let prevSearch = window.location.search
 
     const syncUrl = () => {
-      const { center, zoom, selectedCoordinate: selCoord } = useGlobalStore.getState()
+      const {
+        center,
+        zoom,
+        selectedCoordinate: selCoord,
+        overlays,
+        activeDepthHorizon: horizon,
+        basemap: activeBm,
+        mapProjection: activeProj,
+      } = useGlobalStore.getState()
       const params = new URLSearchParams()
       params.set('lat', center[1].toFixed(5))
       params.set('lon', center[0].toFixed(5))
@@ -528,6 +669,20 @@ export const AppShell: React.FC = () => {
       if (selCoord) {
         params.set('selected_lat', selCoord.latitude.toFixed(5))
         params.set('selected_lon', selCoord.longitude.toFixed(5))
+      }
+
+      const visibleIds = overlays.filter((l) => l.visible).map((l) => l.id)
+      if (visibleIds.length > 0) {
+        params.set('layers', visibleIds.join(','))
+      }
+      if (horizon && horizon !== 'D1') {
+        params.set('horizon', horizon)
+      }
+      if (activeBm && activeBm !== 'esri') {
+        params.set('basemap', activeBm)
+      }
+      if (activeProj === 'globe') {
+        params.set('proj', 'globe')
       }
 
       const nextSearch = `?${params.toString()}`
@@ -543,7 +698,11 @@ export const AppShell: React.FC = () => {
       if (
         state.center !== prevState.center ||
         state.zoom !== prevState.zoom ||
-        state.selectedCoordinate !== prevState.selectedCoordinate
+        state.selectedCoordinate !== prevState.selectedCoordinate ||
+        state.overlays !== prevState.overlays ||
+        state.activeDepthHorizon !== prevState.activeDepthHorizon ||
+        state.basemap !== prevState.basemap ||
+        state.mapProjection !== prevState.mapProjection
       ) {
         if (debounceTimer) clearTimeout(debounceTimer)
         debounceTimer = setTimeout(syncUrl, 150)
@@ -841,32 +1000,45 @@ export const AppShell: React.FC = () => {
   }, [loading, mapToolMode, isInitialized])
 
   useEffect(() => {
-    if (!isInitialized || toolVertices.length === 0) return
-    const shapes: Parameters<typeof shapesToGeoJson>[0] = []
-    if (mapToolMode === 'aoi-box' && toolVertices.length >= 2) {
-      const a = toolVertices[0]
-      const b = toolVertices[1]
-      shapes.push({
-        kind: 'polygon',
-        coordinates: [
-          a,
-          { latitude: a.latitude, longitude: b.longitude },
-          b,
-          { latitude: b.latitude, longitude: a.longitude },
-        ],
-      })
-    } else if (mapToolMode === 'measure-area' && toolVertices.length >= 3) {
-      shapes.push({ kind: 'polygon', coordinates: toolVertices })
-    } else if (toolVertices.length >= 2) {
-      shapes.push({ kind: 'line', coordinates: toolVertices })
+    if (!isInitialized) return
+
+    const syncDrawingGeometry = (mode: string, vertices: Coordinate[]) => {
+      if (vertices.length === 0) return
+      const shapes: Parameters<typeof shapesToGeoJson>[0] = []
+      if (mode === 'aoi-box' && vertices.length >= 2) {
+        const a = vertices[0]
+        const b = vertices[1]
+        shapes.push({
+          kind: 'polygon',
+          coordinates: [
+            a,
+            { latitude: a.latitude, longitude: b.longitude },
+            b,
+            { latitude: b.latitude, longitude: a.longitude },
+          ],
+        })
+      } else if (mode === 'measure-area' && vertices.length >= 3) {
+        shapes.push({ kind: 'polygon', coordinates: vertices })
+      } else if (vertices.length >= 2) {
+        shapes.push({ kind: 'line', coordinates: vertices })
+      }
+      vertices.forEach((v) => shapes.push({ kind: 'point', coordinates: [v] }))
+      try {
+        scientificRenderingEngine.setToolsGeoJson(JSON.parse(shapesToGeoJson(shapes)))
+      } catch {
+        // ignore invalid geojson serialization
+      }
     }
-    toolVertices.forEach((v) => shapes.push({ kind: 'point', coordinates: [v] }))
-    try {
-      scientificRenderingEngine.setToolsGeoJson(JSON.parse(shapesToGeoJson(shapes)))
-    } catch {
-      // ignore invalid geojson serialization
-    }
-  }, [toolVertices, mapToolMode, isInitialized])
+
+    const initial = useGlobalStore.getState()
+    syncDrawingGeometry(initial.mapToolMode, initial.toolVertices)
+
+    return useGlobalStore.subscribe((state, prevState) => {
+      if (state.toolVertices !== prevState.toolVertices || state.mapToolMode !== prevState.mapToolMode) {
+        syncDrawingGeometry(state.mapToolMode, state.toolVertices)
+      }
+    })
+  }, [isInitialized])
 
   // Keep MapLibre canvas sized cleanly across transitions without adding viewport padding
   useEffect(() => {
@@ -897,9 +1069,28 @@ export const AppShell: React.FC = () => {
     if (!isInitialized) return
 
     const syncNewLayers = (layers: ReturnType<typeof useGlobalStore.getState>['overlays']) => {
-      const horizon = useGlobalStore.getState().activeDepthHorizon
+      const store = useGlobalStore.getState()
+      const horizon = store.activeDepthHorizon
+      const pendingUrl = pendingUrlLayersRef.current
+      let resolvedLayers = layers
+
+      if (pendingUrl.size > 0 && layers.some((l) => pendingUrl.has(l.id))) {
+        let promoted = false
+        resolvedLayers = layers.map((l) => {
+          if (pendingUrl.has(l.id) && !l.visible) {
+            promoted = true
+            return { ...l, visible: true }
+          }
+          return l
+        })
+        pendingUrl.clear()
+        if (promoted) {
+          store.setOverlays(resolvedLayers)
+        }
+      }
+
       let addedAny = false
-      layers.forEach((layer) => {
+      resolvedLayers.forEach((layer) => {
         if (registeredLayerIdsRef.current.has(layer.id)) return
         try {
           const resolvedLayer = {
@@ -914,7 +1105,7 @@ export const AppShell: React.FC = () => {
         }
       })
       if (addedAny) {
-        scientificRenderingEngine.setLayerOrder(layers.map((l) => l.id))
+        scientificRenderingEngine.setLayerOrder(resolvedLayers.map((l) => l.id))
       }
     }
 
@@ -1212,19 +1403,10 @@ export const AppShell: React.FC = () => {
     store.setError(null)
   }, [])
 
-  const isCurrentBookmarked = useMemo(() => {
-    if (!selectedCoordinate) return false
-    return bookmarks.some(
-      (b) =>
-        Math.abs(b.latitude - selectedCoordinate.latitude) < 1e-5 &&
-        Math.abs(b.longitude - selectedCoordinate.longitude) < 1e-5
-    )
-  }, [bookmarks, selectedCoordinate])
-
   const handleToggleBookmark = useCallback(() => {
     if (!selectedCoordinate) return
     if (isCurrentBookmarked) {
-      const target = bookmarks.find(
+      const target = useGlobalStore.getState().bookmarks.find(
         (b) =>
           Math.abs(b.latitude - selectedCoordinate.latitude) < 1e-5 &&
           Math.abs(b.longitude - selectedCoordinate.longitude) < 1e-5
@@ -1235,7 +1417,7 @@ export const AppShell: React.FC = () => {
       addBookmark(selectedCoordinate)
       showToast('Saved site to Bookmarks', 'success')
     }
-  }, [selectedCoordinate, isCurrentBookmarked, bookmarks, removeBookmark, addBookmark, showToast])
+  }, [selectedCoordinate, isCurrentBookmarked, removeBookmark, addBookmark, showToast])
 
   const handleLocateMe = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -1295,13 +1477,13 @@ export const AppShell: React.FC = () => {
   const renderScientificProfile = () => {
     if (!selectedCoordinate) {
       return (
-        <div className="flex-1 p-5 text-theme-text-sec text-[13px] flex flex-col gap-4 overflow-y-auto font-sans leading-relaxed select-none">
+        <div className="flex-1 p-5 text-theme-text-sec text-[13px] flex flex-col gap-4 overflow-y-auto overscroll-contain font-sans leading-relaxed select-none">
           {/* Hero Summary */}
           <div className="flex flex-col gap-2 pb-3 border-b border-theme-border">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <BrandLogo className="w-6 h-6 shrink-0" />
-                <h3 className="text-[14px] font-bold text-theme-text bg-gradient-to-r from-teal-700 to-cyan-700 dark:from-teal-400 dark:to-cyan-400 bg-clip-text text-transparent leading-tight">
+                <h3 className="text-[14px] font-bold text-theme-text leading-tight">
                   Global Soil Explorer
                 </h3>
               </div>
@@ -1479,7 +1661,7 @@ export const AppShell: React.FC = () => {
     const activeProfile = profiles[activeProfileIndex] || profiles[0]
 
     return (
-      <div className="flex-1 text-theme-text-sec text-[14px] flex flex-col overflow-y-auto select-none relative">
+      <div className="flex-1 text-theme-text-sec text-[14px] flex flex-col overflow-y-auto overscroll-contain select-none relative">
         {error && activeObservation && (
           <div
             role="alert"
@@ -1933,7 +2115,7 @@ export const AppShell: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
+            <div className="flex-1 overflow-y-auto overscroll-contain pr-0.5 min-h-0">
               {renderSidebarContent()}
             </div>
           </div>
@@ -2530,75 +2712,13 @@ export const AppShell: React.FC = () => {
       </div>
 
       {/* Floating Active Drawing HUD Pill: centered in unoccluded map canvas; hidden under mobile sheets */}
-      {mapToolMode !== 'inspect' && (
-        <div
-          style={
-            isMobile
-              ? { left: '12px', right: '44px' }
-              : {
-                  left: `${sidebarOpen ? effectiveLeftWidth + 92 : 16}px`,
-                  right: `${infoPanelOpen ? effectiveRightWidth + 24 : 16}px`,
-                }
-          }
-          className={`absolute bottom-3 md:bottom-4 z-30 pointer-events-none justify-center ${
-            isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
-          }`}
-        >
-          <div
-            role="region"
-            aria-label="Active Drawing Tool HUD"
-            className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-theme-panel backdrop-blur-sm border border-teal-500/40 rounded-full shadow-premium text-[11px] sm:text-[11.5px] font-sans select-none max-w-full"
-          >
-            <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
-            <span className="font-bold text-theme-text">
-              {mapToolMode === 'aoi-box'
-                ? 'Box AOI'
-                : mapToolMode === 'measure-area'
-                  ? 'Area'
-                  : mapToolMode === 'measure-line'
-                    ? 'Distance'
-                    : 'Transect A→B'}
-            </span>
-            <span className="font-mono text-theme-text-muted">
-              {mapToolMode === 'aoi-box' && toolVertices.length >= 2
-                ? `${(sphericalPolygonAreaSqM(expandBoxCorners(toolVertices)) / 1e6).toFixed(2)} km²`
-                : mapToolMode === 'measure-area' && toolVertices.length >= 3
-                  ? `${(sphericalPolygonAreaSqM(toolVertices) / 10000).toFixed(1)} ha`
-                  : toolVertices.length >= 2
-                    ? `${polylineLengthKm(toolVertices).toFixed(2)} km`
-                    : `${toolVertices.length} pt${toolVertices.length === 1 ? '' : 's'}`}
-            </span>
-            {toolVertices.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setToolVertices(toolVertices.slice(0, -1))}
-                  className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    useGlobalStore.getState().clearToolVertices()
-                    scientificRenderingEngine.setToolsGeoJson({ type: 'FeatureCollection', features: [] })
-                  }}
-                  className="px-1.5 py-0.5 rounded-full bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-semibold cursor-pointer hover:text-theme-text"
-                >
-                  Clear
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => useGlobalStore.getState().setMapToolMode('inspect')}
-              className="px-2 py-0.5 rounded-full bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-200 text-[10.5px] font-bold cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      )}
+      <DrawingToolHud
+        isMobile={isMobile}
+        sidebarOpen={sidebarOpen}
+        infoPanelOpen={infoPanelOpen}
+        effectiveLeftWidth={effectiveLeftWidth}
+        effectiveRightWidth={effectiveRightWidth}
+      />
 
       {/* Floating Toast Notification Overlay */}
       {toast && (
