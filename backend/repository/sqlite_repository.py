@@ -131,6 +131,37 @@ def _clean_str(val: Any) -> str | None:
     return s_val
 
 
+_ZONAL_CHUNK_SIZE = 900
+_ZONAL_BATCH_SMU_LIMIT = 2700
+_ZONAL_COL_MAP: dict[str, str] = {
+    "ph": "PH_WATER",
+    "ph_water": "PH_WATER",
+    "organic_carbon": "ORG_CARBON",
+    "org_carbon": "ORG_CARBON",
+    "sand": "SAND",
+    "silt": "SILT",
+    "clay": "CLAY",
+    "coarse_fragments": "COARSE",
+    "coarse": "COARSE",
+    "bulk_density": "BULK",
+    "bulk": "BULK",
+    "ref_bulk_density": "REF_BULK",
+    "total_nitrogen": "TOTAL_N",
+    "cn_ratio": "CN_RATIO",
+    "cec_soil": "CEC_SOIL",
+    "cec_clay": "CEC_CLAY",
+    "effective_cec": "CEC_EFF",
+    "teb": "TEB",
+    "base_saturation": "BSAT",
+    "aluminum_saturation": "ALUM_SAT",
+    "esp": "ESP",
+    "calcium_carbonate": "TCARBON_EQ",
+    "gypsum": "GYPSUM",
+    "electrical_conductivity": "ELEC_COND",
+    "available_water_capacity": "AWC",
+    "awc": "AWC",
+}
+
 _EMPTY_TEXTURE = SoilTexture()
 _EMPTY_PHYSICAL = PhysicalProperties()
 _EMPTY_CHEMICAL = ChemicalProperties()
@@ -198,7 +229,9 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
                 "D_WRB_PHASES", conn=init_conn
             )
             self._library_lookup = self._load_library_lookup(conn=init_conn)
-            self._layers_select_sql = self._build_layers_select_sql(init_conn)
+            self._available_layer_cols, self._layers_select_sql = (
+                self._build_layers_select_sql(init_conn)
+            )
         finally:
             init_conn.close()
 
@@ -219,18 +252,19 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
         ]
 
     @staticmethod
-    def _build_layers_select_sql(conn: sqlite3.Connection) -> str:
-        """Build a fixed-order SELECT projection over available HWSD2_LAYERS columns."""
+    def _build_layers_select_sql(conn: sqlite3.Connection) -> tuple[set[str], str]:
+        """Return available HWSD2_LAYERS column names and fixed SELECT query."""
         cursor = conn.cursor()
         cursor.execute('PRAGMA table_info("HWSD2_LAYERS")')
         available = {str(col[1]).upper() for col in cursor.fetchall()}
         select_exprs = [
             f'"{col}"' if col in available else "NULL" for col in _LAYER_COLUMNS
         ]
-        return (
+        sql = (
             f'SELECT {", ".join(select_exprs)} FROM "HWSD2_LAYERS" '
             'WHERE "HWSD2_SMU_ID" = ? ORDER BY "SEQUENCE" ASC, "TOPDEP" ASC'
         )
+        return available, sql
 
     def _open_readonly_connection(self) -> sqlite3.Connection:
         """Open a tuned read-only SQLite connection."""
@@ -342,21 +376,13 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             row_dict.get("nsc"),
         )
 
-    def _build_classification_from_values(
+    def _resolve_classification_tuple(
         self,
-        wrb4_raw: Any,
-        wrb2_raw: Any,
-        fao90_raw: Any,
-        wrb_phase_raw: Any,
-        nsc_raw: Any,
-    ) -> SoilClassification:
-        """Resolve raw classification column values to SoilClassification."""
-        wrb4_code = _clean_str(wrb4_raw)
-        wrb2_code = _clean_str(wrb2_raw)
-        fao90_code = _clean_str(fao90_raw)
-        wrb_phase_code = _clean_str(wrb_phase_raw)
-        national_classification = _clean_str(nsc_raw)
-
+        wrb4_code: str | None,
+        wrb2_code: str | None,
+        fao90_code: str | None,
+    ) -> tuple[str, str, str]:
+        """Resolve taxonomy standard, symbol, and class name from cleaned codes."""
         std = None
         code = None
         name = None
@@ -386,6 +412,27 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
 
         if not name:
             name = f"Unresolved classification {code}"
+
+        return std, code, name
+
+    def _build_classification_from_values(
+        self,
+        wrb4_raw: Any,
+        wrb2_raw: Any,
+        fao90_raw: Any,
+        wrb_phase_raw: Any,
+        nsc_raw: Any,
+    ) -> SoilClassification:
+        """Resolve raw classification column values to SoilClassification."""
+        wrb4_code = _clean_str(wrb4_raw)
+        wrb2_code = _clean_str(wrb2_raw)
+        fao90_code = _clean_str(fao90_raw)
+        wrb_phase_code = _clean_str(wrb_phase_raw)
+        national_classification = _clean_str(nsc_raw)
+
+        std, code, name = self._resolve_classification_tuple(
+            wrb4_code, wrb2_code, fao90_code
+        )
 
         wrb4_name = self._wrb4_lookup.get(wrb4_code.upper()) if wrb4_code else None
         wrb2_name = self._wrb2_lookup.get(wrb2_code.upper()) if wrb2_code else None
@@ -663,6 +710,164 @@ class SQLiteSoilObservationRepository(SoilObservationRepository[int]):
             environmental_context=env_ctx,
             metadata=metadata,
         )
+
+    def _fetch_zonal_layer_rows(
+        self,
+        smu_filter: set[int],
+        select_sql: str,
+        target_bounds: tuple[float, float] | None,
+    ) -> dict[int, dict[int, list[tuple[Any, ...]]]]:
+        """Query HWSD2_LAYERS rows filtered to target SMUs and horizon bounds."""
+        depth_clause = ""
+        depth_params: tuple[Any, ...] = ()
+        if target_bounds == (0.0, 20.0):
+            depth_clause = '("TOPDEP" = ? AND "BOTDEP" = ?)'
+            depth_params = (0.0, 20.0)
+        elif target_bounds is not None:
+            depth_clause = '(("TOPDEP" = ? AND "BOTDEP" = ?) OR "TOPDEP" = 0.0)'
+            depth_params = (target_bounds[0], target_bounds[1])
+
+        seq_data: dict[int, dict[int, list[tuple[Any, ...]]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+
+        def _consume(rows_iter: Any) -> None:
+            for row in rows_iter:
+                smu_id, seq = row[0], row[1]
+                if (
+                    smu_id not in smu_filter
+                    or seq is None
+                    or row[6] is None
+                    or row[7] is None
+                ):
+                    continue
+                seq_data[smu_id][seq].append(row)
+
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            if len(smu_filter) <= _ZONAL_BATCH_SMU_LIMIT:
+                id_list = list(smu_filter)
+                for offset in range(0, len(id_list), _ZONAL_CHUNK_SIZE):
+                    chunk = id_list[offset : offset + _ZONAL_CHUNK_SIZE]
+                    placeholders = ",".join("?" for _ in chunk)
+                    where_sql = f'"HWSD2_SMU_ID" IN ({placeholders})'
+                    if depth_clause:
+                        where_sql = f"{where_sql} AND {depth_clause}"
+                    cursor.execute(
+                        f'SELECT {select_sql} FROM "HWSD2_LAYERS" WHERE {where_sql}',
+                        (*chunk, *depth_params),
+                    )
+                    _consume(cursor)
+            else:
+                where_sql = f" WHERE {depth_clause}" if depth_clause else ""
+                cursor.execute(
+                    f'SELECT {select_sql} FROM "HWSD2_LAYERS"{where_sql}',
+                    depth_params,
+                )
+                _consume(cursor)
+
+        return seq_data
+
+    @staticmethod
+    def _extract_zonal_row_value(
+        row: tuple[Any, ...], is_awc: bool
+    ) -> float | None:
+        """Extract clean numeric zonal value from a row, skipping non-soil AWC=0."""
+        val = _clean_numeric(row[8])
+        if val is None:
+            return None
+        if is_awc and val == 0.0 and not any(
+            _clean_numeric(v) is not None for v in row[9:]
+        ):
+            return None
+        return val
+
+    def _summarize_zonal_sequence(
+        self,
+        layers_rows: list[tuple[Any, ...]],
+        target_bounds: tuple[float, float] | None,
+        is_awc: bool,
+    ) -> tuple[tuple[str, float], list[tuple[float, float]]]:
+        """Extract (class_name, share) and horizon values for one SMU sequence."""
+        first = (
+            min(layers_rows, key=lambda r: _clean_numeric(r[6]) or 0.0)
+            if len(layers_rows) > 1
+            else layers_rows[0]
+        )
+        share = float(first[2]) if first[2] is not None else 100.0
+        _, _, class_name = self._resolve_classification_tuple(
+            _clean_str(first[3]),
+            _clean_str(first[4]),
+            _clean_str(first[5]),
+        )
+
+        profile_vals: list[tuple[float, float]] = []
+        for row in layers_rows:
+            if target_bounds is not None and (
+                _clean_numeric(row[6]) != target_bounds[0]
+                or _clean_numeric(row[7]) != target_bounds[1]
+            ):
+                continue
+            val = self._extract_zonal_row_value(row, is_awc)
+            if val is not None:
+                profile_vals.append((val, share))
+
+        if (
+            is_awc
+            and not profile_vals
+            and target_bounds not in (None, (0.0, 20.0))
+        ):
+            for row in layers_rows:
+                if _clean_numeric(row[6]) != 0.0:
+                    continue
+                val = self._extract_zonal_row_value(row, is_awc)
+                if val is not None:
+                    profile_vals.append((val, share))
+
+        return (class_name, share), profile_vals
+
+    def summarize_zonal_property(
+        self,
+        smu_ids: set[int] | list[int],
+        property_name: str,
+        target_bounds: tuple[float, float] | None,
+    ) -> dict[int, tuple[list[tuple[str, float]], list[tuple[float, float]]]] | None:
+        """Batch-summarize class shares and horizon values without domain hydration."""
+        sql_col = _ZONAL_COL_MAP.get(property_name.lower())
+        if sql_col is None or not smu_ids or sql_col not in self._available_layer_cols:
+            return None
+
+        is_awc = sql_col == "AWC"
+        core_cols = [
+            c
+            for c in ("PH_WATER", "ORG_CARBON", "SAND", "CLAY", "BULK")
+            if is_awc and c in self._available_layer_cols
+        ]
+        base_cols = (
+            '"HWSD2_SMU_ID", "SEQUENCE", "SHARE", "WRB4", "WRB2", "FAO90", '
+            f'"TOPDEP", "BOTDEP", "{sql_col}"'
+        )
+        select_sql = (
+            f'{base_cols}, {", ".join(f"{chr(34)}{c}{chr(34)}" for c in core_cols)}'
+            if core_cols
+            else base_cols
+        )
+
+        seq_data = self._fetch_zonal_layer_rows(set(smu_ids), select_sql, target_bounds)
+        summaries: dict[
+            int, tuple[list[tuple[str, float]], list[tuple[float, float]]]
+        ] = {}
+        for smu_id, seq_map in seq_data.items():
+            class_shares: list[tuple[str, float]] = []
+            weighted_vals: list[tuple[float, float]] = []
+            for seq in sorted(seq_map):
+                cls_share, prof_vals = self._summarize_zonal_sequence(
+                    seq_map[seq], target_bounds, is_awc
+                )
+                class_shares.append(cls_share)
+                weighted_vals.extend(prof_vals)
+            summaries[smu_id] = (class_shares, weighted_vals)
+        return summaries
 
     def get_by_key(
         self, key: int, coordinate: Coordinate | None = None

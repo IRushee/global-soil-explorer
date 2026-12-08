@@ -1,11 +1,21 @@
 """Zonal Statistics Service for spatial aggregates over StudyArea geometries."""
 
 import math
+import struct
+from collections import defaultdict
 from typing import Any
 
 from backend.application.service import ApplicationService
-from backend.domain.value_objects.coordinate import Coordinate
+from backend.domain.value_objects.coordinate import (
+    MAX_LATITUDE,
+    MAX_LONGITUDE,
+    MIN_LATITUDE,
+    MIN_LONGITUDE,
+    Coordinate,
+)
 from backend.domain.value_objects.study_area import StudyArea
+
+_UINT16_STRUCT = struct.Struct("<H")
 
 HORIZON_DEPTH_BOUNDS: dict[str, tuple[float, float]] = {
     "D1": (0.0, 20.0),
@@ -60,6 +70,171 @@ class ZonalStatisticsService:
             return smu_cache[smu_id]
         return self.application_service.get_soil_observation(coord)
 
+    @staticmethod
+    def _is_valid_grid_coord(lat: float, lon: float) -> bool:
+        """Return True when lat/lon are finite and inside WGS84 bounds."""
+        return (
+            math.isfinite(lat)
+            and math.isfinite(lon)
+            and MIN_LATITUDE <= lat <= MAX_LATITUDE
+            and MIN_LONGITUDE <= lon <= MAX_LONGITUDE
+        )
+
+    def _accumulate_grid_weights(
+        self,
+        study_area: StudyArea,
+        spatial_lookup: Any,
+        cell_size_deg: float,
+    ) -> dict[int, tuple[float, int]] | None:
+        """Batch-resolve grid into `{smu_id: (total_area_weight, cell_count)}`."""
+        bilz = getattr(spatial_lookup, "_bilz_reader", None)
+        if bilz is None:
+            return None
+
+        min_lon, max_lat = bilz.min_lon, bilz.max_lat
+        xdim, ydim = bilz.xdim, bilz.ydim
+        nrows, ncols, nodata = bilz.nrows, bilz.ncols, bilz.nodata
+
+        lat_weights: dict[float, float] = {}
+        row_pixels: dict[int, list[tuple[int, float]]] = defaultdict(list)
+
+        for lat, lon in study_area.get_grid_mask(cell_size_deg=cell_size_deg):
+            if not self._is_valid_grid_coord(lat, lon):
+                continue
+            col = ncols - 1 if lon == MAX_LONGITUDE else int((lon - min_lon) / xdim)
+            row = nrows - 1 if lat == MIN_LATITUDE else int((max_lat - lat) / ydim)
+            if not (0 <= col < ncols and 0 <= row < nrows):
+                continue
+            w = lat_weights.get(lat)
+            if w is None:
+                w = max(1e-6, math.cos(math.radians(lat)))
+                lat_weights[lat] = w
+            row_pixels[row].append((col, w))
+
+        if not row_pixels:
+            return {}
+
+        row_buffers = bilz.get_rows(sorted(row_pixels))
+        smu_weights: dict[int, tuple[float, int]] = {}
+        unpack_from = _UINT16_STRUCT.unpack_from
+
+        for row, entries in row_pixels.items():
+            row_bytes = row_buffers.get(row)
+            if not row_bytes:
+                continue
+            buf_len = len(row_bytes)
+            for col, w in entries:
+                offset = col * 2
+                if offset + 2 > buf_len:
+                    continue
+                smu_id = int(unpack_from(row_bytes, offset)[0])
+                if smu_id in (0, nodata):
+                    continue
+                prev = smu_weights.get(smu_id)
+                smu_weights[smu_id] = (w, 1) if prev is None else (
+                    prev[0] + w,
+                    prev[1] + 1,
+                )
+
+        return smu_weights
+
+    def _resolve_weights_fallback(
+        self,
+        study_area: StudyArea,
+        spatial_lookup: Any,
+        cell_size_deg: float,
+    ) -> dict[int, tuple[float, int]]:
+        """Resolve grid weights via standard SpatialLookupService.resolve."""
+        smu_weights: dict[int, tuple[float, int]] = {}
+        lat_weights: dict[float, float] = {}
+        for lat, lon in study_area.get_grid_mask(cell_size_deg=cell_size_deg):
+            try:
+                coord = Coordinate(lat, lon)
+                smu_id = spatial_lookup.resolve(coord)
+            except Exception:
+                continue
+            if smu_id is None:
+                continue
+            w = lat_weights.get(lat)
+            if w is None:
+                w = max(1e-6, math.cos(math.radians(lat)))
+                lat_weights[lat] = w
+            prev = smu_weights.get(smu_id)
+            smu_weights[smu_id] = (w, 1) if prev is None else (prev[0] + w, prev[1] + 1)
+        return smu_weights
+
+    def _compute_zonal_batched(  # noqa: PLR0913
+        self,
+        study_area: StudyArea,
+        spatial_lookup: Any,
+        repository: Any,
+        property_name: str,
+        depth_layer: str,
+        target_bounds: tuple[float, float] | None,
+        prop_raw: str,
+        prop_clean: str,
+        cell_size_deg: float,
+    ) -> dict[str, Any]:
+        """Compute zonal stats using batched raster reads and SQL summaries."""
+        smu_weights = self._accumulate_grid_weights(
+            study_area, spatial_lookup, cell_size_deg
+        )
+        if smu_weights is None:
+            smu_weights = self._resolve_weights_fallback(
+                study_area, spatial_lookup, cell_size_deg
+            )
+
+        if not smu_weights:
+            return self._format_zonal_result(
+                study_area.id, property_name, depth_layer, [], {}
+            )
+
+        summarize_fn = getattr(repository, "summarize_zonal_property", None)
+        smu_summaries = (
+            summarize_fn(set(smu_weights), prop_clean, target_bounds)
+            if callable(summarize_fn)
+            else None
+        )
+        if smu_summaries is None:
+            smu_summaries = {}
+            for smu_id in smu_weights:
+                try:
+                    obs = repository.get_by_key(smu_id)
+                except KeyError:
+                    obs = None
+                if obs and obs.profiles:
+                    smu_summaries[smu_id] = self._summarize_observation(
+                        obs, target_bounds, prop_raw, prop_clean
+                    )
+                else:
+                    smu_summaries[smu_id] = ([], [])
+
+        soil_class_counts: dict[str, float] = {}
+        weighted_values: list[tuple[float, float]] = []
+        total_obs_count = 0
+        for smu_id, (area_weight, cell_count) in smu_weights.items():
+            summary = smu_summaries.get(smu_id)
+            if not summary:
+                continue
+            class_shares, smu_vals = summary
+            for class_name, share in class_shares:
+                soil_class_counts[class_name] = (
+                    soil_class_counts.get(class_name, 0.0) + share * area_weight
+                )
+            if smu_vals:
+                total_obs_count += cell_count * len(smu_vals)
+                for val, share in smu_vals:
+                    weighted_values.append((val, share * area_weight))
+
+        return self._format_zonal_result(
+            study_area.id,
+            property_name,
+            depth_layer,
+            weighted_values,
+            soil_class_counts,
+            total_count=total_obs_count,
+        )
+
     def compute_zonal_statistics(
         self,
         study_area: StudyArea,
@@ -78,21 +253,30 @@ class ZonalStatisticsService:
         Returns:
             Dictionary containing zonal statistics summary.
         """
-        weighted_values: list[tuple[float, float]] = []
-        soil_class_counts: dict[str, float] = {}
         target_bounds = HORIZON_DEPTH_BOUNDS.get(depth_layer.upper())
         prop_raw = property_name.lower()
         prop_clean = PROPERTY_ALIASES.get(prop_raw, prop_raw)
 
         spatial_lookup = getattr(self.application_service, "_spatial_lookup", None)
         repository = getattr(self.application_service, "_repository", None)
-        smu_cache: dict[int, Any] = {}
-        smu_summary_cache: dict[
-            int, tuple[list[tuple[str, float]], list[tuple[float, float]]]
-        ] = {}
-        use_fast_smu_cache = spatial_lookup is not None and repository is not None
+        if spatial_lookup is not None and repository is not None:
+            return self._compute_zonal_batched(
+                study_area,
+                spatial_lookup,
+                repository,
+                property_name,
+                depth_layer,
+                target_bounds,
+                prop_raw,
+                prop_clean,
+                cell_size_deg,
+            )
 
-        # Sample grid mask within StudyArea
+        weighted_values: list[tuple[float, float]] = []
+        soil_class_counts: dict[str, float] = {}
+        smu_cache: dict[int, Any] = {}
+
+        # Fallback path when lookup/repository attributes are absent
         for lat, lon in study_area.get_grid_mask(cell_size_deg=cell_size_deg):
             try:
                 coord = Coordinate(lat, lon)
@@ -101,7 +285,7 @@ class ZonalStatisticsService:
                     spatial_lookup,
                     repository,
                     smu_cache,
-                    smu_summary_cache if use_fast_smu_cache else None,
+                    None,
                     target_bounds,
                     prop_raw,
                     prop_clean,
@@ -173,12 +357,13 @@ class ZonalStatisticsService:
         return self._summarize_observation(obs, target_bounds, prop_raw, prop_clean)
 
     @staticmethod
-    def _format_zonal_result(
+    def _format_zonal_result(  # noqa: PLR0913
         study_area_id: str,
         property_name: str,
         depth_layer: str,
         weighted_values: list[tuple[float, float]],
         soil_class_counts: dict[str, float],
+        total_count: int | None = None,
     ) -> dict[str, Any]:
         """Compute weighted summary statistics dictionary from zone values."""
         dominant_class = (
@@ -199,7 +384,7 @@ class ZonalStatisticsService:
                 "dominant_soil_class": dominant_class,
             }
 
-        n = len(weighted_values)
+        obs_count = total_count if total_count is not None else len(weighted_values)
         raw_vals = [v for v, _ in weighted_values]
         min_val = min(raw_vals)
         max_val = max(raw_vals)
@@ -208,13 +393,15 @@ class ZonalStatisticsService:
             mean_val = sum(w * v for v, w in weighted_values) / total_weight
             variance = (
                 sum(w * (v - mean_val) ** 2 for v, w in weighted_values) / total_weight
-                if n > 1
+                if obs_count > 1
                 else 0.0
             )
         else:
-            mean_val = sum(raw_vals) / n
+            mean_val = sum(raw_vals) / len(weighted_values)
             variance = (
-                sum((v - mean_val) ** 2 for v in raw_vals) / n if n > 1 else 0.0
+                sum((v - mean_val) ** 2 for v in raw_vals) / len(weighted_values)
+                if obs_count > 1
+                else 0.0
             )
         std_dev = math.sqrt(variance)
 
@@ -222,7 +409,7 @@ class ZonalStatisticsService:
             "study_area_id": study_area_id,
             "property_name": property_name,
             "depth_layer": depth_layer,
-            "count": n,
+            "count": obs_count,
             "mean": round(mean_val, 4),
             "min": round(min_val, 4),
             "max": round(max_val, 4),

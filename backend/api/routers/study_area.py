@@ -1,5 +1,7 @@
 """FastAPI router for StudyArea management and zonal statistics execution."""
 
+import threading
+from collections import OrderedDict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -76,6 +78,11 @@ def get_study_area(id: str) -> dict[str, Any]:
     return STUDY_AREA_REGISTRY[id].to_dict()
 
 
+_ZONAL_CACHE_LOCK = threading.Lock()
+_ZONAL_RESULT_CACHE: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
+_MAX_ZONAL_CACHE = 256
+
+
 @router.post("/study-area/zonal-statistics")
 def compute_zonal_statistics(
     req: ZonalStatsRequest,
@@ -88,9 +95,33 @@ def compute_zonal_statistics(
         )
 
     area = STUDY_AREA_REGISTRY[req.study_area_id]
+    spatial_lookup = getattr(application_service, "_spatial_lookup", None)
+    repository = getattr(application_service, "_repository", None)
+    cache_key = (
+        id(application_service),
+        id(spatial_lookup),
+        id(repository),
+        str(getattr(repository, "_db_path", "")),
+        req.study_area_id,
+        req.property_name.lower(),
+        req.depth_layer.upper(),
+    )
+
+    with _ZONAL_CACHE_LOCK:
+        cached = _ZONAL_RESULT_CACHE.get(cache_key)
+        if cached is not None:
+            _ZONAL_RESULT_CACHE.move_to_end(cache_key)
+            return {"data": cached}
+
     zonal_service = ZonalStatisticsService(application_service)
     stats = zonal_service.compute_zonal_statistics(
         area, req.property_name, req.depth_layer
     )
+
+    with _ZONAL_CACHE_LOCK:
+        _ZONAL_RESULT_CACHE[cache_key] = stats
+        _ZONAL_RESULT_CACHE.move_to_end(cache_key)
+        while len(_ZONAL_RESULT_CACHE) > _MAX_ZONAL_CACHE:
+            _ZONAL_RESULT_CACHE.popitem(last=False)
 
     return {"data": stats}

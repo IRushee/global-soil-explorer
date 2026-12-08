@@ -168,18 +168,16 @@ def _ring_area2_and_bbox(
 
 
 def _point_in_ring(px: float, py: float, ring: list[tuple[int, int]]) -> bool:
-    """Ray-casting point-in-polygon check for an integer-vertex ring."""
+    """Fast ray-casting point-in-polygon check for orthogonal grid rings."""
     inside = False
-    n = len(ring)
-    j = n - 1
-    for i in range(n):
-        xi, yi = ring[i]
-        xj, yj = ring[j]
-        if (yi > py) != (yj > py):
-            x_intersect = (xj - xi) * (py - yi) / (yj - yi) + xi
-            if px < x_intersect:
+    x0, y0 = ring[-1]
+    for x1, y1 in ring:
+        if x0 == x1 and ((y0 > py) != (y1 > py)) and px < x0:
+            inside = not inside
+        elif y0 != y1 and ((y0 > py) != (y1 > py)):
+            if px < (x0 - x1) * (py - y1) / (y0 - y1) + x1:
                 inside = not inside
-        j = i
+        x0, y0 = x1, y1
     return inside
 
 

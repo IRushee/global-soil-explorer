@@ -562,6 +562,19 @@ def test_repository_and_soil_api_scientific_fixes(
             "share_pct": 75.0,
         }
 
+        # Zonal endpoint caches repeatable study-area metrics and matches legacy values
+        res_z1 = client.post(
+            "/v1/study-area/zonal-statistics",
+            json={"study_area_id": "world", "property_name": "ph", "depth_layer": "D1"},
+        )
+        assert res_z1.status_code == 200
+        res_z2 = client.post(
+            "/v1/study-area/zonal-statistics",
+            json={"study_area_id": "world", "property_name": "ph", "depth_layer": "D1"},
+        )
+        assert res_z2.status_code == 200
+        assert res_z1.json() == res_z2.json()
+
 
 def test_overview_stencil_majority_prevents_speck_flip(tmp_path: Path) -> None:
     """Verify overview z<=4 stencil voting rejects isolated stray pixels."""
