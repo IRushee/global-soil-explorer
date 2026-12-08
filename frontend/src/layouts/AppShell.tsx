@@ -2173,11 +2173,10 @@ export const AppShell: React.FC = () => {
 
           {/* Unified Single-Row Panel Header */}
           <div className="px-3 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5">
-            <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[11.5px] @[315px]:text-[13px] lg:text-[14px] uppercase whitespace-nowrap">
-              Soil Profile
-            </h2>
-
-            <div className="print-hide flex items-center gap-0.5 @[350px]:gap-1 ml-auto shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[11.5px] @[315px]:text-[13px] lg:text-[14px] uppercase whitespace-nowrap">
+                Soil Profile
+              </h2>
               {selectedCoordinate && (() => {
                 const tourIdx = BENCHMARK_SITES.findIndex(
                   (s) =>
@@ -2191,13 +2190,16 @@ export const AppShell: React.FC = () => {
                     type="button"
                     onClick={() => void selectCoordinateWithCommand(nextSite.coordinate, nextSite.zoom)}
                     title={`Next Tour Stop: ${nextSite.name} (${nextSite.region})`}
-                    className="inline-flex items-center gap-0.5 px-1.5 @[340px]:px-2 py-1 rounded-lg text-[10.5px] font-bold bg-teal-500/12 border border-teal-600/30 text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/12 border border-teal-600/30 text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer whitespace-nowrap"
                   >
                     <span>{`Tour ${tourIdx + 1}/${BENCHMARK_SITES.length}`}</span>
                     <ChevronRight className="w-3 h-3" aria-hidden="true" />
                   </button>
                 )
               })()}
+            </div>
+
+            <div className="print-hide flex items-center gap-1 ml-auto shrink-0">
               {activeObservation && (
                 <>
                   <button
@@ -2363,6 +2365,7 @@ export const AppShell: React.FC = () => {
                       </div>
                     )}
                   </div>
+                  <div className="w-px h-4 bg-theme-border/60 mx-0.5 shrink-0" />
                 </>
               )}
 
@@ -2437,7 +2440,7 @@ export const AppShell: React.FC = () => {
 
           <div className="hidden md:block h-px bg-theme-border/45 w-7 my-0.5 shrink-0" />
 
-          {/* Primary GIS & Soil Workflow Tools */}
+          {/* Group 1: Explore & Analyze */}
           <div className="flex flex-col gap-1 items-center w-full shrink-0">
             <button
               type="button"
@@ -2486,6 +2489,27 @@ export const AppShell: React.FC = () => {
             >
               <BarChart3 className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
             </button>
+          </div>
+
+          <div className="h-px bg-theme-border/45 w-6 shrink-0" />
+
+          {/* Group 2: Saved Views & Data Import */}
+          <div className="flex flex-col gap-1 items-center w-full shrink-0">
+            <button
+              type="button"
+              onClick={() => handleTabClick('workspace')}
+              aria-label="Workspace"
+              aria-pressed={sidebarOpen && activeTab === 'workspace'}
+              aria-expanded={sidebarOpen && activeTab === 'workspace'}
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
+                sidebarOpen && activeTab === 'workspace'
+                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+              }`}
+              title="Saved Bookmarks & Views"
+            >
+              <BookmarkIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+            </button>
 
             <button
               type="button"
@@ -2501,22 +2525,6 @@ export const AppShell: React.FC = () => {
               title="Import & GIS API"
             >
               <Upload className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('workspace')}
-              aria-label="Workspace"
-              aria-pressed={sidebarOpen && activeTab === 'workspace'}
-              aria-expanded={sidebarOpen && activeTab === 'workspace'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
-                sidebarOpen && activeTab === 'workspace'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-              }`}
-              title="Saved Bookmarks & Views"
-            >
-              <BookmarkIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
             </button>
           </div>
 
@@ -2560,29 +2568,31 @@ export const AppShell: React.FC = () => {
           </div>
         </nav>
 
-        {/* Top-Right Streamlined View & Camera Toolbar */}
+        {/* Top-Right Compact View & Navigation Controls (2 Horizontal Pills) */}
         <div
           className={`absolute top-[60px] md:top-4 right-3 md:right-4 z-20 ${
             isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
-          } items-start pointer-events-none ${
+          } items-end sm:items-center pointer-events-none ${
             isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
           style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
         >
           <div
-            ref={basemapContainerRef}
             role="group"
             aria-label="Map View and Navigation Controls"
-            className="relative pointer-events-auto flex flex-col bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium select-none shrink-0 w-9"
+            className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 select-none"
           >
-            {/* View Mode Group: Basemap + 3D Projection */}
-            <div className="flex flex-col divide-y divide-theme-border-sec overflow-hidden rounded-t-2xl">
+            {/* Pill 1: Basemap & 3D Projection */}
+            <div
+              ref={basemapContainerRef}
+              className="relative pointer-events-auto flex items-center bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium h-9 divide-x divide-theme-border-sec"
+            >
               <button
                 type="button"
                 onClick={() => setIsBasemapGalleryOpen((prev) => !prev)}
                 aria-label="Basemap Gallery"
                 aria-expanded={isBasemapGalleryOpen}
-                className={`h-9 w-full hover:bg-theme-btn-bg text-stone-900 dark:text-teal-400 transition-colors cursor-pointer flex items-center justify-center ${
+                className={`h-full w-9 rounded-l-xl hover:bg-theme-btn-bg text-stone-900 dark:text-teal-400 transition-colors cursor-pointer flex items-center justify-center ${
                   isBasemapGalleryOpen ? 'bg-stone-200 dark:bg-teal-500/15' : ''
                 }`}
                 title="Basemap Gallery & Labels"
@@ -2607,7 +2617,7 @@ export const AppShell: React.FC = () => {
                     : 'Switch to 3D Globe (WGS84)'
                 }
                 aria-pressed={mapProjection === 'globe'}
-                className={`h-9 w-full hover:bg-theme-btn-bg text-stone-900 dark:text-theme-text transition-colors cursor-pointer flex items-center justify-center ${
+                className={`h-full w-9 rounded-r-xl hover:bg-theme-btn-bg text-stone-900 dark:text-theme-text transition-colors cursor-pointer flex items-center justify-center ${
                   mapProjection === 'globe' ? 'bg-stone-200 dark:bg-teal-500/15 dark:text-teal-300' : ''
                 }`}
                 title={
@@ -2618,27 +2628,84 @@ export const AppShell: React.FC = () => {
               >
                 <Globe className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
               </button>
+
+              {isBasemapGalleryOpen && (
+                <div
+                  role="menu"
+                  aria-label="Available Basemaps"
+                  className="absolute right-0 top-11 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
+                >
+                  <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
+                    Basemap
+                  </span>
+                  {availableBasemaps.map((bm) => {
+                    const isSelected = basemap === bm.id
+                    const Icon = bm.Icon
+                    return (
+                      <button
+                        key={bm.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isSelected}
+                        aria-label={`${bm.name} Basemap`}
+                        onClick={() => handleSelectBasemap(bm.id)}
+                        title={`${bm.name} (${bm.desc})`}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors text-left ${
+                          isSelected
+                            ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
+                            : 'border-transparent hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="flex flex-col min-w-0 leading-tight">
+                            <span className="text-[12px] font-bold leading-snug">{bm.name}</span>
+                            <span
+                              className={`text-[10px] leading-snug ${
+                                isSelected ? 'text-white/75 dark:text-teal-200/75' : 'text-theme-text-muted'
+                              }`}
+                            >
+                              {bm.desc}
+                            </span>
+                          </span>
+                        </span>
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    )
+                  })}
+                  <div className="h-px bg-theme-border/40 my-0.5" />
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={basemapLabels}
+                    onClick={handleToggleBasemapLabels}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text cursor-pointer text-left text-[12px] font-semibold"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Tag className="w-3.5 h-3.5 shrink-0" />
+                      <span>Place Labels</span>
+                    </span>
+                    <span
+                      className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                        basemapLabels
+                          ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
+                          : 'bg-theme-btn-bg text-theme-text-muted'
+                      }`}
+                    >
+                      {basemapLabels ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="h-px bg-theme-border w-full shrink-0" />
-
-            {/* Camera Navigation Group: Zoom In, Zoom Out, Home, Locate */}
-            <div className="flex flex-col divide-y divide-theme-border-sec overflow-hidden rounded-b-2xl">
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                aria-label="Zoom In"
-                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
-                title="Zoom In (+)"
-              >
-                <Plus className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
-              </button>
-
+            {/* Pill 2: Camera Navigation (-, +, Locate, Home) */}
+            <div className="pointer-events-auto flex items-center bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium h-9 divide-x divide-theme-border-sec overflow-hidden">
               <button
                 type="button"
                 onClick={handleZoomOut}
                 aria-label="Zoom Out"
-                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                className="h-full w-9 hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
                 title="Zoom Out (-)"
               >
                 <Minus className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
@@ -2646,93 +2713,34 @@ export const AppShell: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleHomeReset}
-                aria-label="Reset Map View"
-                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
-                title="Home Reset"
+                onClick={handleZoomIn}
+                aria-label="Zoom In"
+                className="h-full w-9 hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                title="Zoom In (+)"
               >
-                <Home className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+                <Plus className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
               </button>
 
               <button
                 type="button"
                 onClick={handleLocateMe}
                 aria-label="Locate My Position"
-                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                className="h-full w-9 hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
                 title="Inspect My Location"
               >
                 <LocateFixed className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
               </button>
-            </div>
 
-            {isBasemapGalleryOpen && (
-              <div
-                role="menu"
-                aria-label="Available Basemaps"
-                className="absolute right-11 top-0 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
+              <button
+                type="button"
+                onClick={handleHomeReset}
+                aria-label="Reset Map View"
+                className="h-full w-9 hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                title="Home Reset"
               >
-                <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
-                  Basemap
-                </span>
-                {availableBasemaps.map((bm) => {
-                  const isSelected = basemap === bm.id
-                  const Icon = bm.Icon
-                  return (
-                    <button
-                      key={bm.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={isSelected}
-                      aria-label={`${bm.name} Basemap`}
-                      onClick={() => handleSelectBasemap(bm.id)}
-                      title={`${bm.name} (${bm.desc})`}
-                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors text-left ${
-                        isSelected
-                          ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
-                          : 'border-transparent hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="flex flex-col min-w-0 leading-tight">
-                          <span className="text-[12px] font-bold leading-snug">{bm.name}</span>
-                          <span
-                            className={`text-[10px] leading-snug ${
-                              isSelected ? 'text-white/75 dark:text-teal-200/75' : 'text-theme-text-muted'
-                            }`}
-                          >
-                            {bm.desc}
-                          </span>
-                        </span>
-                      </span>
-                      {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-                  )
-                })}
-                <div className="h-px bg-theme-border/40 my-0.5" />
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={basemapLabels}
-                  onClick={handleToggleBasemapLabels}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text cursor-pointer text-left text-[12px] font-semibold"
-                >
-                  <span className="flex items-center gap-2">
-                    <Tag className="w-3.5 h-3.5 shrink-0" />
-                    <span>Place Labels</span>
-                  </span>
-                  <span
-                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                      basemapLabels
-                        ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300'
-                        : 'bg-theme-btn-bg text-theme-text-muted'
-                    }`}
-                  >
-                    {basemapLabels ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-              </div>
-            )}
+                <Home className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
+            </div>
           </div>
         </div>
 

@@ -584,7 +584,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                             }`}
                           >
                             {/* Compact Aligned Layer Row */}
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="group/row flex items-center justify-between gap-2">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -627,10 +627,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                   onClick={(e) => toggleMetadata(layer.id, e)}
                                   aria-label={`Metadata for ${layer.title}`}
                                   aria-expanded={isMetaExpanded}
-                                  className={`p-1 rounded-lg border transition-colors cursor-pointer ${
+                                  className={`p-1 rounded-lg border transition-[color,background-color,opacity] cursor-pointer ${
                                     isMetaExpanded
-                                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/15 dark:border-teal-400/40 dark:text-teal-300'
-                                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
+                                      ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/15 dark:border-teal-400/40 dark:text-teal-300 opacity-100'
+                                      : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text opacity-55 group-hover/row:opacity-100 focus-visible:opacity-100'
                                   }`}
                                   title="Layer Info"
                                 >
@@ -699,38 +699,16 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                             {/* Opacity and Legends */}
                             {layer.visible && (
                               <div className="flex flex-col gap-2 pt-2 border-t border-theme-border-sec animate-fade-in">
-                                {/* Balanced Full-Width Opacity Control */}
+                                {/* Single-Row Opacity Control */}
                                 <div className="flex flex-col gap-1.5">
-                                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                  <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-theme-text-muted uppercase tracking-wider whitespace-nowrap shrink-0">
                                       <Sliders className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
                                       <span>Opacity</span>
-                                      <span className="font-mono text-theme-text">{Math.round(layer.opacity * 100)}%</span>
                                     </div>
-                                    <div className="flex items-center gap-0.5 bg-theme-btn-bg p-0.5 rounded-lg border border-theme-btn-border shrink-0">
-                                      {[25, 50, 75, 100].map((preset) => {
-                                        const isPresetActive = Math.round(layer.opacity * 100) === preset
-                                        return (
-                                          <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation()
-                                              changeLayerOpacity(layer.id, preset)
-                                            }}
-                                            aria-label={`Set ${layer.title} opacity to ${preset}%`}
-                                            aria-pressed={isPresetActive}
-                                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold font-mono transition-colors cursor-pointer whitespace-nowrap ${
-                                              isPresetActive
-                                                ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
-                                                : 'text-theme-text-muted hover:text-theme-text'
-                                            }`}
-                                          >
-                                            {preset}%
-                                          </button>
-                                        )
-                                      })}
-                                    </div>
+                                    <span className="text-[11px] font-mono font-bold text-theme-text">
+                                      {Math.round(layer.opacity * 100)}%
+                                    </span>
                                   </div>
                                   <input
                                     type="range"
