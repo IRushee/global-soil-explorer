@@ -35,6 +35,13 @@ const STARTER_PRESETS: Array<{ id: string; label: string }> = [
   { id: 'hwsd_wrb', label: 'WRB Taxa' },
 ]
 
+const CATEGORY_TABS: Array<{ id: 'all' | 'physical' | 'chemical' | 'taxonomy'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'physical', label: 'Physical' },
+  { id: 'chemical', label: 'Chemical' },
+  { id: 'taxonomy', label: 'Hydrology' },
+]
+
 const CATEGORIES_META: Record<string, string> = {
   physical: 'Physical',
   chemical: 'Chemical',
@@ -56,6 +63,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
 
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [activeCategory, setActiveCategory] = useState<'all' | 'physical' | 'chemical' | 'taxonomy'>('all')
   const [showActiveOnly, setShowActiveOnly] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     physical: true,
@@ -88,6 +96,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
     const q = searchQuery.trim().toLowerCase()
     return overlays.filter((layer) => {
       if (showActiveOnly && !layer.visible) return false
+      if (activeCategory !== 'all' && layer.category !== activeCategory) return false
       if (!q) return true
       const std = String(layer.scientificMetadata?.classificationStandard || '').toLowerCase()
       const col = String(layer.scientificMetadata?.sourceColumn || '').toLowerCase()
@@ -99,7 +108,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         col.includes(q)
       )
     })
-  }, [overlays, searchQuery, showActiveOnly])
+  }, [overlays, searchQuery, activeCategory, showActiveOnly])
 
   const categories = useMemo(() => {
     return Object.entries(CATEGORIES_META)
@@ -251,9 +260,9 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
     <div className="flex flex-col gap-3 select-none font-sans">
       {/* Contextual Horizon Depth Selector (only when a depth-varying overlay is active) */}
       {hasVisibleDepthLayer && (
-        <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+        <div className="pb-2.5 border-b border-theme-border/40 flex flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider whitespace-nowrap">
+            <h3 className="text-[11px] font-extrabold text-theme-text-muted uppercase tracking-wider whitespace-nowrap">
               Horizon Depth
             </h3>
             <span className="text-[11px] font-mono font-bold text-stone-900 dark:text-teal-400 whitespace-nowrap">
@@ -264,7 +273,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
           <div
             role="group"
             aria-label="Soil horizon depth selector"
-            className="grid grid-cols-7 gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border/50"
+            className="grid grid-cols-7 gap-1 bg-theme-btn-bg/85 p-1 rounded-xl border border-theme-border/50"
           >
             {DEPTH_HORIZONS.map((h) => {
               const isActive = activeDepthHorizon === h.id
@@ -276,10 +285,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                   title={`${h.id}: ${h.range} (${h.label})`}
                   aria-label={`Depth horizon ${h.id}: ${h.range} (${h.label})`}
                   aria-pressed={isActive}
-                  className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-colors cursor-pointer text-center ${
+                  className={`py-1.5 rounded-lg text-[11px] font-bold font-mono transition-colors cursor-pointer text-center ${
                     isActive
                       ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
-                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/60'
                   }`}
                 >
                   {h.id}
@@ -292,7 +301,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
 
       {/* One-Click Starter Layers when none are visible */}
       {visibleCount === 0 && !searchQuery && !showActiveOnly && overlays.length > 0 && (
-        <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-1.5">
+        <div className="pb-2.5 border-b border-theme-border/40 flex flex-col gap-1.5 animate-fade-in">
           <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-theme-text-muted">
             Quick Start Layers
           </span>
@@ -302,7 +311,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                 key={preset.id}
                 type="button"
                 onClick={(e) => soloLayer(preset.id, e)}
-                className="px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-center leading-tight"
+                className="px-2.5 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11.5px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-center leading-tight"
               >
                 + {preset.label}
               </button>
@@ -313,7 +322,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
 
       {/* Stack Order Controls (only shown when 2+ layers are overlaid) */}
       {visibleCount > 1 && (
-        <div className="p-2.5 rounded-xl border border-teal-600/35 dark:border-teal-500/30 bg-teal-500/10 flex flex-col gap-2">
+        <div className="p-2.5 rounded-xl border border-teal-600/30 dark:border-teal-500/30 bg-teal-500/8 flex flex-col gap-2 animate-fade-in">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="text-[11px] font-black uppercase tracking-wider text-teal-900 dark:text-teal-300 whitespace-nowrap">
               Overlay Stack ({visibleCount})
@@ -409,10 +418,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       )}
 
-      {/* Soil Layers Catalog Card */}
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2.5">
-        <div className="flex items-center justify-between border-b border-theme-border/35 pb-1.5 gap-2">
-          <h3 className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider">
+      {/* Soil Layers Catalog */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[11px] font-extrabold text-theme-text-muted uppercase tracking-wider">
             Soil Layers
           </h3>
           <div className="flex items-center gap-2 shrink-0">
@@ -426,7 +435,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                     e
                   )
                 }
-                className="text-[10.5px] font-bold text-teal-800 dark:text-teal-300 hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:underline cursor-pointer"
               >
                 Clear
               </button>
@@ -437,53 +446,77 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
           </div>
         </div>
 
-        {/* Filter & Active-only Controls */}
-        <div className="flex items-center gap-1.5">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-theme-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter layers..."
-              aria-label="Filter soil layers"
-              className="w-full pl-8 pr-7 py-1 text-[12px] bg-theme-btn-bg border border-theme-border rounded-lg text-theme-text placeholder:text-theme-text-muted outline-none focus:border-stone-800 dark:focus:border-teal-400"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear layer filter"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-theme-text-muted hover:text-theme-text cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+        {/* Filter & Category Controls */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-theme-text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search 23 layers..."
+                aria-label="Filter soil layers"
+                className="w-full pl-8 pr-7 py-1.5 text-[12px] bg-theme-btn-bg border border-theme-border rounded-xl text-theme-text placeholder:text-theme-text-muted outline-none focus:border-stone-800 dark:focus:border-teal-400 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear layer filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-theme-text-muted hover:text-theme-text cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowActiveOnly((prev) => !prev)}
+              aria-pressed={showActiveOnly}
+              aria-label="Show active layers only"
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+                showActiveOnly
+                  ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/25 dark:border-teal-400/50 dark:text-teal-300'
+                  : 'bg-theme-btn-bg border-theme-border text-theme-text-muted hover:text-theme-text'
+              }`}
+            >
+              Active
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowActiveOnly((prev) => !prev)}
-            aria-pressed={showActiveOnly}
-            aria-label="Show active layers only"
-            className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
-              showActiveOnly
-                ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/25 dark:border-teal-400/50 dark:text-teal-300'
-                : 'bg-theme-btn-bg border-theme-border text-theme-text-muted hover:text-theme-text'
-            }`}
-          >
-            Active
-          </button>
+          <div className="grid grid-cols-4 gap-1 bg-theme-btn-bg/70 p-0.5 rounded-xl border border-theme-border/45">
+            {CATEGORY_TABS.map((tab) => {
+              const selected = activeCategory === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveCategory(tab.id)}
+                  aria-pressed={selected}
+                  className={`py-1 rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer text-center whitespace-nowrap ${
+                    selected
+                      ? 'bg-theme-card text-theme-text shadow-sm border border-theme-border/60'
+                      : 'text-theme-text-muted hover:text-theme-text'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {categories.length === 0 ? (
           <div className="p-3 rounded-xl border border-theme-border/60 bg-theme-btn-bg/30 text-[12px] text-theme-text-muted flex flex-col items-center gap-2 text-center">
             <span>No matching layers.</span>
-            {(searchQuery || showActiveOnly) && (
+            {(searchQuery || showActiveOnly || activeCategory !== 'all') && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery('')
+                  setActiveCategory('all')
                   setShowActiveOnly(false)
                 }}
                 className="px-2.5 py-1 rounded-lg bg-theme-btn-bg border border-theme-border text-theme-text text-[11px] font-semibold cursor-pointer hover:border-stone-800 dark:hover:border-teal-400"
@@ -544,10 +577,10 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                         return (
                           <div
                             key={layer.id}
-                            className={`rounded-lg px-2 py-1.5 flex flex-col gap-2 transition-colors duration-150 ${
+                            className={`rounded-xl px-2.5 py-2 flex flex-col gap-2 transition-colors duration-150 ${
                               layer.visible || isMetaExpanded
-                                ? 'border border-stone-800/70 dark:border-teal-500/40 bg-theme-bg/50'
-                                : 'border border-transparent hover:bg-theme-btn-bg/45'
+                                ? 'border border-stone-800/60 dark:border-teal-500/40 bg-theme-card/85 shadow-xs'
+                                : 'border border-transparent hover:bg-theme-btn-bg/50'
                             }`}
                           >
                             {/* Compact Aligned Layer Row */}
@@ -563,11 +596,11 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                 title={layer.description}
                               >
                                 <span
-                                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15 dark:border-white/20"
+                                  className="w-3 h-3 rounded-md shrink-0 border border-black/15 dark:border-white/20"
                                   style={{ backgroundColor: layer.legend?.colors?.[0] || '#14b8a6' }}
                                 />
                                 <span
-                                  className={`text-[12.5px] leading-snug ${
+                                  className={`text-[12.5px] leading-snug truncate ${
                                     layer.visible || isSelected
                                       ? 'font-bold text-stone-900 dark:text-teal-200'
                                       : 'font-semibold text-theme-text-sec'
@@ -575,8 +608,13 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                 >
                                   {layer.title}
                                 </span>
+                                {layer.units && layer.units !== 'Class' && (
+                                  <span className="text-[10px] font-mono text-theme-text-muted shrink-0">
+                                    {layer.units}
+                                  </span>
+                                )}
                                 {isStaticDepth && (
-                                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-border text-theme-text-muted shrink-0">
+                                  <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-border/60 text-theme-text-muted shrink-0">
                                     Static
                                   </span>
                                 )}

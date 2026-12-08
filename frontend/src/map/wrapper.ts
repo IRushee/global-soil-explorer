@@ -622,6 +622,7 @@ export class MapLibreRenderer implements MapRenderer {
   private basemapSwitchToken = 0
   private basemapSwitchTimer: ReturnType<typeof setTimeout> | null = null
   private layerFilters: Map<string, any[] | null> = new Map()
+  private revealRafs: Map<string, number> = new Map()
   private toolsGeoJson: any = { type: 'FeatureCollection', features: [] }
   private eventListeners: Map<string, Map<(e: any) => void, (e: any) => void>> = new Map()
 
@@ -707,7 +708,7 @@ export class MapLibreRenderer implements MapRenderer {
         renderWorldCopies: isGlobal && this.projection !== 'globe',
         attributionControl: { compact: true },
         maxTileCacheSize: 2048,
-        fadeDuration: 0,
+        fadeDuration: 150,
         refreshExpiredTiles: false,
         cancelPendingTileRequestsWhileZooming: false,
         crossSourceCollisions: false,
@@ -834,7 +835,7 @@ export class MapLibreRenderer implements MapRenderer {
             },
             paint: {
               'fill-opacity': layer.opacity,
-              'fill-opacity-transition': { duration: 0, delay: 0 },
+              'fill-opacity-transition': { duration: 200, delay: 0 },
               'fill-color': fillColor,
               'fill-antialias': false
             }
@@ -1182,13 +1183,33 @@ export class MapLibreRenderer implements MapRenderer {
       }
 
       if (updates.visible !== undefined) {
-        this.mapInstance.setLayoutProperty(
-          layerId,
-          'visibility',
-          updates.visible ? 'visible' : 'none'
-        )
+        this.cancelLayerReveal(layerId)
+        if (
+          updates.visible &&
+          existingMapLayer.type === 'fill' &&
+          typeof this.mapInstance.setPaintProperty === 'function' &&
+          typeof requestAnimationFrame === 'function'
+        ) {
+          const targetOpacity = updates.opacity ?? merged?.opacity ?? 0.75
+          this.mapInstance.setPaintProperty(layerId, 'fill-opacity', 0)
+          this.mapInstance.setLayoutProperty(layerId, 'visibility', 'visible')
+          const rafId = requestAnimationFrame(() => {
+            this.revealRafs.delete(layerId)
+            if (this.mapInstance?.getLayer(layerId)) {
+              this.mapInstance.setPaintProperty(layerId, 'fill-opacity', targetOpacity)
+            }
+          })
+          this.revealRafs.set(layerId, rafId)
+        } else {
+          this.mapInstance.setLayoutProperty(
+            layerId,
+            'visibility',
+            updates.visible ? 'visible' : 'none'
+          )
+        }
       }
       if (updates.opacity !== undefined) {
+        this.cancelLayerReveal(layerId)
         if (existingMapLayer.type === 'raster') {
           this.mapInstance.setPaintProperty(layerId, 'raster-opacity', updates.opacity)
         } else {
@@ -1232,7 +1253,18 @@ export class MapLibreRenderer implements MapRenderer {
     }
   }
 
+  private cancelLayerReveal(layerId: string): void {
+    const rafId = this.revealRafs.get(layerId)
+    if (rafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId)
+      }
+      this.revealRafs.delete(layerId)
+    }
+  }
+
   removeLayer(layerId: string): void {
+    this.cancelLayerReveal(layerId)
     this.addedLayers.delete(layerId)
     if (!this.mapInstance) return
     if (!this.isMapReady) {
@@ -1316,6 +1348,10 @@ export class MapLibreRenderer implements MapRenderer {
       clearTimeout(this.basemapSwitchTimer)
       this.basemapSwitchTimer = null
     }
+    this.revealRafs.forEach((rafId) => {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
+    })
+    this.revealRafs.clear()
     if (this.selectionMarker) {
       this.selectionMarker.remove()
       this.selectionMarker = null

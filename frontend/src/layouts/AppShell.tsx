@@ -463,7 +463,7 @@ export const AppShell: React.FC = () => {
   })
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
     const saved = parseInt(localStorage.getItem('gse_left_panel_width') || '', 10)
-    return Number.isFinite(saved) ? Math.max(268, Math.min(500, saved)) : 304
+    return Number.isFinite(saved) ? Math.max(280, Math.min(500, saved)) : 320
   })
   const [isResizingLeft, setIsResizingLeft] = useState(false)
   const [isResizingRight, setIsResizingRight] = useState(false)
@@ -2122,15 +2122,17 @@ export const AppShell: React.FC = () => {
             className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute right-0 top-0 rounded-r-2xl select-none"
           />
           <div className="flex flex-col gap-2.5 flex-1 min-h-0 w-full select-none">
-            <div className="flex items-center justify-between border-b border-theme-border/40 pb-1.5 shrink-0">
-              <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
-                {activeTab === 'data' && 'Explorer'}
-                {activeTab === 'measure' && 'Measure & Draw'}
-                {activeTab === 'analyze' && 'Soil Analysis'}
-                {activeTab === 'import' && 'Import & API'}
-                {activeTab === 'workspace' && 'Workspace'}
-                {activeTab === 'settings' && 'Settings'}
-              </span>
+            <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
+                  {activeTab === 'data' && 'Explorer'}
+                  {activeTab === 'measure' && 'Measure & Draw'}
+                  {activeTab === 'analyze' && 'Soil Analysis'}
+                  {activeTab === 'import' && 'Import & API'}
+                  {activeTab === 'workspace' && 'Workspace'}
+                  {activeTab === 'settings' && 'Settings'}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => useGlobalStore.getState().setSidebarOpen(false)}

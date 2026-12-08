@@ -304,7 +304,7 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
   })
 
   // 15. Lazy Overlay Layer Registration on Visibility Toggle (and no redundant -line layer)
-  test('MapLibreRenderer defers source/layer creation until visible and cleans up on removeLayer', () => {
+  test('MapLibreRenderer defers source/layer creation until visible and cleans up on removeLayer', async () => {
     const renderer = new MapLibreRenderer()
     const sources = new Map<string, any>()
     const layers = new Map<string, any>()
@@ -381,6 +381,14 @@ describe('Global Soil Explorer Infrastructure Tests', () => {
     renderer.updateLayer('hwsd_ph', { visible: false })
     expect(mockMap.setLayoutProperty).toHaveBeenCalledWith('hwsd_ph', 'visibility', 'none')
     expect(mockMap.addSource).toHaveBeenCalledTimes(1)
+
+    // Re-showing cached vector layer starts fade from 0 before restoring target opacity
+    renderer.updateLayer('hwsd_ph', { visible: true })
+    expect(mockMap.setPaintProperty).toHaveBeenCalledWith('hwsd_ph', 'fill-opacity', 0)
+    expect(mockMap.setLayoutProperty).toHaveBeenCalledWith('hwsd_ph', 'visibility', 'visible')
+    await vi.waitFor(() => {
+      expect(mockMap.setPaintProperty).toHaveBeenLastCalledWith('hwsd_ph', 'fill-opacity', 0.5)
+    })
 
     // Removing cleans up both layer and source
     renderer.removeLayer('hwsd_ph')

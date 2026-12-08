@@ -434,6 +434,12 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Solo Organic Carbon/i }))
     expect(useGlobalStore.getState().overlays.filter((l) => l.visible).map((l) => l.id)).toEqual(['hwsd_oc'])
+
+    // Verify category quick-filter tabs filter sections cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Physical' }))
+    expect(screen.getByText('No matching layers.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Chemical' }))
+    expect(screen.getByText('Organic Carbon')).toBeInTheDocument()
   })
 
   test('MapLibreRenderer toggles Globe/Mercator projection and study areas report EPSG:3857', () => {
