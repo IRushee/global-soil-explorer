@@ -19,6 +19,7 @@ interface BaseLayerInput {
   colors: string[]
   labels: string[]
   depthDependent: boolean
+  visible?: boolean
   scientificMetadata: Record<string, string>
 }
 
@@ -35,7 +36,7 @@ function makeContinuousLayer(
     type: 'vector',
     geometryType: 'fill',
     sourceUrl: `/tiles/world/${input.id}/{z}/{x}/{y}.mvt`,
-    visible: false,
+    visible: input.visible ?? false,
     opacity: 0.75,
     minZoom: 0,
     maxZoom: 18,
@@ -326,6 +327,7 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           labels: ['3.8', '5.2', '6.8', '8.0', '9.2'],
           stops: [3.8, 5.2, 6.8, 8.0, 9.2],
           depthDependent: true,
+          visible: true,
           scientificMetadata: {
             classificationStandard: '1:5 H₂O',
             sourceColumn: 'PH_WATER',
@@ -712,10 +714,26 @@ export const PluginProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       })
 
-      // Sync registered layers and initial stack order to global Zustand store & rendering engine
+      // Sync registered layers and initial stack order, preserving active toggle/opacity across HMR
+      const store = useGlobalStore.getState()
       const registeredLayers = overlayLayersRegistry.list().map((id) => overlayLayersRegistry.get(id))
-      useGlobalStore.getState().setOverlays(registeredLayers)
-      scientificRenderingEngine.setLayerOrder(registeredLayers.map((l) => l.id))
+      if (store.overlays.length > 0) {
+        const prevById = new Map(store.overlays.map((l) => [l.id, l]))
+        const orderById = new Map(store.overlays.map((l, idx) => [l.id, idx]))
+        const mergedLayers = registeredLayers
+          .map((layer) => {
+            const prev = prevById.get(layer.id)
+            return prev
+              ? { ...layer, visible: prev.visible, opacity: prev.opacity, sourceUrl: prev.sourceUrl }
+              : layer
+          })
+          .sort((a, b) => (orderById.get(a.id) ?? 999) - (orderById.get(b.id) ?? 999))
+        store.setOverlays(mergedLayers)
+        scientificRenderingEngine.setLayerOrder(mergedLayers.map((l) => l.id))
+      } else {
+        store.setOverlays(registeredLayers)
+        scientificRenderingEngine.setLayerOrder(registeredLayers.map((l) => l.id))
+      }
     } catch (e) {
       logger.error('Failed to initialize plugins registry:', e)
     }

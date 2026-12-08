@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
+import { soilApi } from '../api/client'
 import { Coordinate, OverlayLayer } from '../types'
 import { formatCoordinatePair } from '../utils/formatters'
 
@@ -63,6 +64,9 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
   const tooltipPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const isPanningRef = useRef(false)
   const isZoomingRef = useRef(false)
+  const dwellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dwellAbortRef = useRef<AbortController | null>(null)
+  const lastPrefetchKeyRef = useRef<string | null>(null)
 
   const setTooltipEl = useCallback((el: HTMLDivElement | null) => {
     tooltipRef.current = el
@@ -85,8 +89,20 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
       })
     }
 
+    const cancelDwellPrefetch = () => {
+      if (dwellTimerRef.current !== null) {
+        clearTimeout(dwellTimerRef.current)
+        dwellTimerRef.current = null
+      }
+      if (dwellAbortRef.current) {
+        dwellAbortRef.current.abort()
+        dwellAbortRef.current = null
+      }
+    }
+
     const handleMoveStart = () => {
       isPanningRef.current = true
+      cancelDwellPrefetch()
     }
 
     const handleMoveEnd = () => {
@@ -96,6 +112,7 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
 
     const handleZoomStart = () => {
       isZoomingRef.current = true
+      cancelDwellPrefetch()
     }
 
     const handleZoomEnd = () => {
@@ -147,9 +164,9 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
       }
 
       const visibleLayers = useGlobalStore.getState().overlays.filter((l) => l.visible)
+      let matchedSmuId: number | null = null
       if (visibleLayers.length > 0 && point) {
         let matchedLabel: string | null = null
-        let matchedSmuId: number | null = null
 
         // Index 0 is visually on top, so evaluate visible layers in stack order
         for (const layer of visibleLayers) {
@@ -171,6 +188,27 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
         setHoverProperties((prev) => (prev === null ? prev : null))
         setHoverSmuId((prev) => (prev === null ? prev : null))
       }
+
+      cancelDwellPrefetch()
+      const state = useGlobalStore.getState()
+      if (
+        e.coordinate &&
+        state.mapToolMode === 'inspect' &&
+        (visibleLayers.length === 0 || matchedSmuId !== null)
+      ) {
+        const dwellKey = `${e.coordinate.latitude.toFixed(3)},${e.coordinate.longitude.toFixed(3)}`
+        if (lastPrefetchKeyRef.current !== dwellKey) {
+          const coordSnapshot = e.coordinate
+          dwellTimerRef.current = setTimeout(() => {
+            dwellTimerRef.current = null
+            if (isPanningRef.current || isZoomingRef.current) return
+            lastPrefetchKeyRef.current = dwellKey
+            const controller = new AbortController()
+            dwellAbortRef.current = controller
+            void soilApi.getSoilObservation(coordSnapshot, controller.signal).catch(() => {})
+          }, 260)
+        }
+      }
     }
 
     const handleMouseMove = (e: any) => {
@@ -188,6 +226,7 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
     }
 
     const handleMouseOut = () => {
+      cancelDwellPrefetch()
       if (mouseRafRef.current !== null) {
         cancelAnimationFrame(mouseRafRef.current)
         mouseRafRef.current = null
@@ -225,6 +264,7 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
         cancelAnimationFrame(scaleRafRef.current)
         scaleRafRef.current = null
       }
+      cancelDwellPrefetch()
     }
   }, [mapReadyGen])
 

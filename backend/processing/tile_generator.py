@@ -12,7 +12,7 @@ import struct
 import sys
 import threading
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable, Sequence
 from functools import lru_cache
 from pathlib import Path
@@ -1118,6 +1118,8 @@ class TileGenerator:
         self._owns_bilz_reader = True
         self._bil_file: Any = None
         self._bil_fd: int | None = None
+        self._overview_smu_cache: OrderedDict[tuple[int, int, int], Any] = OrderedDict()
+        self._overview_smu_max = 16
 
         if bilz_reader is not None or self.bil_path.suffix.lower() == ".bilz":
             self._init_bilz_source(bilz_reader)
@@ -1206,6 +1208,8 @@ class TileGenerator:
 
     def close(self) -> None:
         """Close open raster handles and SQLite connections."""
+        with self._lock:
+            self._overview_smu_cache.clear()
         if self._bilz_reader is not None and self._owns_bilz_reader:
             self._bilz_reader.close()
         if self._bil_file is not None:
@@ -1854,15 +1858,32 @@ class TileGenerator:
 
     def _load_tile_grid_np(self, z: int, x: int, y: int) -> Any:
         """Read raster rows directly into an `n_rows x n_cols` uint16 SMU array."""
+        cache_key = (z, x, y) if z <= _OVERVIEW_512_MAX_ZOOM else None
+        if cache_key is not None:
+            with self._lock:
+                cached = self._overview_smu_cache.get(cache_key)
+                if cached is not None:
+                    self._overview_smu_cache.move_to_end(cache_key)
+                    return cached
+
         cols, rows = self._compute_tile_grid_cached(z, x, y)
         use_stencil = (
             z <= _MID_ZOOM_128_MAX
             and self.nrows >= GRID_SIZE
             and self.ncols >= GRID_SIZE
         )
-        if use_stencil:
-            return self._load_tile_grid_stencil_np(rows, cols)
-        return self._load_tile_grid_direct_np(rows, cols)
+        grid = (
+            self._load_tile_grid_stencil_np(rows, cols)
+            if use_stencil
+            else self._load_tile_grid_direct_np(rows, cols)
+        )
+        if cache_key is not None:
+            with self._lock:
+                self._overview_smu_cache[cache_key] = grid
+                self._overview_smu_cache.move_to_end(cache_key)
+                while len(self._overview_smu_cache) > self._overview_smu_max:
+                    self._overview_smu_cache.popitem(last=False)
+        return grid
 
     def tile_has_land(self, z: int, x: int, y: int) -> bool:
         """Return True if the raster tile (z, x, y) contains at least one land SMU."""

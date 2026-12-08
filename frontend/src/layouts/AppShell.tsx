@@ -333,6 +333,7 @@ export const AppShell: React.FC = () => {
   const exportMenuContainerRef = useRef<HTMLDivElement>(null)
   const registeredLayerIdsRef = useRef<Set<string>>(new Set())
   const pendingUrlLayersRef = useRef<Set<string>>(new Set())
+  const hasUrlLayersParamRef = useRef(false)
   const prevStudyAreaIdRef = useRef<string | null>(null)
   const prevHorizonRef = useRef<string | null>(null)
   const wasResizingRef = useRef(false)
@@ -614,12 +615,15 @@ export const AppShell: React.FC = () => {
     }
 
     const urlLayers = params.get('layers')
-    if (urlLayers) {
+    if (urlLayers !== null) {
+      hasUrlLayersParamRef.current = true
       pendingUrlLayersRef.current = new Set(
-        urlLayers
-          .split(',')
-          .map((id) => id.trim())
-          .filter(Boolean)
+        urlLayers === 'none'
+          ? []
+          : urlLayers
+              .split(',')
+              .map((id) => id.trim())
+              .filter(Boolean)
       )
     }
 
@@ -698,9 +702,14 @@ export const AppShell: React.FC = () => {
       if (studyArea?.id && studyArea.id !== 'world') {
         params.set('area', studyArea.id)
       }
-      const visibleIds = overlays.filter((l) => l.visible).map((l) => l.id)
-      if (visibleIds.length > 0) {
-        params.set('layers', visibleIds.join(','))
+      if (overlays.length === 0) {
+        if (hasUrlLayersParamRef.current) {
+          const pendingIds = Array.from(pendingUrlLayersRef.current)
+          params.set('layers', pendingIds.length > 0 ? pendingIds.join(',') : 'none')
+        }
+      } else {
+        const visibleIds = overlays.filter((l) => l.visible).map((l) => l.id)
+        params.set('layers', visibleIds.length > 0 ? visibleIds.join(',') : 'none')
       }
       if (horizon && horizon !== 'D1') {
         params.set('horizon', horizon)
@@ -1103,24 +1112,36 @@ export const AppShell: React.FC = () => {
       const pendingUrl = pendingUrlLayersRef.current
       let resolvedLayers = layers
 
-      if (pendingUrl.size > 0 && layers.some((l) => pendingUrl.has(l.id))) {
-        let promoted = false
+      if (hasUrlLayersParamRef.current && layers.length > 0) {
+        let changed = false
         resolvedLayers = layers.map((l) => {
-          if (pendingUrl.has(l.id) && !l.visible) {
-            promoted = true
-            return { ...l, visible: true }
+          const targetVisible = pendingUrl.has(l.id)
+          if (l.visible !== targetVisible) {
+            changed = true
+            return { ...l, visible: targetVisible }
           }
           return l
         })
+        hasUrlLayersParamRef.current = false
         pendingUrl.clear()
-        if (promoted) {
+        if (changed) {
           store.setOverlays(resolvedLayers)
         }
       }
 
       let addedAny = false
       resolvedLayers.forEach((layer) => {
-        if (registeredLayerIdsRef.current.has(layer.id)) return
+        if (registeredLayerIdsRef.current.has(layer.id)) {
+          if (layer.visible && !scientificRenderingEngine.hasMapLayer(layer.id)) {
+            try {
+              scientificRenderingEngine.updateLayer(layer.id, { visible: true, opacity: layer.opacity })
+              addedAny = true
+            } catch (err) {
+              logger.warn(`Failed to re-materialize layer ${layer.id}:`, err)
+            }
+          }
+          return
+        }
         try {
           const resolvedLayer = {
             ...layer,

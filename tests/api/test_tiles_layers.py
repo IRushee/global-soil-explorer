@@ -363,3 +363,22 @@ def test_api_land_vs_ocean_empty_cache_isolation(
     res_d6_cached = layer_client.get("/v1/tiles/hwsd_ph/2/2/1.mvt?horizon=D6")
     assert res_d6_cached.status_code == 200
     assert res_d6_cached.content == _EMPTY_TILE_BYTES
+
+
+def test_overview_smu_cache_reuses_decoded_grid(
+    layer_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify z<=3 tiles reuse decoded uint16 SMU grids across layers and horizons."""
+    tile_gen = layer_client.app.state.tile_generator  # type: ignore[union-attr]
+    res_first = layer_client.get("/v1/tiles/hwsd_ph/1/1/0.mvt?horizon=D1")
+    assert res_first.status_code == 200
+    assert (1, 1, 0) in tile_gen._overview_smu_cache
+
+    def _fail_read(*args: object, **kwargs: object) -> object:
+        raise AssertionError("Expected overview SMU cache hit on layer/horizon switch")
+
+    monkeypatch.setattr(tile_gen, "_load_tile_grid_direct_np", _fail_read)
+    monkeypatch.setattr(tile_gen, "_load_tile_grid_stencil_np", _fail_read)
+    res_second = layer_client.get("/v1/tiles/hwsd_awc/1/1/0.mvt?horizon=D2")
+    assert res_second.status_code == 200
+    assert res_second.content != _EMPTY_TILE_BYTES

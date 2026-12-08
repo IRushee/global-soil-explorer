@@ -936,4 +936,33 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     )
     postSpy.mockRestore()
   })
+
+  test('PluginProvider defaults hwsd_ph visible and preserves active state across re-mount', () => {
+    const first = render(
+      <PluginProvider>
+        <div>first</div>
+      </PluginProvider>
+    )
+    const initialOverlays = useGlobalStore.getState().overlays
+    const initialPh = initialOverlays.find((l) => l.id === 'hwsd_ph')!
+    expect(initialPh.visible).toBe(true)
+
+    // Simulate user toggling hwsd_oc ON and adjusting opacity before HMR remount
+    useGlobalStore.setState({
+      overlays: initialOverlays.map((l) =>
+        l.id === 'hwsd_oc' ? { ...l, visible: true, opacity: 0.45 } : l
+      ),
+    })
+    first.unmount()
+
+    render(
+      <PluginProvider>
+        <div>hmr-remount</div>
+      </PluginProvider>
+    )
+    const afterHmr = useGlobalStore.getState().overlays
+    expect(afterHmr.find((l) => l.id === 'hwsd_ph')?.visible).toBe(true)
+    expect(afterHmr.find((l) => l.id === 'hwsd_oc')?.visible).toBe(true)
+    expect(afterHmr.find((l) => l.id === 'hwsd_oc')?.opacity).toBe(0.45)
+  })
 })
