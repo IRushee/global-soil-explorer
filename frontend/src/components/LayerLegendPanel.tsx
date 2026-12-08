@@ -4,19 +4,15 @@ import {
   EyeOff,
   Sliders,
   Info,
-  ChevronDown,
-  ChevronRight,
   ArrowUp,
   ArrowDown,
   Search,
   X,
-  Download,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { logger } from '../utils/logger'
-import { downloadTextFile } from '../utils/gisFormats'
 
 const DEPTH_HORIZONS = [
   { id: 'D1', range: '0–20 cm', label: 'Topsoil' },
@@ -26,13 +22,6 @@ const DEPTH_HORIZONS = [
   { id: 'D5', range: '80–100 cm', label: 'Lower Sub' },
   { id: 'D6', range: '100–150 cm', label: 'Deep' },
   { id: 'D7', range: '150–200 cm', label: 'Substratum' },
-]
-
-const STARTER_PRESETS: Array<{ id: string; label: string }> = [
-  { id: 'hwsd_texture', label: 'Texture' },
-  { id: 'hwsd_ph', label: 'Soil pH' },
-  { id: 'hwsd_oc', label: 'Organic C' },
-  { id: 'hwsd_wrb', label: 'WRB Taxa' },
 ]
 
 const CATEGORY_TABS: Array<{ id: 'all' | 'physical' | 'chemical' | 'taxonomy'; label: string }> = [
@@ -49,15 +38,13 @@ const CATEGORIES_META: Record<string, string> = {
 }
 
 export const LayerLegendPanel: React.FC = React.memo(() => {
-  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon, layerValueFilters, setLayerValueFilter } =
+  const { overlays, setOverlays, activeDepthHorizon, setActiveDepthHorizon } =
     useGlobalStore(
       useShallow((s) => ({
         overlays: s.overlays,
         setOverlays: s.setOverlays,
         activeDepthHorizon: s.activeDepthHorizon,
         setActiveDepthHorizon: s.setActiveDepthHorizon,
-        layerValueFilters: s.layerValueFilters,
-        setLayerValueFilter: s.setLayerValueFilter,
       }))
     )
 
@@ -65,13 +52,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
   const [searchQuery, setSearchQuery] = useState('')
   const [activeCategory, setActiveCategory] = useState<'all' | 'physical' | 'chemical' | 'taxonomy'>('all')
   const [showActiveOnly, setShowActiveOnly] = useState(false)
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    physical: true,
-    chemical: true,
-    taxonomy: true,
-  })
   const [expandedMetadata, setExpandedMetadata] = useState<Record<string, boolean>>({})
-  const [expandedOptions, setExpandedOptions] = useState<Record<string, boolean>>({})
 
   // Set default active layer dynamically on mount/load
   useEffect(() => {
@@ -129,10 +110,6 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
     () => DEPTH_HORIZONS.find((h) => h.id === activeDepthHorizon),
     [activeDepthHorizon]
   )
-
-  const toggleGroup = useCallback((groupId: string) => {
-    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }))
-  }, [])
 
   const toggleMetadata = useCallback((layerId: string, e: React.MouseEvent) => {
     e.stopPropagation()
@@ -299,27 +276,6 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       )}
 
-      {/* One-Click Starter Layers when none are visible */}
-      {visibleCount === 0 && !searchQuery && !showActiveOnly && overlays.length > 0 && (
-        <div className="pb-2.5 border-b border-theme-border/40 flex flex-col gap-1.5 animate-fade-in">
-          <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-theme-text-muted">
-            Quick Start Layers
-          </span>
-          <div className="grid grid-cols-2 gap-1.5">
-            {STARTER_PRESETS.filter((p) => overlays.some((l) => l.id === p.id)).map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={(e) => soloLayer(preset.id, e)}
-                className="px-2.5 py-1.5 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11.5px] font-bold text-theme-text hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-center leading-tight"
-              >
-                + {preset.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Stack Order Controls (only shown when 2+ layers are overlaid) */}
       {visibleCount > 1 && (
         <div className="p-2.5 rounded-xl border border-teal-600/30 dark:border-teal-500/30 bg-teal-500/8 flex flex-col gap-2 animate-fade-in">
@@ -418,35 +374,8 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
         </div>
       )}
 
-      {/* Soil Layers Catalog */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-[11px] font-extrabold text-theme-text-muted uppercase tracking-wider">
-            Soil Layers
-          </h3>
-          <div className="flex items-center gap-2 shrink-0">
-            {visibleCount === 1 && (
-              <button
-                type="button"
-                onClick={(e) =>
-                  batchToggleGroup(
-                    visibleOverlays.map((l) => l.id),
-                    false,
-                    e
-                  )
-                }
-                className="text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:underline cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
-            <span className="text-[11px] font-mono text-theme-text-muted">
-              {visibleCount}/{overlays.length}
-            </span>
-          </div>
-        </div>
-
-        {/* Filter & Category Controls */}
+      {/* Single Unified Navigation: Filter + Category Tabs */}
+      <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5">
             <div className="relative flex-1">
@@ -455,7 +384,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search 23 layers..."
+                placeholder="Search layers..."
                 aria-label="Filter soil layers"
                 className="w-full pl-8 pr-7 py-1.5 text-[12px] bg-theme-btn-bg border border-theme-border rounded-xl text-theme-text placeholder:text-theme-text-muted outline-none focus:border-stone-800 dark:focus:border-teal-400 transition-colors"
               />
@@ -471,18 +400,34 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
               )}
             </div>
 
+            {visibleCount === 1 && (
+              <button
+                type="button"
+                onClick={(e) =>
+                  batchToggleGroup(
+                    visibleOverlays.map((l) => l.id),
+                    false,
+                    e
+                  )
+                }
+                className="px-2 py-1.5 rounded-xl border border-theme-border bg-theme-btn-bg text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:border-teal-500/40 cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setShowActiveOnly((prev) => !prev)}
               aria-pressed={showActiveOnly}
               aria-label="Show active layers only"
-              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer shrink-0 ${
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer shrink-0 tabular-nums ${
                 showActiveOnly
                   ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/25 dark:border-teal-400/50 dark:text-teal-300'
                   : 'bg-theme-btn-bg border-theme-border text-theme-text-muted hover:text-theme-text'
               }`}
             >
-              Active
+              Active{visibleCount > 0 ? ` (${visibleCount})` : ''}
             </button>
           </div>
 
@@ -526,55 +471,25 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2">
             {categories.map((category) => {
-              const isExpanded = expandedGroups[category.id] ?? true
-
+              const showGroupDivider = activeCategory === 'all' && !searchQuery.trim() && categories.length > 1
               return (
-                <div key={category.id} className="flex flex-col gap-1.5">
-                  {/* Category Header */}
-                  <div className="flex items-center justify-between py-1 border-b border-theme-border/30">
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(category.id)}
-                      aria-expanded={isExpanded}
-                      className="flex items-center gap-1.5 cursor-pointer hover:text-theme-text transition-colors text-theme-text-sec text-left flex-1 min-w-0"
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
-                      )}
-                      <span className="text-[11.5px] font-black uppercase tracking-wider text-theme-text text-left leading-tight">
-                        {category.name}
-                      </span>
-                      <span className="text-[10.5px] font-mono text-theme-text-muted">
-                        ({category.layers.length})
-                      </span>
-                    </button>
+                <div key={category.id} className="flex flex-col gap-1">
+                  {showGroupDivider && (
+                    <div className="px-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-theme-text-muted/85">
+                      {category.name}
+                    </div>
+                  )}
 
-                    {category.layers.some((l) => l.visible) && (
-                      <button
-                        type="button"
-                        onClick={(e) => batchToggleGroup(category.layerIds, false, e)}
-                        aria-label={`Turn all ${category.name} off`}
-                        className="text-[10.5px] font-bold uppercase tracking-wider text-theme-text-muted hover:text-stone-900 dark:hover:text-teal-400 cursor-pointer transition-colors shrink-0"
-                      >
-                        Off
-                      </button>
-                    )}
-                  </div>
+                  <div className="flex flex-col gap-1">
+                    {category.layers.map((layer) => {
+                      const isSelected = activeLayerId === layer.id
+                      const isMetaExpanded = !!expandedMetadata[layer.id]
+                      const isCategorical = layer.legend?.type === 'categorical'
+                      const isStaticDepth = layer.depthDependent === false
 
-                  {/* Group Layers */}
-                  {isExpanded && (
-                    <div className="flex flex-col gap-1.5">
-                      {category.layers.map((layer) => {
-                        const isSelected = activeLayerId === layer.id
-                        const isMetaExpanded = !!expandedMetadata[layer.id]
-                        const isCategorical = layer.legend?.type === 'categorical'
-                        const isStaticDepth = layer.depthDependent === false
-
-                        return (
+                      return (
                           <div
                             key={layer.id}
                             className={`rounded-xl px-2.5 py-2 flex flex-col gap-2 transition-colors duration-150 ${
@@ -777,88 +692,6 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                         </div>
                                       </>
                                     )}
-
-                                    {(() => {
-                                      const isOptOpen = !!expandedOptions[layer.id]
-                                      const currentFilter = layerValueFilters[layer.id] || { min: null, max: null }
-                                      const filterProp = layer.styleRule?.property
-                                      return (
-                                        <div className="pt-1 border-t border-theme-border/30 flex flex-col gap-1.5">
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation()
-                                              setExpandedOptions((prev) => ({ ...prev, [layer.id]: !isOptOpen }))
-                                            }}
-                                            aria-expanded={isOptOpen}
-                                            className="flex items-center justify-between text-[10.5px] font-bold text-theme-text-muted hover:text-theme-text cursor-pointer"
-                                          >
-                                            <span>{filterProp ? 'Filter & Export' : 'Export Layer'}</span>
-                                            {isOptOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                                          </button>
-
-                                          {isOptOpen && (
-                                            <div className="flex flex-col gap-1.5 pt-0.5 animate-fade-in">
-                                              {filterProp && (
-                                                <div className="flex items-center justify-between gap-1.5">
-                                                  <span className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted shrink-0">
-                                                    Range
-                                                  </span>
-                                                  <div className="flex items-center gap-1">
-                                                    <input
-                                                      type="number"
-                                                      step="any"
-                                                      placeholder="Min"
-                                                      aria-label={`Minimum value filter for ${layer.title}`}
-                                                      value={currentFilter.min ?? ''}
-                                                      onChange={(e) => {
-                                                        const nextMin = e.target.value === '' ? null : Number(e.target.value)
-                                                        setLayerValueFilter(layer.id, nextMin, currentFilter.max)
-                                                        scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, nextMin, currentFilter.max)
-                                                      }}
-                                                      className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
-                                                    />
-                                                    <span className="text-theme-text-muted text-[10px]">–</span>
-                                                    <input
-                                                      type="number"
-                                                      step="any"
-                                                      placeholder="Max"
-                                                      aria-label={`Maximum value filter for ${layer.title}`}
-                                                      value={currentFilter.max ?? ''}
-                                                      onChange={(e) => {
-                                                        const nextMax = e.target.value === '' ? null : Number(e.target.value)
-                                                        setLayerValueFilter(layer.id, currentFilter.min, nextMax)
-                                                        scientificRenderingEngine.setLayerValueFilter(layer.id, filterProp, currentFilter.min, nextMax)
-                                                      }}
-                                                      className="w-14 px-1.5 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-mono text-theme-text outline-none"
-                                                    />
-                                                  </div>
-                                                </div>
-                                              )}
-
-                                              <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                  e.stopPropagation()
-                                                  const fc = scientificRenderingEngine.exportRenderedLayerGeoJson(layer.id)
-                                                  if (!fc || !fc.features?.length) return
-                                                  downloadTextFile(
-                                                    JSON.stringify(fc, null, 2),
-                                                    `${layer.id}_viewport.geojson`,
-                                                    'application/geo+json;charset=utf-8;'
-                                                  )
-                                                }}
-                                                className="self-start inline-flex items-center gap-1 px-2 py-0.5 rounded bg-theme-btn-bg border border-theme-btn-border text-[10.5px] font-bold text-theme-text-sec hover:text-theme-text cursor-pointer"
-                                                title="Export currently rendered vector polygons in viewport as GeoJSON"
-                                              >
-                                                <Download className="w-3 h-3" />
-                                                Export Viewport GeoJSON
-                                              </button>
-                                            </div>
-                                          )}
-                                        </div>
-                                      )
-                                    })()}
                                   </div>
                                 )}
                               </div>
@@ -867,12 +700,11 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                       )
                     })}
                   </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
   )

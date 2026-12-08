@@ -440,6 +440,8 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(screen.getByText('No matching layers.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Chemical' }))
     expect(screen.getByText('Organic Carbon')).toBeInTheDocument()
+    expect(screen.queryByText(/Quick Start Layers/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Filter & Export/i)).not.toBeInTheDocument()
   })
 
   test('MapLibreRenderer toggles Globe/Mercator projection and study areas report EPSG:3857', () => {

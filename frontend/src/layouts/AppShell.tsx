@@ -480,17 +480,15 @@ export const AppShell: React.FC = () => {
   const [isBasemapGalleryOpen, setIsBasemapGalleryOpen] = useState(false)
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false)
 
-  // Saved Views inside Workspace
-  const [savedViews, setSavedViews] = useState<SavedView[]>(() => {
+  const savedViewsInit = () => {
     try {
       const saved = localStorage.getItem('gse_saved_views')
       return saved ? JSON.parse(saved) : []
     } catch {
       return []
     }
-  })
-
-  const studyAreaIds = useMemo(() => studyAreaRegistry.list(), [])
+  }
+  const [savedViews, setSavedViews] = useState<SavedView[]>(savedViewsInit)
 
   const availableBasemaps = useMemo(
     () => BASEMAPS.filter((bm) => activeStudyArea.availableBasemaps.includes(bm.id)),
@@ -574,20 +572,10 @@ export const AppShell: React.FC = () => {
     store.setSidebarOpen(savedSidebarOpen)
     store.setInfoPanelOpen(compactViewport && savedSidebarOpen ? false : savedInfoPanelOpen)
 
-    const urlArea = params.get('area')
-    const savedStudyAreaId = localStorage.getItem('gse_active_study_area_id')
-    const initialAreaId =
-      urlArea && studyAreaRegistry.has(urlArea)
-        ? urlArea
-        : savedStudyAreaId && studyAreaRegistry.has(savedStudyAreaId)
-          ? savedStudyAreaId
-          : null
-    if (initialAreaId) {
-      const area = studyAreaRegistry.get(initialAreaId)
-      if (area) {
-        store.setActiveStudyArea(area)
-        eventBus.dispatch('StudyAreaChanged', area)
-      }
+    const worldArea = studyAreaRegistry.get('world')
+    if (store.activeStudyArea?.id !== 'world') {
+      store.setActiveStudyArea(worldArea)
+      eventBus.dispatch('StudyAreaChanged', worldArea)
     }
 
     const savedDatasetId = localStorage.getItem('gse_active_dataset_id')
@@ -681,7 +669,6 @@ export const AppShell: React.FC = () => {
         selectedCoordinate: selCoord,
         overlays,
         activeDepthHorizon: horizon,
-        activeStudyArea: studyArea,
         activeProfileIndex: profIdx,
         basemap: activeBm,
         mapProjection: activeProj,
@@ -697,10 +684,6 @@ export const AppShell: React.FC = () => {
         if (profIdx > 0) {
           params.set('profile', String(profIdx))
         }
-      }
-
-      if (studyArea?.id && studyArea.id !== 'world') {
-        params.set('area', studyArea.id)
       }
       if (overlays.length === 0) {
         if (hasUrlLayersParamRef.current) {
@@ -1255,33 +1238,6 @@ export const AppShell: React.FC = () => {
     })
   }, [activeStudyArea, isInitialized])
 
-  const handleStudyAreaChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
-    const areaId = e.target.value
-    const area = studyAreaRegistry.get(areaId)
-    const store = useGlobalStore.getState()
-    store.setActiveStudyArea(area)
-    eventBus.dispatch('StudyAreaChanged', area)
-
-    if (!area.availableBasemaps.includes(store.basemap)) {
-      const defaultBm = area.availableBasemaps[0] || 'esri'
-      store.setBasemap(defaultBm)
-      scientificRenderingEngine.setBasemapStyle(defaultBm)
-      eventBus.dispatch('BasemapChanged', defaultBm)
-    }
-
-    if (area.id === 'world') {
-      scientificRenderingEngine.setMaxBounds(undefined as any)
-      scientificRenderingEngine.setCenter(20, 0)
-      scientificRenderingEngine.setZoom(area.defaultZoom)
-    } else {
-      scientificRenderingEngine.setMaxBounds(area.bounds)
-      const lat = (area.bounds[0][1] + area.bounds[1][1]) / 2
-      const lon = (area.bounds[0][0] + area.bounds[1][0]) / 2
-      scientificRenderingEngine.setCenter(lat, lon)
-      scientificRenderingEngine.setZoom(area.defaultZoom)
-    }
-  }, [])
-
   const handleTabClick = useCallback((tab: 'data' | 'measure' | 'analyze' | 'import' | 'workspace' | 'settings') => {
     const store = useGlobalStore.getState()
     if (store.sidebarOpen && activeTab === tab) {
@@ -1448,15 +1404,6 @@ export const AppShell: React.FC = () => {
       showToast('Pinned as Site A for comparison', 'success')
     }
   }, [activeObservation, isActiveSitePinned, setPinnedObservation, showToast])
-
-  const handleResetToGlobal = useCallback(() => {
-    const worldArea = studyAreaRegistry.get('world')
-    const store = useGlobalStore.getState()
-    store.setActiveStudyArea(worldArea)
-    eventBus.dispatch('StudyAreaChanged', worldArea)
-    scientificRenderingEngine.setMaxBounds(undefined as any)
-    scientificRenderingEngine.flyTo(20, 0, worldArea.defaultZoom)
-  }, [])
 
   const handleClearSelection = useCallback(() => {
     abortActiveObservationRequest()
@@ -1751,30 +1698,7 @@ export const AppShell: React.FC = () => {
     switch (activeTab) {
       case 'data': {
         return (
-          <div className="flex flex-col gap-3 text-[13px] text-theme-text-sec font-sans select-none">
-            {/* Compact Study Region Selector */}
-            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-theme-border bg-theme-card">
-              <label htmlFor="study-area-select" className="text-[11.5px] font-extrabold text-theme-text uppercase tracking-wider shrink-0">
-                Region
-              </label>
-              <select
-                id="study-area-select"
-                value={activeStudyArea.id}
-                onChange={handleStudyAreaChange}
-                className="flex-1 min-w-0 bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1 rounded-lg text-theme-text text-[12.5px] font-medium outline-none transition-colors cursor-pointer font-sans"
-              >
-                {studyAreaIds.map((areaId) => {
-                  const area = studyAreaRegistry.get(areaId)
-                  return (
-                    <option key={areaId} value={areaId} className="bg-theme-bg text-theme-text">
-                      {area.name}
-                    </option>
-                  )
-                })}
-              </select>
-            </div>
-
-            {/* Layer Manager & Legends */}
+          <div className="flex flex-col gap-2 text-[13px] text-theme-text-sec font-sans select-none">
             <Suspense fallback={PanelLazyFallback}>
               <LayerLegendPanel />
             </Suspense>
@@ -2111,7 +2035,7 @@ export const AppShell: React.FC = () => {
               ? { width: `${effectiveLeftWidth}px` }
               : undefined
           }
-          className={`@container print-hide absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
+          className={`@container print-hide absolute top-[60px] md:top-[68px] left-[62px] md:left-[68px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
             sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-6 opacity-0 pointer-events-none invisible'
@@ -2125,7 +2049,7 @@ export const AppShell: React.FC = () => {
             <div className="flex items-center justify-between border-b border-theme-border/40 pb-2 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-[13px] text-theme-text uppercase tracking-wider">
-                  {activeTab === 'data' && 'Explorer'}
+                  {activeTab === 'data' && 'Soil Layers'}
                   {activeTab === 'measure' && 'Measure & Draw'}
                   {activeTab === 'analyze' && 'Soil Analysis'}
                   {activeTab === 'import' && 'Import & API'}
@@ -2390,8 +2314,8 @@ export const AppShell: React.FC = () => {
 
       {/* Floating Center Controls */}
       <div className="print-hide absolute inset-0 pointer-events-none z-20">
-        {/* Search Anchor (flush beside Desktop Left Rail; full top bar on Mobile) */}
-        <div className="absolute top-3 md:top-4 left-3 right-3 md:right-auto md:left-[76px] z-20 flex items-center gap-2 pointer-events-auto select-none">
+        {/* Search Anchor (flush beside Docked Left Activity Rail; full top bar on Mobile) */}
+        <div className="absolute top-3 md:top-4 left-3 right-3 md:right-auto md:left-[68px] z-20 flex items-center gap-2 pointer-events-auto select-none">
           <button
             type="button"
             onClick={handleHomeReset}
@@ -2401,148 +2325,112 @@ export const AppShell: React.FC = () => {
           >
             <BrandLogo className="w-9 h-9" />
           </button>
-          <div className="shadow-premium rounded-xl overflow-visible flex-1 md:flex-initial md:w-60 lg:w-72 xl:w-80 shrink-0">
+          <div className="shadow-premium rounded-xl overflow-visible flex-1 md:flex-initial md:w-64 lg:w-72 xl:w-80 shrink-0">
             <SearchBox
               isHeader={true}
               placeholder="Search places or coordinates"
             />
           </div>
-          {activeStudyArea.id !== 'world' && (
-            <button
-              type="button"
-              onClick={handleResetToGlobal}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-theme-panel backdrop-blur-sm border border-theme-border text-[11px] font-bold text-theme-text hover:border-teal-500/40 shadow-premium cursor-pointer transition-colors"
-              title="Exit regional lock and return to Global view"
-            >
-              <span>
-                <span className="hidden xl:inline">Locked: </span>
-                {activeStudyArea.name.replace(/\s+Regional\s+Grid|\s+Region/i, '')}
-              </span>
-              <span className="text-teal-700 dark:text-teal-300">· Global</span>
-            </button>
-          )}
         </div>
 
-        {/* Unified Left Command Rail (Compact Self-Sized Floating Toolbar) */}
+        {/* Option A: Docked Left Activity Rail on Desktop (distinct from floating map panels & HUD) */}
         <nav
           aria-label="Workspace Tools"
-          className="absolute top-[60px] md:top-4 left-3 md:left-4 z-20 flex flex-col gap-1.5 font-sans items-center p-1.5 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium pointer-events-auto select-none w-11 md:w-12 max-h-[calc(100dvh-7.5rem)] md:max-h-[calc(100dvh-5rem)] overflow-y-auto"
+          className="absolute top-[60px] left-3 rounded-2xl border w-11 p-1.5 max-h-[calc(100dvh-7.5rem)] md:top-0 md:bottom-0 md:left-0 md:w-[52px] md:max-h-none md:rounded-none md:border-y-0 md:border-l-0 md:border-r md:py-3 md:px-1.5 z-20 flex flex-col gap-1.5 font-sans items-center bg-theme-bg-sec/95 md:bg-theme-panel backdrop-blur-sm border-theme-border shadow-premium md:shadow-none pointer-events-auto select-none overflow-y-auto"
         >
-          <button
-            type="button"
-            onClick={handleHomeReset}
-            title="Global Soil Explorer — Reset View"
-            aria-label="Reset Globe View"
-            className="hidden md:flex shrink-0 rounded-xl hover:scale-[1.04] active:scale-[0.97] transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          <div
+            aria-hidden="true"
+            className="hidden md:flex shrink-0 items-center justify-center py-0.5 mb-0.5"
+            title="Global Soil Explorer"
           >
             <BrandLogo className="w-8 h-8" />
-          </button>
+          </div>
 
-          <div className="hidden md:block h-px bg-theme-border/45 w-7 my-0.5 shrink-0" />
+          <div className="hidden md:block h-px bg-theme-border/60 w-7 shrink-0" />
 
           {/* Group 1: Explore & Analyze */}
           <div className="flex flex-col gap-1 items-center w-full shrink-0">
-            <button
-              type="button"
-              onClick={() => handleTabClick('data')}
-              aria-label="Explorer"
-              aria-pressed={sidebarOpen && activeTab === 'data'}
-              aria-expanded={sidebarOpen && activeTab === 'data'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
-                sidebarOpen && activeTab === 'data'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-              }`}
-              title="Explorer — Layers & Depth"
-            >
-              <Database className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('measure')}
-              aria-label="Measure & Draw"
-              aria-pressed={sidebarOpen && activeTab === 'measure'}
-              aria-expanded={sidebarOpen && activeTab === 'measure'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
-                sidebarOpen && activeTab === 'measure'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-              }`}
-              title="Measure & Draw"
-            >
-              <Ruler className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('analyze')}
-              aria-label="Soil Analysis"
-              aria-pressed={sidebarOpen && activeTab === 'analyze'}
-              aria-expanded={sidebarOpen && activeTab === 'analyze'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
-                sidebarOpen && activeTab === 'analyze'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-              }`}
-              title="Soil Analysis"
-            >
-              <BarChart3 className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
+            {[
+              { id: 'data' as const, label: 'Soil Layers', title: 'Soil Layers & Horizon Depth', Icon: Database },
+              { id: 'measure' as const, label: 'Measure & Draw', title: 'Measure & Draw', Icon: Ruler },
+              { id: 'analyze' as const, label: 'Soil Analysis', title: 'Soil Analysis', Icon: BarChart3 },
+            ].map(({ id, label, title, Icon }) => {
+              const active = sidebarOpen && activeTab === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleTabClick(id)}
+                  aria-label={label}
+                  aria-pressed={active}
+                  aria-expanded={active}
+                  title={title}
+                  className={`relative p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
+                    active
+                      ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500/15 dark:text-teal-300'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
+                  }`}
+                >
+                  {active && (
+                    <span className="hidden md:block absolute -left-1.5 top-2 bottom-2 w-[3px] rounded-r-full bg-teal-600 dark:bg-teal-400" />
+                  )}
+                  <Icon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+                </button>
+              )
+            })}
           </div>
 
-          <div className="h-px bg-theme-border/45 w-6 shrink-0" />
+          <div className="h-px bg-theme-border/50 w-6 shrink-0" />
 
           {/* Group 2: Saved Views & Data Import */}
           <div className="flex flex-col gap-1 items-center w-full shrink-0">
-            <button
-              type="button"
-              onClick={() => handleTabClick('workspace')}
-              aria-label="Workspace"
-              aria-pressed={sidebarOpen && activeTab === 'workspace'}
-              aria-expanded={sidebarOpen && activeTab === 'workspace'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
-                sidebarOpen && activeTab === 'workspace'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-              }`}
-              title="Saved Bookmarks & Views"
-            >
-              <BookmarkIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('import')}
-              aria-label="Import & API"
-              aria-pressed={sidebarOpen && activeTab === 'import'}
-              aria-expanded={sidebarOpen && activeTab === 'import'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
-                sidebarOpen && activeTab === 'import'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
-              }`}
-              title="Import & GIS API"
-            >
-              <Upload className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
+            {[
+              { id: 'workspace' as const, label: 'Workspace', title: 'Saved Bookmarks & Views', Icon: BookmarkIcon },
+              { id: 'import' as const, label: 'Import & API', title: 'Import & GIS API', Icon: Upload },
+            ].map(({ id, label, title, Icon }) => {
+              const active = sidebarOpen && activeTab === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleTabClick(id)}
+                  aria-label={label}
+                  aria-pressed={active}
+                  aria-expanded={active}
+                  title={title}
+                  className={`relative p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
+                    active
+                      ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500/15 dark:text-teal-300'
+                      : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
+                  }`}
+                >
+                  {active && (
+                    <span className="hidden md:block absolute -left-1.5 top-2 bottom-2 w-[3px] rounded-r-full bg-teal-600 dark:bg-teal-400" />
+                  )}
+                  <Icon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
+                </button>
+              )
+            })}
           </div>
 
-          {/* Bottom Utility Anchors (Settings & Theme) */}
-          <div className="flex flex-col gap-1 items-center w-full shrink-0 pt-1.5 border-t border-theme-border/45">
+          {/* Bottom Preferences Anchor (pinned cleanly to bottom of docked rail) */}
+          <div className="flex flex-col gap-1 items-center w-full shrink-0 pt-2 md:mt-auto border-t border-theme-border/50">
             <button
               type="button"
               onClick={() => handleTabClick('settings')}
               aria-label="Settings"
               aria-pressed={sidebarOpen && activeTab === 'settings'}
               aria-expanded={sidebarOpen && activeTab === 'settings'}
-              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`relative p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'settings'
-                  ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
-                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
+                  ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500/15 dark:text-teal-300'
+                  : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg'
               }`}
               title="Settings"
             >
+              {sidebarOpen && activeTab === 'settings' && (
+                <span className="hidden md:block absolute -left-1.5 top-2 bottom-2 w-[3px] rounded-r-full bg-teal-600 dark:bg-teal-400" />
+              )}
               <Settings className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
             </button>
 
@@ -2555,7 +2443,7 @@ export const AppShell: React.FC = () => {
               }
               aria-label={nextThemeLabel}
               title={nextThemeLabel}
-              className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent transition-colors cursor-pointer h-9 w-9 flex items-center justify-center"
+              className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg transition-colors cursor-pointer h-9 w-9 flex items-center justify-center"
             >
               {theme === 'light' ? (
                 <Sun className="w-4.5 h-4.5 stroke-[2]" />
