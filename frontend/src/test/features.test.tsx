@@ -35,7 +35,13 @@ import { SoilAnalysisPanel } from '../components/SoilAnalysisPanel'
 import { DataConnectPanel } from '../components/DataConnectPanel'
 import { haversineKm, polylineLengthKm, sampleLinePoints, samplePolygonGrid, sphericalPolygonAreaSqM } from '../utils/gisMath'
 import { observationToKml, parseGisText, parseGpsCsv, recordsToCsv, shapesToGeoJson, shapesToKml, shapeToWkt } from '../utils/gisFormats'
-import { computeProfileAnalytics, computeSocStockTHA } from '../utils/soilIndices'
+import {
+  computeLegendStopPosition,
+  computeProfileAnalytics,
+  computeSocStockTHA,
+  computeWeightedIntervalSummary,
+  resolveObservationOverlayValue,
+} from '../utils/soilIndices'
 import {
   computeDrawerWidths,
   copyTextToClipboard,
@@ -825,5 +831,57 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(a?.country).toBe('Testland')
     expect(b?.country).toBe('Testland')
     fetchMock.mockRestore()
+  })
+
+  test('weighted intervals, legend pin interpolation, and SMU purity render cleanly', () => {
+    // 0-30 cm weights 20 cm of D1 (7.4 pH) + 10 cm of D2 (7.8 pH) -> 7.53
+    const weighted30 = computeWeightedIntervalSummary(SAMPLE_OBS.profiles[0].layers, 30)
+    expect(weighted30.ph).toBe(7.53)
+    expect(weighted30.oc).toBe(0.77)
+
+    // Non-uniform stops [0, 1, 3, 10, 35]: value 2 is halfway in segment 1..3 -> 37.5%
+    expect(computeLegendStopPosition(2, [0, 1, 3, 10, 35])).toBe(37.5)
+    expect(computeLegendStopPosition(-1, [0, 1, 3, 10, 35])).toBe(0)
+    expect(computeLegendStopPosition(50, [0, 1, 3, 10, 35])).toBe(100)
+
+    const phReadout = resolveObservationOverlayValue(SAMPLE_OBS, 'hwsd_ph', 'D1')
+    expect(phReadout.numericValue).toBe(7.4)
+    expect(phReadout.display).toBe('7.4')
+
+    const mixedObs: SoilObservation = {
+      ...SAMPLE_OBS,
+      profiles: [
+        SAMPLE_OBS.profiles[0],
+        {
+          ...COMPARE_OBS.profiles[0],
+          sequence_index: 2,
+          composition_share: 20,
+        },
+      ],
+    }
+
+    render(
+      <>
+        <ObservationSummary
+          observation={mixedObs}
+          selectedCoordinate={mixedObs.coordinate}
+          datasetId="hwsd"
+          profiles={mixedObs.profiles}
+          activeProfileIndex={0}
+          onProfileChange={vi.fn()}
+        />
+        <LayerList
+          layers={mixedObs.profiles[0].layers}
+          activeLayerIndex={0}
+          onLayerSelect={vi.fn()}
+          unitProfiles={mixedObs.profiles}
+          activeProfileIndex={0}
+        />
+      </>
+    )
+
+    expect(screen.getByText(/80% dominant/i)).toBeInTheDocument()
+    expect(screen.getByText(/Thickness-Weighted Intervals/i)).toBeInTheDocument()
+    expect(screen.getByText(/minor SMU component/i)).toBeInTheDocument()
   })
 })

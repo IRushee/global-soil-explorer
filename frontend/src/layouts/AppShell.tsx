@@ -57,6 +57,7 @@ import {
   Layers,
   Check,
   LocateFixed,
+  Printer,
   Tag,
   Ruler,
   BarChart3,
@@ -264,7 +265,7 @@ const DrawingToolHud: React.FC<DrawingToolHudProps> = React.memo(({
               right: `${infoPanelOpen ? effectiveRightWidth + 24 : 16}px`,
             }
       }
-      className={`absolute bottom-3 md:bottom-4 z-30 pointer-events-none justify-center ${
+      className={`print-hide absolute bottom-3 md:bottom-4 z-30 pointer-events-none justify-center ${
         isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
       }`}
     >
@@ -1510,14 +1511,22 @@ export const AppShell: React.FC = () => {
             </div>
           </div>
 
-          {/* One-Click Benchmark Soil Sites */}
+          {/* One-Click Benchmark Soil Sites & Guided Tour */}
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider flex items-center gap-1.5 min-w-0">
                 <Compass className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
                 <span className="leading-tight">Benchmark Soil Sites</span>
               </span>
-              <span className="text-[10px] text-theme-text-muted whitespace-nowrap shrink-0">Click to inspect</span>
+              <button
+                type="button"
+                onClick={() => void selectCoordinateWithCommand(BENCHMARK_SITES[0].coordinate, BENCHMARK_SITES[0].zoom)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-500/12 border border-teal-600/30 text-[10px] font-bold text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer whitespace-nowrap shrink-0"
+                title={`Start 4-stop global tour at ${BENCHMARK_SITES[0].name}`}
+              >
+                <span>Guided Tour</span>
+                <ChevronRight className="w-3 h-3" aria-hidden="true" />
+              </button>
             </div>
             <div className="grid grid-cols-1 gap-1.5">
               {BENCHMARK_SITES.map((site) => (
@@ -1535,7 +1544,7 @@ export const AppShell: React.FC = () => {
                       {site.region} · {site.soilHint}
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono font-semibold text-theme-text-muted whitespace-nowrap shrink-0">
+                  <span className="text-[10px] font-mono font-semibold text-theme-text-muted tabular-nums whitespace-nowrap shrink-0">
                     {formatCoordinatePair(site.coordinate.latitude, site.coordinate.longitude, coordFormat, 1).combined}
                   </span>
                 </button>
@@ -1708,6 +1717,8 @@ export const AppShell: React.FC = () => {
                 layers={activeProfile.layers || []}
                 activeLayerIndex={activeLayerIndex}
                 onLayerSelect={handleLayerSelect}
+                unitProfiles={profiles}
+                activeProfileIndex={activeProfileIndex}
               />
 
               <ClassificationCard profile={activeProfile} />
@@ -2084,7 +2095,7 @@ export const AppShell: React.FC = () => {
               ? { width: `${effectiveLeftWidth}px` }
               : undefined
           }
-          className={`@container absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
+          className={`@container print-hide absolute top-[60px] md:top-[68px] left-[62px] md:left-[76px] right-3 md:right-auto p-3 border border-theme-border bg-theme-panel backdrop-blur-sm rounded-2xl shadow-premium shrink-0 max-h-[calc(100dvh-7.75rem)] overflow-hidden z-15 flex flex-col will-change-transform ${
             sidebarOpen
               ? 'translate-x-0 opacity-100 pointer-events-auto visible'
               : '-translate-x-6 opacity-0 pointer-events-none invisible'
@@ -2123,6 +2134,7 @@ export const AppShell: React.FC = () => {
 
         {/* Right Side Group (Scientific Info Panel - smooth GPU slide) */}
         <aside
+          id="printable-soil-report"
           aria-label="Scientific Profile Panel"
           aria-hidden={!infoPanelOpen}
           style={
@@ -2138,7 +2150,7 @@ export const AppShell: React.FC = () => {
         >
           <div
             onMouseDown={handleRightPanelMouseDown}
-            className="hidden md:block w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
+            className="hidden md:block print-hide w-1.5 h-full cursor-col-resize hover:bg-stone-400/50 active:bg-stone-500 transition-colors z-20 absolute left-0 top-0 rounded-l-2xl select-none"
           />
 
           {/* Unified Single-Row Panel Header */}
@@ -2147,7 +2159,27 @@ export const AppShell: React.FC = () => {
               Soil Profile
             </h2>
 
-            <div className="flex items-center gap-0.5 @[350px]:gap-1 ml-auto shrink-0">
+            <div className="print-hide flex items-center gap-0.5 @[350px]:gap-1 ml-auto shrink-0">
+              {selectedCoordinate && (() => {
+                const tourIdx = BENCHMARK_SITES.findIndex(
+                  (s) =>
+                    Math.abs(s.coordinate.latitude - selectedCoordinate.latitude) < 0.05 &&
+                    Math.abs(s.coordinate.longitude - selectedCoordinate.longitude) < 0.05
+                )
+                if (tourIdx < 0) return null
+                const nextSite = BENCHMARK_SITES[(tourIdx + 1) % BENCHMARK_SITES.length]
+                return (
+                  <button
+                    type="button"
+                    onClick={() => void selectCoordinateWithCommand(nextSite.coordinate, nextSite.zoom)}
+                    title={`Next Tour Stop: ${nextSite.name} (${nextSite.region})`}
+                    className="inline-flex items-center gap-0.5 px-1.5 @[340px]:px-2 py-1 rounded-lg text-[10.5px] font-bold bg-teal-500/12 border border-teal-600/30 text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{`Tour ${tourIdx + 1}/${BENCHMARK_SITES.length}`}</span>
+                    <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                )
+              })()}
               {activeObservation && (
                 <>
                   <button
@@ -2281,6 +2313,18 @@ export const AppShell: React.FC = () => {
                           <FileText className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                           <span>Copy Citation</span>
                         </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsExportMenuOpen(false)
+                            window.print()
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-[12px] font-semibold text-theme-text hover:bg-theme-btn-bg cursor-pointer flex items-center gap-1.5"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                          <span>Print Site Briefing</span>
+                        </button>
                         {selectedCoordinate && (
                           <>
                             <div className="h-px bg-theme-border-sec my-0.5" />
@@ -2324,7 +2368,7 @@ export const AppShell: React.FC = () => {
       </div>
 
       {/* Floating Center Controls */}
-      <div className="absolute inset-0 pointer-events-none z-20">
+      <div className="print-hide absolute inset-0 pointer-events-none z-20">
         {/* Search Anchor (flush beside Desktop Left Rail; full top bar on Mobile) */}
         <div className="absolute top-3 md:top-4 left-3 right-3 md:right-auto md:left-[76px] z-20 flex items-center gap-2 pointer-events-auto select-none">
           <button
@@ -2725,7 +2769,7 @@ export const AppShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel backdrop-blur-sm border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans"
+          className="print-hide absolute top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-2.5 px-4 py-2 bg-theme-panel backdrop-blur-sm border border-teal-500/35 text-theme-text rounded-xl shadow-premium animate-fade-in font-sans"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${

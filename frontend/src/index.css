@@ -253,3 +253,58 @@ button, input, select, a, [role="button"] {
 .maplibregl-ctrl-attrib a {
   color: var(--text-secondary);
 }
+
+/* Clean 1-page Site Soil Briefing output via window.print() */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html, body, #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    color-scheme: light !important;
+  }
+
+  .dark, [data-theme="high-contrast"] {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f8fafc;
+    --bg-panel: #ffffff;
+    --bg-card: #ffffff;
+    --bg-btn: #f1f5f9;
+    --border-primary: #cbd5e1;
+    --border-secondary: #e2e8f0;
+    --border-btn: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #475569;
+  }
+
+  #map-canvas-container,
+  .print-hide {
+    display: none !important;
+  }
+
+  #printable-soil-report {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    background: #ffffff !important;
+  }
+
+  #printable-soil-report > div {
+    overflow: visible !important;
+    height: auto !important;
+  }
+}

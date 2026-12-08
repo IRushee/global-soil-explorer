@@ -5,6 +5,10 @@ import { useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { formatDepthInterval } from '../utils/formatters'
 import { logger } from '../utils/logger'
+import {
+  computeLegendStopPosition,
+  resolveObservationOverlayValue,
+} from '../utils/soilIndices'
 
 const HORIZONS: Array<{ id: string; topCm: number; bottomCm: number }> = [
   { id: 'D1', topCm: 0, bottomCm: 20 },
@@ -41,6 +45,7 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
     activeDepthHorizon,
     setActiveDepthHorizon,
     depthUnits,
+    activeObservation,
   } = useGlobalStore(
     useShallow((s) => ({
       overlays: s.overlays,
@@ -49,12 +54,27 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
       activeDepthHorizon: s.activeDepthHorizon,
       setActiveDepthHorizon: s.setActiveDepthHorizon,
       depthUnits: s.depthUnits,
+      activeObservation: s.activeObservation,
     }))
   )
 
   const visibleLayers = useMemo(() => overlays.filter((l) => l.visible), [overlays])
   const topLayer = visibleLayers.length > 0 ? visibleLayers[0] : null
   const [isExpanded, setIsExpanded] = useState(false)
+
+  const siteReadout = useMemo(
+    () =>
+      topLayer
+        ? resolveObservationOverlayValue(activeObservation, topLayer.id, activeDepthHorizon)
+        : { numericValue: null, display: null },
+    [activeObservation, topLayer, activeDepthHorizon]
+  )
+  const pinPct = useMemo(() => {
+    if (!topLayer?.legend || topLayer.legend.type === 'categorical') return null
+    const stops = topLayer.legend.values as number[] | undefined
+    if (siteReadout.numericValue === null || !stops || stops.length < 2) return null
+    return computeLegendStopPosition(siteReadout.numericValue, stops)
+  }, [topLayer, siteReadout.numericValue])
 
   const handleHideTopLayer = useCallback(() => {
     if (!topLayer) return
@@ -191,26 +211,67 @@ export const FloatingLayerLegend: React.FC<FloatingLayerLegendProps> = React.mem
       {legend && colors.length > 0 && (
         isCategorical ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {colors.map((color, idx) => (
-              <div key={`${color}-${idx}`} className="flex items-center gap-1.5">
-                <span
-                  className="w-3 h-3 rounded-sm border border-black/20 dark:border-white/20 shrink-0"
-                  style={{ backgroundColor: color }}
-                />
-                <span className="text-[11px] font-medium text-theme-text-sec">
-                  {labels[idx] ?? ''}
-                </span>
-              </div>
-            ))}
+            {colors.map((color, idx) => {
+              const label = labels[idx] ?? ''
+              const val = (legend.values as Array<number | string> | undefined)?.[idx]
+              const matchStr = siteReadout.categoryMatch?.toLowerCase() ?? ''
+              const isMatched =
+                Boolean(siteReadout.display) &&
+                ((siteReadout.numericValue !== null && val === siteReadout.numericValue) ||
+                  (matchStr !== '' &&
+                    (label.toLowerCase().includes(matchStr) ||
+                      matchStr.includes(label.toLowerCase()))))
+              return (
+                <div
+                  key={`${color}-${idx}`}
+                  className={`flex items-center gap-1.5 rounded px-1 -mx-1 ${
+                    isMatched
+                      ? 'bg-teal-500/15 ring-1 ring-teal-600/50 dark:ring-teal-400/60'
+                      : ''
+                  }`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-sm border border-black/20 dark:border-white/20 shrink-0"
+                    style={{ backgroundColor: color }}
+                  />
+                  <span
+                    className={`text-[11px] ${
+                      isMatched
+                        ? 'font-bold text-teal-800 dark:text-teal-200'
+                        : 'font-medium text-theme-text-sec'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </div>
+              )
+            })}
           </div>
         ) : (
           <div className="flex flex-col gap-1">
-            <div
-              className="h-2.5 w-full rounded-full border border-black/15 dark:border-white/15"
-              style={{ background: `linear-gradient(to right, ${colors.join(', ')})` }}
-            />
+            {siteReadout.display && (
+              <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-teal-800 dark:text-teal-300 font-bold">
+                <span className="uppercase tracking-wider text-[9.5px] text-theme-text-muted">
+                  Selected site
+                </span>
+                <span>{siteReadout.display}</span>
+              </div>
+            )}
+            <div className="relative flex items-center">
+              <div
+                className="h-2.5 w-full rounded-full border border-black/15 dark:border-white/15"
+                style={{ background: `linear-gradient(to right, ${colors.join(', ')})` }}
+              />
+              {pinPct !== null && (
+                <span
+                  aria-label={`Selected site value ${siteReadout.display ?? ''}`}
+                  style={{ left: `${pinPct}%` }}
+                  className="absolute -translate-x-1/2 w-2.5 h-3.5 rounded-sm bg-stone-950 dark:bg-white border-2 border-white dark:border-stone-950 shadow-sm pointer-events-none"
+                />
+              )}
+            </div>
             {continuousLabels.length > 0 && (
-              <div className="flex items-center justify-between text-[11px] font-mono font-bold text-theme-text-muted">
+              <div className="flex items-center justify-between text-[11px] font-mono font-bold text-theme-text-muted tabular-nums">
                 {continuousLabels.map((lbl, idx) => (
                   <span key={`${lbl}-${idx}`}>{lbl}</span>
                 ))}

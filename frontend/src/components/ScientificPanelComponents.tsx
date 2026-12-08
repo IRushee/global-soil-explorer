@@ -4,7 +4,10 @@ import { ChevronDown, ChevronRight, ArrowLeftRight, Pin, PinOff, Triangle } from
 import { useGlobalStore } from '../store'
 import { formatCoordinatePair, formatDepthInterval } from '../utils/formatters'
 import { reverseGeocodeLocation, ReversePlaceInfo } from '../services/search'
-import { computeProfileAnalytics } from '../utils/soilIndices'
+import {
+  computeProfileAnalytics,
+  computeWeightedIntervalSummary,
+} from '../utils/soilIndices'
 import {
   matchUsdaPolygonId,
   projectTexturePoint,
@@ -238,10 +241,31 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
 
         {unitProfiles.length > 0 && (
           <div className="flex flex-col gap-1.5 pt-2 border-t border-theme-border-sec">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-extrabold text-theme-text-muted uppercase tracking-wider">
                 {unitProfiles.length > 1 ? `Soil Unit Components (${unitProfiles.length})` : 'Dominant Soil Unit'}
               </span>
+              {(() => {
+                const domShare = formatComponentShare(unitProfiles[0]?.composition_share)
+                if (domShare === null) return null
+                const isMixed = unitProfiles.length > 1 || domShare < 65
+                return (
+                  <span
+                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                      isMixed
+                        ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                        : 'bg-teal-500/12 text-teal-800 dark:text-teal-300'
+                    }`}
+                    title={
+                      isMixed
+                        ? `Map tiles display dominant SEQUENCE=1 component (${domShare}%); ${unitProfiles.length} components exist in this SMU.`
+                        : 'Dominant component represents this mapping unit cleanly.'
+                    }
+                  >
+                    {isMixed ? `${domShare}% dominant · mixed` : `${domShare}% pure SMU`}
+                  </span>
+                )
+              })()}
             </div>
             <div className="flex flex-col gap-1.5">
               {unitProfiles.map((profile, idx) => {
@@ -379,6 +403,8 @@ interface ScientificPropertyTableProps {
   layers?: SoilLayer[]
   activeLayerIndex?: number | null
   onLayerSelect?: (index: number) => void
+  unitProfiles?: SoilProfile[]
+  activeProfileIndex?: number
 }
 
 export const PROPERTY_DEFINITIONS: Record<
@@ -532,6 +558,8 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
   layers,
   activeLayerIndex,
   onLayerSelect,
+  unitProfiles,
+  activeProfileIndex = 0,
 }) => {
   const [selectedProp, setSelectedProp] = useState<string | null>(null)
   const [showAllProps, setShowAllProps] = useState(false)
@@ -628,6 +656,37 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
   }, [layers, layer, activeLayerIndex])
+
+  const componentSpread = useMemo(() => {
+    if (!unitProfiles || unitProfiles.length <= 1) return []
+    const hIdx = activeLayerIndex ?? 0
+    return unitProfiles
+      .map((prof, idx) => {
+        if (idx === activeProfileIndex) return null
+        const targetLayer = prof.layers?.[hIdx] ?? prof.layers?.[0]
+        if (!targetLayer) return null
+        const sa = extractLayerValue(targetLayer, 'physical', 'sand').value
+        const si = extractLayerValue(targetLayer, 'physical', 'silt').value
+        const cl = extractLayerValue(targetLayer, 'physical', 'clay').value
+        if (sa === null || si === null || cl === null) return null
+        const pt = projectTexturePoint(sa, si, cl)
+        if (!pt) return null
+        const share = formatComponentShare(prof.composition_share)
+        return {
+          idx,
+          name: prof.classification?.class_name || `Component ${idx + 1}`,
+          share,
+          usda: targetLayer.texture?.usda_texture_description || '',
+          sa,
+          si,
+          cl,
+          x: pt.x,
+          y: pt.y,
+        }
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .slice(0, 4)
+  }, [unitProfiles, activeProfileIndex, activeLayerIndex])
 
   const zonePolygons = useMemo(
     () =>
@@ -761,6 +820,24 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                     </circle>
                   ))}
 
+                {/* Secondary SMU component spread at the active horizon */}
+                {componentSpread.map((comp) => (
+                  <circle
+                    key={`comp-dot-${comp.idx}`}
+                    cx={comp.x}
+                    cy={comp.y}
+                    r={comp.share !== null && comp.share >= 25 ? 3.5 : 2.8}
+                    fill="#d97706"
+                    fillOpacity={comp.share !== null ? Math.min(0.85, Math.max(0.35, comp.share / 60)) : 0.6}
+                    stroke="#ffffff"
+                    strokeWidth="0.9"
+                  >
+                    <title>
+                      {`${comp.name}${comp.share !== null ? ` (${comp.share}%)` : ''}: ${comp.usda || 'Texture'} · ${comp.sa.toFixed(0)}% Sa / ${comp.si.toFixed(0)}% Si / ${comp.cl.toFixed(0)}% Cl`}
+                    </title>
+                  </circle>
+                ))}
+
                 {/* Active horizon marker rendered on top */}
                 {(() => {
                   const activePt = horizonDistribution.find((h) => h.isActive)
@@ -777,11 +854,12 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
                   )
                 })()}
               </svg>
-              {(horizonDistribution.length > 1 || activeZoneId) && (
+              {(horizonDistribution.length > 1 || activeZoneId || componentSpread.length > 0) && (
                 <div className="text-[10px] text-theme-text-muted text-center leading-tight">
                   {(horizonDistribution.find((h) => h.isActive)?.label || 'Horizon')}
                   {activeZoneId ? ` in ${activeZoneId}` : ''}
-                  {horizonDistribution.length > 1 ? ` · ${horizonDistribution.length}-horizon depth path` : ''}
+                  {horizonDistribution.length > 1 ? ` · ${horizonDistribution.length}-horizon path` : ''}
+                  {componentSpread.length > 0 ? ` · ${componentSpread.length} minor SMU ${componentSpread.length === 1 ? 'component' : 'components'} (amber)` : ''}
                 </div>
               )}
             </div>
@@ -924,6 +1002,8 @@ interface LayerListProps {
   layers: SoilLayer[]
   activeLayerIndex: number | null
   onLayerSelect: (index: number | null) => void
+  unitProfiles?: SoilProfile[]
+  activeProfileIndex?: number
 }
 
 /** Unified depth horizon card combining horizon measurements, snapshot KPIs, and depth profile chart. */
@@ -931,9 +1011,28 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
   layers,
   activeLayerIndex,
   onLayerSelect,
+  unitProfiles,
+  activeProfileIndex = 0,
 }) => {
   const depthUnits = useGlobalStore((s) => s.depthUnits)
   const [horizonView, setHorizonView] = useState<'table' | 'chart'>('table')
+
+  const weightedIntervals = useMemo(() => {
+    if (!layers || layers.length === 0) return []
+    return [30, 100]
+      .map((maxCm) => computeWeightedIntervalSummary(layers, maxCm))
+      .filter((s) => s.ph !== null || s.oc !== null || s.clay !== null || s.cec !== null)
+  }, [layers])
+
+  const gridTemplateColumns = useMemo(() => {
+    if (!layers || layers.length === 0) return '1fr'
+    return layers
+      .map((l) => {
+        const span = Math.max(10, l.bottom_depth_cm - l.top_depth_cm)
+        return `${Math.min(1.8, Math.max(1, span / 20)).toFixed(2)}fr`
+      })
+      .join(' ')
+  }, [layers])
 
   if (!layers || layers.length === 0) {
     return (
@@ -946,9 +1045,6 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
   const selectedLayer = activeLayerIndex !== null ? layers[activeLayerIndex] : null
   const terminalDepthCm = layers[layers.length - 1].bottom_depth_cm
   const isShallowProfile = terminalDepthCm < 200
-  const quickPh = selectedLayer?.measurements?.chemical?.ph
-  const quickOc = selectedLayer?.measurements?.chemical?.organic_carbon
-  const quickAwc = selectedLayer?.measurements?.hydraulic?.available_water_capacity
 
   return (
     <CollapsibleSection title="Depth Horizons" sessionKey="gse_collapse_layers">
@@ -985,10 +1081,10 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
           </button>
         </div>
 
-        {/* Single-Row Unified 7-Horizon Bar (D1–D7) + Selected Interval Caption */}
+        {/* Single-Row Proportional Horizon Bar (D1–D7) + Selected Interval Caption */}
         <div className="flex flex-col gap-1.5 w-full">
           <div
-            style={{ gridTemplateColumns: `repeat(${Math.max(1, layers.length)}, minmax(0, 1fr))` }}
+            style={{ gridTemplateColumns }}
             className="grid gap-1 bg-theme-btn-bg p-1 rounded-xl border border-theme-border w-full"
           >
             {layers.map((layer: SoilLayer, idx: number) => {
@@ -1022,12 +1118,37 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
               <span className="font-semibold uppercase tracking-wider text-[10px]">
                 Selected Horizon (D{(activeLayerIndex ?? 0) + 1})
               </span>
-              <span className="font-bold text-theme-text">
+              <span className="font-bold text-theme-text tabular-nums">
                 {formatDepthInterval(selectedLayer.top_depth_cm, selectedLayer.bottom_depth_cm, depthUnits)}
               </span>
             </div>
           )}
         </div>
+
+        {weightedIntervals.length > 0 && (
+          <div className="grid grid-cols-1 gap-1 px-2.5 py-2 rounded-xl bg-theme-btn-bg/45 border border-theme-border-sec text-[11px] tabular-nums">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">
+              <span>Thickness-Weighted Intervals</span>
+              <span className="font-mono font-normal">Topsoil &amp; Root Zone</span>
+            </div>
+            {weightedIntervals.map((summary) => (
+              <div
+                key={summary.maxDepthCm}
+                className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono text-[10.5px]"
+              >
+                <span className="font-bold text-teal-800 dark:text-teal-300">
+                  {formatDepthInterval(0, summary.maxDepthCm, depthUnits)}
+                </span>
+                <span className="text-theme-text-sec flex flex-wrap gap-x-2">
+                  {summary.ph !== null && <span>pH {summary.ph.toFixed(1)}</span>}
+                  {summary.oc !== null && <span>OC {summary.oc.toFixed(1)}%</span>}
+                  {summary.clay !== null && <span>Clay {summary.clay.toFixed(0)}%</span>}
+                  {summary.cec !== null && <span>CEC {summary.cec.toFixed(0)}</span>}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {isShallowProfile && (
           <div className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-300 text-[11px] font-semibold text-center">
@@ -1048,6 +1169,8 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
             layers={layers}
             activeLayerIndex={activeLayerIndex}
             onLayerSelect={(idx) => onLayerSelect(idx)}
+            unitProfiles={unitProfiles}
+            activeProfileIndex={activeProfileIndex}
           />
         ) : (
           <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
