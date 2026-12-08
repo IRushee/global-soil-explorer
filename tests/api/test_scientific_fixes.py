@@ -27,7 +27,10 @@ from backend.domain.value_objects.study_area import BoundingBoxStudyArea
 from backend.processing.tile_generator import (
     TILE_EXTENT,
     TileGenerator,
+    _build_slab_ring_index,
     _encode_mvt_tile,
+    _point_in_ring,
+    _point_in_slab_index,
     _tile_grid_size,
     _trace_grid_polygons,
 )
@@ -680,3 +683,35 @@ def test_native_grid_tracer_nested_holes_and_overview_256(tmp_path: Path) -> Non
     )
     assert len(pinch_decoded["soil"]["features"]) == 1
     assert tmp_path.exists()
+
+
+def test_slab_dp_ring_index_matches_ray_casting_with_multi_holes() -> None:
+    """Verify DP scanline slab binary search matches _point_in_ring on complex grid."""
+    n = 16
+    step = TILE_EXTENT // n
+    grid = [-1] * (n * n)
+    # Build U-shaped concave outer ring + 4 separate holes (>=32 verts, >=4 holes)
+    for r in range(1, 15):
+        for c in range(1, 15):
+            if r < 4 and 6 <= c <= 9:
+                continue
+            grid[r * n + c] = 1
+    for r, c in ((5, 3), (5, 11), (11, 3), (11, 11)):
+        grid[r * n + c] = -1
+    # Separate smaller box so multiple exteriors trigger _assign_holes_to_exteriors
+    grid[2 * n + 7] = 1
+
+    polys = _trace_grid_polygons(grid, n, n, step)
+    assert len(polys[1]) == 2  # large outer w/ 4 holes + small island box
+    large_poly = max(polys[1], key=len)
+    assert len(large_poly) == 5  # 1 exterior + 4 holes
+
+    outer = large_poly[0]
+    slab_idx = _build_slab_ring_index(outer)
+    for r in range(n):
+        for c in range(n):
+            px = (c + 0.5) * step
+            py = (r + 0.5) * step
+            assert _point_in_slab_index(px, py, slab_idx) == _point_in_ring(
+                px, py, outer
+            )

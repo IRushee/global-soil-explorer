@@ -11,6 +11,7 @@ import sqlite3
 import struct
 import sys
 import threading
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from functools import lru_cache
@@ -77,8 +78,11 @@ _MID_ZOOM_128_MAX = 4
 _STENCIL_MIN_LAND_VOTES = 3
 _OVERVIEW_512_MAX_ZOOM = 3
 _OVERVIEW_512_SIZE = 512
-_OVERVIEW_QUANT_MAX_ZOOM = 2
+_OVERVIEW_QUANT_MAX_ZOOM = 3
 _OVERVIEW_DENSE_SMU_THRESHOLD = 64
+_UNIT_SQUARE_LEN = 4
+_SLAB_RING_MIN_VERTS = 32
+_SLAB_MIN_HOLES = 4
 _MVT_CMD_MOVETO_ONE = 9
 _MVT_CMD_CLOSEPATH = 15
 _PROTO_UINT32_MASK = 0xFFFFFFFF
@@ -185,6 +189,37 @@ _VERTEX_SHIFT = 10
 _VERTEX_MASK = (1 << _VERTEX_SHIFT) - 1
 
 
+def _measure_unit_square(
+    pts_packed: list[int],
+    cell_step: int,
+) -> tuple[int, int, int, int, int, list[tuple[int, int]]] | None:
+    """Measure a 4-vertex orthogonal unit square in O(1)."""
+    mask = _VERTEX_MASK
+    shift = _VERTEX_SHIFT
+    p0, p1, p2, p3 = pts_packed
+    x0 = (p0 & mask) * cell_step
+    y0 = (p0 >> shift) * cell_step
+    x1 = (p1 & mask) * cell_step
+    y1 = (p1 >> shift) * cell_step
+    x2 = (p2 & mask) * cell_step
+    y2 = (p2 >> shift) * cell_step
+    x3 = (p3 & mask) * cell_step
+    y3 = (p3 >> shift) * cell_step
+    area2 = (
+        x0 * y1 - x1 * y0
+        + x1 * y2 - x2 * y1
+        + x2 * y3 - x3 * y2
+        + x3 * y0 - x0 * y3
+    )
+    if area2 == 0:
+        return None
+    minx = x0 if x0 < x2 else x2
+    maxx = x2 if x0 < x2 else x0
+    miny = y0 if y0 < y2 else y2
+    maxy = y2 if y0 < y2 else y0
+    return area2, minx, miny, maxx, maxy, [(x0, y0), (x1, y1), (x2, y2), (x3, y3)]
+
+
 def _compress_and_measure_simple(
     pts_packed: list[int],
     cell_step: int,
@@ -193,6 +228,8 @@ def _compress_and_measure_simple(
     n = len(pts_packed)
     if n < _MIN_LOOP_LEN:
         return None
+    if n == _UNIT_SQUARE_LEN:
+        return _measure_unit_square(pts_packed, cell_step)
     mask = _VERTEX_MASK
     shift = _VERTEX_SHIFT
     prev_packed = pts_packed[-1]
@@ -269,26 +306,32 @@ def _split_and_measure_loop(
     return measured_rings
 
 
-def _extract_raw_loops(adj: dict[int, list[int]]) -> list[tuple[list[int], bool]]:
-    """Trace all closed cycles from packed directed boundary adjacency lists."""
+def _extract_raw_loops(
+    adj: dict[int, int | list[int]],
+) -> list[tuple[list[int], bool]]:
+    """Trace all closed cycles from compact vertex->target adjacency maps."""
     raw_loops: list[tuple[list[int], bool]] = []
     mask = _VERTEX_MASK
     shift = _VERTEX_SHIFT
     while adj:
-        u0 = next(iter(adj))
-        cands0 = adj[u0]
-        v0 = cands0.pop()
-        has_branch = bool(cands0)
-        if not has_branch:
-            del adj[u0]
+        u0, val0 = adj.popitem()
+        if isinstance(val0, int):
+            v0 = val0
+            has_branch = False
+        else:
+            v0 = val0.pop()
+            has_branch = True
+            if len(val0) == 1:
+                adj[u0] = val0[0]
+            elif val0:
+                adj[u0] = val0
         raw = [u0]
         prev, cur = u0, v0
         while cur != u0:
             raw.append(cur)
-            cands = adj[cur]
-            if len(cands) == 1:
-                nxt = cands.pop()
-                del adj[cur]
+            entry = adj.pop(cur)
+            if isinstance(entry, int):
+                nxt = entry
             else:
                 has_branch = True
                 cx = cur & mask
@@ -296,20 +339,110 @@ def _extract_raw_loops(adj: dict[int, list[int]]) -> list[tuple[list[int], bool]
                 dx = cx - (prev & mask)
                 dy = cy - (prev >> shift)
                 pref = ((cy + dx) << shift) | (cx - dy)
-                if pref in cands:
-                    cands.remove(pref)
+                if pref in entry:
+                    entry.remove(pref)
                     nxt = pref
                 else:
-                    nxt = cands.pop()
-                if not cands:
-                    del adj[cur]
+                    nxt = entry.pop()
+                if len(entry) == 1:
+                    adj[cur] = entry[0]
+                elif entry:
+                    adj[cur] = entry
             prev, cur = cur, nxt
         raw_loops.append((raw, has_branch))
     return raw_loops
 
 
+def _build_slab_ring_index(
+    ring: list[tuple[int, int]],
+) -> tuple[list[int], list[list[int]]]:
+    """Build sweep-line DP horizontal slab crossings for O(log V) point checks."""
+    ys = sorted({pt[1] for pt in ring})
+    n_slabs = len(ys) - 1
+    if n_slabs <= 0:
+        return ys, []
+    adds: list[list[int]] = [[] for _ in range(n_slabs + 1)]
+    rems: list[list[int]] = [[] for _ in range(n_slabs + 1)]
+    x0, y0 = ring[-1]
+    for x1, y1 in ring:
+        if x0 == x1 and y0 != y1:
+            y_lo, y_hi = (y0, y1) if y0 < y1 else (y1, y0)
+            adds[bisect_left(ys, y_lo)].append(x0)
+            rems[bisect_left(ys, y_hi)].append(x0)
+        x0, y0 = x1, y1
+
+    active: dict[int, int] = {}
+    slabs: list[list[int]] = []
+    for k in range(n_slabs):
+        for x in adds[k]:
+            active[x] = active.get(x, 0) + 1
+        for x in rems[k]:
+            cnt = active[x] - 1
+            if cnt > 0:
+                active[x] = cnt
+            else:
+                del active[x]
+        slabs.append(sorted(x for x, cnt in active.items() for _ in range(cnt)))
+    return ys, slabs
+
+
+def _point_in_slab_index(
+    px: float,
+    py: float,
+    slab_idx: tuple[list[int], list[list[int]]],
+) -> bool:
+    """Query ring containment via binary search over DP horizontal slab crossings."""
+    ys, slabs = slab_idx
+    s_idx = bisect_right(ys, py) - 1
+    if s_idx < 0 or s_idx >= len(slabs):
+        return False
+    return bool(bisect_right(slabs[s_idx], px) & 1)
+
+
+def _assign_holes_to_exteriors(
+    exteriors: list[tuple[int, int, int, int, int, list[tuple[int, int]]]],
+    holes: list[tuple[int, int, int, int, int, list[tuple[int, int]]]],
+    cell_step: int,
+) -> list[list[list[tuple[int, int]]]]:
+    """Assign each hole ring to its smallest enclosing exterior via binary search."""
+    exteriors.sort(key=lambda item: item[0])
+    ext_areas = [ext[0] for ext in exteriors]
+    polygons: list[list[list[tuple[int, int]]]] = [[ext[5]] for ext in exteriors]
+    half_cell = 0.5 * cell_step
+    use_slabs = len(holes) >= _SLAB_MIN_HOLES
+    slab_cache: dict[int, tuple[list[int], list[list[int]]]] = {}
+    n_ext = len(exteriors)
+
+    for h_area2, h_minx, h_miny, h_maxx, h_maxy, h_ring in holes:
+        tl_x, tl_y = min(h_ring, key=lambda pt: (pt[1], pt[0]))
+        probe_x = tl_x + half_cell
+        probe_y = tl_y + half_cell
+        start_idx = bisect_right(ext_areas, h_area2)
+        for idx in range(start_idx, n_ext):
+            _, e_minx, e_miny, e_maxx, e_maxy, e_ring = exteriors[idx]
+            if not (
+                e_minx <= h_minx
+                and e_miny <= h_miny
+                and e_maxx >= h_maxx
+                and e_maxy >= h_maxy
+            ):
+                continue
+            if use_slabs and len(e_ring) >= _SLAB_RING_MIN_VERTS:
+                slab_idx = slab_cache.get(idx)
+                if slab_idx is None:
+                    slab_idx = _build_slab_ring_index(e_ring)
+                    slab_cache[idx] = slab_idx
+                inside = _point_in_slab_index(probe_x, probe_y, slab_idx)
+            else:
+                inside = _point_in_ring(probe_x, probe_y, e_ring)
+            if inside:
+                polygons[idx].append(h_ring)
+                break
+    return polygons
+
+
 def _trace_group_polygons(
-    adj: dict[int, list[int]],
+    adj: dict[int, int | list[int]],
     cell_step: int,
 ) -> list[list[list[tuple[int, int]]]]:
     """Trace directed grid edges into valid OGC polygons `[exterior, *holes]`."""
@@ -331,30 +464,7 @@ def _trace_group_polygons(
         return [[ext[5]] for ext in exteriors]
     if len(exteriors) == 1:
         return [[exteriors[0][5], *(h[5] for h in holes)]]
-
-    exteriors.sort(key=lambda item: item[0])
-    polygons: list[list[list[tuple[int, int]]]] = [[ext[5]] for ext in exteriors]
-    half_cell = 0.5 * cell_step
-    min_h_area2 = min(h[0] for h in holes)
-    candidates = [
-        (idx, ext) for idx, ext in enumerate(exteriors) if ext[0] > min_h_area2
-    ]
-    for h_area2, h_minx, h_miny, h_maxx, h_maxy, h_ring in holes:
-        tl_x, tl_y = min(h_ring, key=lambda pt: (pt[1], pt[0]))
-        probe_x = tl_x + half_cell
-        probe_y = tl_y + half_cell
-        for idx, (e_area2, e_minx, e_miny, e_maxx, e_maxy, e_ring) in candidates:
-            if (
-                e_area2 > h_area2
-                and e_minx <= h_minx
-                and e_miny <= h_miny
-                and e_maxx >= h_maxx
-                and e_maxy >= h_maxy
-                and _point_in_ring(probe_x, probe_y, e_ring)
-            ):
-                polygons[idx].append(h_ring)
-                break
-    return polygons
+    return _assign_holes_to_exteriors(exteriors, holes, cell_step)
 
 
 def _trace_grid_polygons(
@@ -368,7 +478,7 @@ def _trace_grid_polygons(
     padded = np.full((n_rows + 2, n_cols + 2), -1, dtype=np.int32)
     padded[1:-1, 1:-1] = cgrid
     valid = cgrid >= 0
-    adjs: dict[int, dict[int, list[int]]] = {}
+    adjs: dict[int, dict[int, int | list[int]]] = {}
 
     edge_specs = (
         (valid & (padded[:-2, 1:-1] != cgrid), 0, 0, 0, 1),
@@ -386,13 +496,15 @@ def _trace_grid_polygons(
         for g_val, u_val, v_val in zip(gs.tolist(), u_vals.tolist(), v_vals.tolist()):
             adj = adjs.get(g_val)
             if adj is None:
-                adjs[g_val] = {u_val: [v_val]}
+                adjs[g_val] = {u_val: v_val}
             else:
-                lst = adj.get(u_val)
-                if lst is None:
-                    adj[u_val] = [v_val]
+                existing = adj.get(u_val)
+                if existing is None:
+                    adj[u_val] = v_val
+                elif isinstance(existing, int):
+                    adj[u_val] = [existing, v_val]
                 else:
-                    lst.append(v_val)
+                    existing.append(v_val)
 
     result: dict[int, list[list[list[tuple[int, int]]]]] = {}
     for gid, adj in adjs.items():

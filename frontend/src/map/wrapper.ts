@@ -707,9 +707,9 @@ export class MapLibreRenderer implements MapRenderer {
         renderWorldCopies: isGlobal && this.projection !== 'globe',
         attributionControl: { compact: true },
         maxTileCacheSize: 2048,
-        fadeDuration: 120,
+        fadeDuration: 0,
         refreshExpiredTiles: false,
-        cancelPendingTileRequestsWhileZooming: true,
+        cancelPendingTileRequestsWhileZooming: false,
         crossSourceCollisions: false,
         trackResize: true,
       })
@@ -834,7 +834,7 @@ export class MapLibreRenderer implements MapRenderer {
             },
             paint: {
               'fill-opacity': layer.opacity,
-              'fill-opacity-transition': { duration: 200, delay: 0 },
+              'fill-opacity-transition': { duration: 0, delay: 0 },
               'fill-color': fillColor,
               'fill-antialias': false
             }

@@ -26,6 +26,7 @@ _CACHE_CONTROL = (
 
 _TILE_CACHE_LOCK = threading.Lock()
 _LAYER_CACHE_LOCK = threading.Lock()
+_INFLIGHT_TILE_EVENTS: dict[tuple[int, str], threading.Event] = {}
 _TILE_MEMORY_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
 _EMPTY_COORDS_FALLBACK: OrderedDict[tuple[int, int, int], None] = OrderedDict()
 _GENERATOR_CACHES: WeakKeyDictionary[
@@ -99,52 +100,75 @@ def _render_and_cache_tile(  # noqa: PLR0913
     cache_key: str,
 ) -> tuple[bytes, str]:
     """Load layer mapping, render MVT tile, and populate tile or empty-coord cache."""
-    store_key = f"{layer_id}_{norm_horizon}"
-    layer_cache = _get_or_load_layer_cache(
-        tile_generator, tile_caches, store_key, layer_id, norm_horizon
-    )
+    inflight_key = (id(tile_generator), cache_key)
+    while True:
+        with _TILE_CACHE_LOCK:
+            tile_cache, empty_coords = _get_generator_caches(tile_generator)
+            if (z, x, y) in empty_coords:
+                return _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
+            cached_entry = tile_cache.get(cache_key)
+            if cached_entry is not None:
+                tile_cache.move_to_end(cache_key)
+                return cached_entry
+            wait_event = _INFLIGHT_TILE_EVENTS.get(inflight_key)
+            if wait_event is None:
+                owner_event = threading.Event()
+                _INFLIGHT_TILE_EVENTS[inflight_key] = owner_event
+                break
+        wait_event.wait(timeout=15.0)
 
     try:
-        tile_mvt: bytes = tile_generator.generate_tile(
-            z, x, y, {layer_id: layer_cache}
-        )
-    except Exception as e:
-        logger.error(
-            "Failed to render vector tile (%s, %s, %s): %s",
-            z,
-            x,
-            y,
-            e,
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=500, detail="Internal server error rendering vector tile."
+        store_key = f"{layer_id}_{norm_horizon}"
+        layer_cache = _get_or_load_layer_cache(
+            tile_generator, tile_caches, store_key, layer_id, norm_horizon
         )
 
-    if tile_mvt == _EMPTY_TILE_BYTES:
-        has_land = bool(
-            getattr(tile_generator, "tile_has_land", lambda *_: False)(z, x, y)
-        )
-        if not has_land:
-            empty_coord = (z, x, y)
-            with _TILE_CACHE_LOCK:
-                _, empty_coords = _get_generator_caches(tile_generator)
-                empty_coords[empty_coord] = None
-                empty_coords.move_to_end(empty_coord)
-                while len(empty_coords) > _MAX_EMPTY_COORDS_SIZE:
-                    empty_coords.popitem(last=False)
-            return _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
-        etag = _EMPTY_TILE_ETAG
-    else:
-        etag = f'"v2_{hashlib.md5(tile_mvt).hexdigest()}"'
+        try:
+            tile_mvt: bytes = tile_generator.generate_tile(
+                z, x, y, {layer_id: layer_cache}
+            )
+        except Exception as e:
+            logger.error(
+                "Failed to render vector tile (%s, %s, %s): %s",
+                z,
+                x,
+                y,
+                e,
+                exc_info=True,
+            )
+            raise HTTPException(
+                status_code=500, detail="Internal server error rendering vector tile."
+            )
 
-    with _TILE_CACHE_LOCK:
-        tile_cache, _ = _get_generator_caches(tile_generator)
-        tile_cache[cache_key] = (tile_mvt, etag)
-        tile_cache.move_to_end(cache_key)
-        while len(tile_cache) > _MAX_TILE_CACHE_SIZE:
-            tile_cache.popitem(last=False)
-    return tile_mvt, etag
+        if tile_mvt == _EMPTY_TILE_BYTES:
+            has_land = bool(
+                getattr(tile_generator, "tile_has_land", lambda *_: False)(z, x, y)
+            )
+            if not has_land:
+                empty_coord = (z, x, y)
+                with _TILE_CACHE_LOCK:
+                    _, empty_coords = _get_generator_caches(tile_generator)
+                    empty_coords[empty_coord] = None
+                    empty_coords.move_to_end(empty_coord)
+                    while len(empty_coords) > _MAX_EMPTY_COORDS_SIZE:
+                        empty_coords.popitem(last=False)
+                return _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
+            etag = _EMPTY_TILE_ETAG
+        else:
+            etag = f'"v2_{hashlib.md5(tile_mvt).hexdigest()}"'
+
+        with _TILE_CACHE_LOCK:
+            tile_cache, _ = _get_generator_caches(tile_generator)
+            tile_cache[cache_key] = (tile_mvt, etag)
+            tile_cache.move_to_end(cache_key)
+            while len(tile_cache) > _MAX_TILE_CACHE_SIZE:
+                tile_cache.popitem(last=False)
+        return tile_mvt, etag
+    finally:
+        with _TILE_CACHE_LOCK:
+            done_event = _INFLIGHT_TILE_EVENTS.pop(inflight_key, None)
+            if done_event is not None:
+                done_event.set()
 
 
 @router.get("/tiles/{layer_id}/{z}/{x}/{y}.mvt")
