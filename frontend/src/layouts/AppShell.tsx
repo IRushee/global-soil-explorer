@@ -2537,22 +2537,15 @@ export const AppShell: React.FC = () => {
           </div>
         </nav>
 
-        {/* Unified Bottom-Right Map Dock: Active Legend + Streamlined View & Camera Stack */}
+        {/* Top-Right Streamlined View & Camera Toolbar */}
         <div
-          className={`absolute bottom-14 right-3 md:right-4 z-20 ${
+          className={`absolute top-[60px] md:top-4 right-3 md:right-4 z-20 ${
             isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
-          } items-end gap-2.5 pointer-events-none ${
+          } items-start pointer-events-none ${
             isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
           style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
         >
-          <FloatingLayerLegend
-            embeddedInDock={true}
-            hideCollapsedPill={activeTab === 'data'}
-            onOpenLayers={handleOpenLayersFromLegend}
-            hiddenOnMobile={infoPanelOpen || sidebarOpen}
-          />
-
           <div
             ref={basemapContainerRef}
             role="group"
@@ -2653,7 +2646,7 @@ export const AppShell: React.FC = () => {
               <div
                 role="menu"
                 aria-label="Available Basemaps"
-                className="absolute right-11 bottom-0 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
+                className="absolute right-11 top-0 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
               >
                 <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
                   Basemap
@@ -2718,6 +2711,23 @@ export const AppShell: React.FC = () => {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Bottom-Right Floating Layer Legend Anchor */}
+        <div
+          className={`absolute bottom-10 right-3 md:right-4 z-20 ${
+            isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
+          } items-end pointer-events-none ${
+            isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
+          }`}
+          style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
+        >
+          <FloatingLayerLegend
+            embeddedInDock={true}
+            hideCollapsedPill={activeTab === 'data'}
+            onOpenLayers={handleOpenLayersFromLegend}
+            hiddenOnMobile={infoPanelOpen || sidebarOpen}
+          />
         </div>
 
         {/* Persistent edge tab toggle (hidden on mobile while left sheet spans full width) */}
