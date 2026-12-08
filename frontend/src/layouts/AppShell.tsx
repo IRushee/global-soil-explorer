@@ -2542,66 +2542,123 @@ export const AppShell: React.FC = () => {
           </div>
         </nav>
 
-        {/* Top-Right View Mode Pill (Basemap + 3D Globe) */}
+        {/* Unified Bottom-Right Map Dock: Active Legend + Streamlined View & Camera Stack */}
         <div
-          className={`absolute top-[60px] md:top-4 right-3 md:right-4 z-20 ${
+          className={`absolute bottom-14 right-3 md:right-4 z-20 ${
             isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
-          } items-center pointer-events-auto ${
+          } items-end gap-2.5 pointer-events-none ${
             isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
           style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
         >
+          <FloatingLayerLegend
+            embeddedInDock={true}
+            hideCollapsedPill={activeTab === 'data'}
+            onOpenLayers={handleOpenLayersFromLegend}
+            hiddenOnMobile={infoPanelOpen || sidebarOpen}
+          />
+
           <div
             ref={basemapContainerRef}
-            className="relative flex items-center bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium divide-x divide-theme-border-sec select-none"
+            role="group"
+            aria-label="Map View and Navigation Controls"
+            className="relative pointer-events-auto flex flex-col bg-theme-panel backdrop-blur-sm border border-theme-border rounded-2xl shadow-premium select-none shrink-0 w-9"
           >
-            <button
-              type="button"
-              onClick={() => setIsBasemapGalleryOpen((prev) => !prev)}
-              aria-label="Basemap Gallery"
-              aria-expanded={isBasemapGalleryOpen}
-              className={`h-9 w-9 md:h-10 md:w-10 rounded-l-xl hover:bg-theme-btn-bg text-stone-900 dark:text-teal-400 transition-colors cursor-pointer flex items-center justify-center ${
-                isBasemapGalleryOpen ? 'bg-stone-200 dark:bg-teal-500/15' : ''
-              }`}
-              title="Basemap Gallery & Labels"
-            >
-              <MapIcon className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
+            {/* View Mode Group: Basemap + 3D Projection */}
+            <div className="flex flex-col divide-y divide-theme-border-sec overflow-hidden rounded-t-2xl">
+              <button
+                type="button"
+                onClick={() => setIsBasemapGalleryOpen((prev) => !prev)}
+                aria-label="Basemap Gallery"
+                aria-expanded={isBasemapGalleryOpen}
+                className={`h-9 w-full hover:bg-theme-btn-bg text-stone-900 dark:text-teal-400 transition-colors cursor-pointer flex items-center justify-center ${
+                  isBasemapGalleryOpen ? 'bg-stone-200 dark:bg-teal-500/15' : ''
+                }`}
+                title="Basemap Gallery & Labels"
+              >
+                <MapIcon className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const nextProj = mapProjection === 'globe' ? 'mercator' : 'globe'
-                setMapProjection(nextProj)
-                scientificRenderingEngine.setProjection(nextProj)
-                showToast(
-                  nextProj === 'globe' ? 'Switched to 3D Globe (WGS84)' : 'Switched to Mercator (EPSG:3857)',
-                  'info'
-                )
-              }}
-              aria-label={
-                mapProjection === 'globe'
-                  ? 'Switch to Flat Mercator (EPSG:3857)'
-                  : 'Switch to 3D Globe (WGS84)'
-              }
-              aria-pressed={mapProjection === 'globe'}
-              className={`h-9 w-9 md:h-10 md:w-10 rounded-r-xl hover:bg-theme-btn-bg text-stone-900 dark:text-theme-text transition-colors cursor-pointer flex items-center justify-center ${
-                mapProjection === 'globe' ? 'bg-stone-200 dark:bg-teal-500/15 dark:text-teal-300' : ''
-              }`}
-              title={
-                mapProjection === 'globe'
-                  ? 'Projection: 3D Globe (Click for Flat EPSG:3857)'
-                  : 'Projection: EPSG:3857 (Click for 3D Globe)'
-              }
-            >
-              <Globe className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextProj = mapProjection === 'globe' ? 'mercator' : 'globe'
+                  setMapProjection(nextProj)
+                  scientificRenderingEngine.setProjection(nextProj)
+                  showToast(
+                    nextProj === 'globe' ? 'Switched to 3D Globe (WGS84)' : 'Switched to Mercator (EPSG:3857)',
+                    'info'
+                  )
+                }}
+                aria-label={
+                  mapProjection === 'globe'
+                    ? 'Switch to Flat Mercator (EPSG:3857)'
+                    : 'Switch to 3D Globe (WGS84)'
+                }
+                aria-pressed={mapProjection === 'globe'}
+                className={`h-9 w-full hover:bg-theme-btn-bg text-stone-900 dark:text-theme-text transition-colors cursor-pointer flex items-center justify-center ${
+                  mapProjection === 'globe' ? 'bg-stone-200 dark:bg-teal-500/15 dark:text-teal-300' : ''
+                }`}
+                title={
+                  mapProjection === 'globe'
+                    ? 'Projection: 3D Globe (Click for Flat EPSG:3857)'
+                    : 'Projection: EPSG:3857 (Click for 3D Globe)'
+                }
+              >
+                <Globe className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
+            </div>
+
+            <div className="h-px bg-theme-border w-full shrink-0" />
+
+            {/* Camera Navigation Group: Zoom In, Zoom Out, Home, Locate */}
+            <div className="flex flex-col divide-y divide-theme-border-sec overflow-hidden rounded-b-2xl">
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                aria-label="Zoom In"
+                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                title="Zoom In (+)"
+              >
+                <Plus className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                aria-label="Zoom Out"
+                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                title="Zoom Out (-)"
+              >
+                <Minus className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleHomeReset}
+                aria-label="Reset Map View"
+                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                title="Home Reset"
+              >
+                <Home className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                aria-label="Locate My Position"
+                className="h-9 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
+                title="Inspect My Location"
+              >
+                <LocateFixed className="w-4 h-4 stroke-[2] dark:stroke-[1.75]" />
+              </button>
+            </div>
 
             {isBasemapGalleryOpen && (
               <div
                 role="menu"
                 aria-label="Available Basemaps"
-                className="absolute right-0 top-12 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
+                className="absolute right-11 bottom-0 w-44 bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium p-1.5 z-30 flex flex-col gap-1 animate-fade-in select-none"
               >
                 <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-theme-text-muted">
                   Basemap
@@ -2665,69 +2722,6 @@ export const AppShell: React.FC = () => {
                 </button>
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Bottom-Right Unified Anchor Dock: Active Legend + Camera Navigation Segmented Control */}
-        <div
-          className={`absolute bottom-14 right-3 md:right-4 z-20 ${
-            isMobile && (infoPanelOpen || sidebarOpen) ? 'hidden' : 'flex'
-          } items-end gap-2.5 pointer-events-none ${
-            isResizingRight ? '' : 'transition-[right,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
-          }`}
-          style={!isMobile && infoPanelOpen ? { right: `${effectiveRightWidth + 24}px` } : undefined}
-        >
-          <FloatingLayerLegend
-            embeddedInDock={true}
-            hideCollapsedPill={activeTab === 'data'}
-            onOpenLayers={handleOpenLayersFromLegend}
-            hiddenOnMobile={infoPanelOpen || sidebarOpen}
-          />
-
-          <div
-            role="group"
-            aria-label="Map Camera Controls"
-            className="pointer-events-auto flex flex-col bg-theme-panel backdrop-blur-sm border border-theme-border rounded-xl shadow-premium divide-y divide-theme-border-sec overflow-hidden w-9 md:w-10 select-none shrink-0"
-          >
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              aria-label="Zoom In"
-              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
-              title="Zoom In (+)"
-            >
-              <Plus className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              aria-label="Zoom Out"
-              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
-              title="Zoom Out (-)"
-            >
-              <Minus className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleHomeReset}
-              aria-label="Reset Map View"
-              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
-              title="Home Reset"
-            >
-              <Home className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLocateMe}
-              aria-label="Locate My Position"
-              className="h-9 md:h-10 w-full hover:bg-theme-btn-bg text-stone-900 hover:text-stone-950 dark:text-theme-text dark:hover:text-teal-300 transition-colors cursor-pointer flex items-center justify-center"
-              title="Inspect My Location"
-            >
-              <LocateFixed className="w-4.5 h-4.5 stroke-[2] dark:stroke-[1.75]" />
-            </button>
           </div>
         </div>
 
