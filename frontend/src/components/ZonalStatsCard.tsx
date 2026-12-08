@@ -44,10 +44,9 @@ interface ZonalStatsResult {
  * Computes and displays regional zonal soil statistics via POST /study-area/zonal-statistics.
  */
 export const ZonalStatsCard: React.FC = React.memo(() => {
-  const { activeStudyAreaId, activeStudyAreaName, activeDepthHorizon } = useGlobalStore(
+  const { activeStudyAreaId, activeDepthHorizon } = useGlobalStore(
     useShallow((s) => ({
       activeStudyAreaId: s.activeStudyArea.id,
-      activeStudyAreaName: s.activeStudyArea.name,
       activeDepthHorizon: s.activeDepthHorizon,
     }))
   )
@@ -77,7 +76,7 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
       )
       setResult(response.data?.data ?? null)
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to compute regional zonal statistics.')
+      setErrorMsg(err?.message || 'Failed to compute zonal statistics.')
     } finally {
       setIsLoading(false)
     }
@@ -89,20 +88,20 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
   }
 
   return (
-    <div className="flex flex-col gap-2.5 p-3 rounded-xl border border-theme-border bg-theme-card text-[13px] font-sans">
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-theme-border/40 pb-1.5">
-        <span className="flex items-center gap-1.5 font-bold text-theme-text uppercase tracking-wider text-[11.5px] min-w-0">
-          <BarChart3 className="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0" />
-          <span className="leading-tight">Zonal Statistics</span>
+    <div className="flex flex-col gap-2.5 text-[13px] font-sans">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="flex items-center gap-1.5 font-extrabold text-theme-text-muted uppercase tracking-wider text-[11px] min-w-0">
+          <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+          <span className="leading-tight">Global Zonal Stats</span>
         </span>
-        <span className="text-[10.5px] font-mono font-bold text-theme-text-muted whitespace-nowrap shrink-0" title={activeStudyAreaName}>
+        <span className="text-[10.5px] font-mono font-bold text-theme-text-muted whitespace-nowrap shrink-0">
           {horizon}
         </span>
       </div>
 
       <div className="flex flex-col gap-1">
         <label htmlFor="zonal-property" className="text-[11px] font-semibold text-theme-text-muted">
-          Soil Property ({activeStudyAreaName})
+          Soil Property
         </label>
         <select
           id="zonal-property"
@@ -156,7 +155,7 @@ export const ZonalStatsCard: React.FC = React.memo(() => {
 
           {result.count === 0 ? (
             <p className="text-[12px] italic text-theme-text-muted">
-              No valid soil grid samples found for this region and horizon.
+              No valid soil grid samples found for this horizon.
             </p>
           ) : (
             <>

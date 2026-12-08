@@ -1517,23 +1517,12 @@ export const AppShell: React.FC = () => {
             </p>
           </div>
 
-          {/* One-Click Benchmark Soil Sites & Guided Tour */}
+          {/* Global Reference Soil Sites */}
           <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider flex items-center gap-1.5 min-w-0">
-                <Compass className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
-                <span className="leading-tight">Benchmark Soil Sites</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => void selectCoordinateWithCommand(BENCHMARK_SITES[0].coordinate, BENCHMARK_SITES[0].zoom)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-500/12 border border-teal-600/30 text-[10px] font-bold text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer whitespace-nowrap shrink-0"
-                title={`Start 4-stop global tour at ${BENCHMARK_SITES[0].name}`}
-              >
-                <span>Guided Tour</span>
-                <ChevronRight className="w-3 h-3" aria-hidden="true" />
-              </button>
-            </div>
+            <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400 shrink-0" />
+              <span className="leading-tight">Reference Soil Sites</span>
+            </span>
             <div className="grid grid-cols-1 gap-1.5">
               {BENCHMARK_SITES.map((site) => (
                 <button
@@ -1725,15 +1714,15 @@ export const AppShell: React.FC = () => {
         )
       case 'workspace':
         return (
-          <div className="flex flex-col gap-4 font-sans">
+          <div className="flex flex-col gap-3 font-sans">
             <Suspense fallback={PanelLazyFallback}>
               <BookmarksPanel />
             </Suspense>
 
-            {/* Saved Views Panel */}
-            <div className="border border-theme-border bg-theme-card p-3 rounded-xl flex flex-col gap-2.5 text-[13px]">
-              <div className="flex flex-wrap justify-between items-center gap-1.5 border-b border-theme-border-sec pb-1.5 select-none">
-                <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Saved Views</span>
+            {/* Saved Views */}
+            <div className="flex flex-col gap-2.5 text-[13px]">
+              <div className="flex flex-wrap justify-between items-center gap-1.5 select-none">
+                <span className="font-extrabold text-theme-text-muted uppercase tracking-wider text-[11px]">Saved Views</span>
                 <button
                   type="button"
                   onClick={handleSaveView}
@@ -1779,10 +1768,7 @@ export const AppShell: React.FC = () => {
       case 'settings':
         return (
           <div className="flex flex-col gap-3 text-[13px] text-theme-text-sec font-sans select-none">
-            <div className="flex flex-col gap-2.5 p-3 border border-theme-border bg-theme-card rounded-xl">
-              <span className="font-bold text-theme-text uppercase tracking-wider text-[12px] border-b border-theme-border/40 pb-1">
-                Display Preferences
-              </span>
+            <div className="flex flex-col gap-2.5 pb-3 border-b border-theme-border/40">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="settings-depth-units" className="text-theme-text-muted text-[12px]">
                   Depth Units
@@ -1897,8 +1883,8 @@ export const AppShell: React.FC = () => {
               </div>
             </div>
 
-            <details className="group border border-theme-border bg-theme-card rounded-xl p-3">
-              <summary className="font-bold text-theme-text uppercase tracking-wider text-[12px] flex items-center justify-between cursor-pointer list-none">
+            <details className="group pb-3 border-b border-theme-border/40">
+              <summary className="font-extrabold text-theme-text-muted uppercase tracking-wider text-[11px] flex items-center justify-between cursor-pointer list-none">
                 <span className="flex items-center gap-1.5">
                   <HelpCircle className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2]" />
                   <span>Keyboard Shortcuts</span>
@@ -1939,8 +1925,8 @@ export const AppShell: React.FC = () => {
               </div>
             </details>
 
-            <details className="group border border-theme-border bg-theme-card rounded-xl p-3">
-              <summary className="font-bold text-theme-text uppercase tracking-wider text-[12px] flex items-center justify-between cursor-pointer list-none">
+            <details className="group">
+              <summary className="font-extrabold text-theme-text-muted uppercase tracking-wider text-[11px] flex items-center justify-between cursor-pointer list-none">
                 <span className="flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-stone-900 dark:text-teal-400 stroke-[2] shrink-0" />
                   <span>Policies, History &amp; AI Docs</span>
@@ -2097,31 +2083,9 @@ export const AppShell: React.FC = () => {
 
           {/* Unified Single-Row Panel Header */}
           <div className="px-3 py-2.5 border-b border-theme-border flex items-center bg-theme-btn-bg/15 min-h-12 justify-between select-none rounded-t-2xl shrink-0 gap-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[11.5px] @[315px]:text-[13px] lg:text-[14px] uppercase whitespace-nowrap">
-                Soil Profile
-              </h2>
-              {selectedCoordinate && (() => {
-                const tourIdx = BENCHMARK_SITES.findIndex(
-                  (s) =>
-                    Math.abs(s.coordinate.latitude - selectedCoordinate.latitude) < 0.05 &&
-                    Math.abs(s.coordinate.longitude - selectedCoordinate.longitude) < 0.05
-                )
-                if (tourIdx < 0) return null
-                const nextSite = BENCHMARK_SITES[(tourIdx + 1) % BENCHMARK_SITES.length]
-                return (
-                  <button
-                    type="button"
-                    onClick={() => void selectCoordinateWithCommand(nextSite.coordinate, nextSite.zoom)}
-                    title={`Next Tour Stop: ${nextSite.name} (${nextSite.region})`}
-                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/12 border border-teal-600/30 text-teal-800 dark:text-teal-300 hover:bg-teal-500/20 cursor-pointer whitespace-nowrap"
-                  >
-                    <span>{`Tour ${tourIdx + 1}/${BENCHMARK_SITES.length}`}</span>
-                    <ChevronRight className="w-3 h-3" aria-hidden="true" />
-                  </button>
-                )
-              })()}
-            </div>
+            <h2 className="font-black text-theme-text tracking-normal lg:tracking-wider text-[11.5px] @[315px]:text-[13px] lg:text-[14px] uppercase whitespace-nowrap">
+              Soil Profile
+            </h2>
 
             <div className="print-hide flex items-center gap-1 ml-auto shrink-0">
               {activeObservation && (

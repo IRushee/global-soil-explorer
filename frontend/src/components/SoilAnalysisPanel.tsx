@@ -232,9 +232,9 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
   return (
     <div className="flex flex-col gap-3 select-none font-sans text-[12px]">
       {/* 1. Soil Transect Profiler */}
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 border-b border-theme-border-sec pb-1.5">
-          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-theme-text">
+      <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-theme-text-muted">
             <GitCommitHorizontal className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
             <span>Soil Transect ({activeDepthHorizon})</span>
           </span>
@@ -339,11 +339,11 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
       </div>
 
       {/* 2. Custom AOI Grid Sampler */}
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 border-b border-theme-border-sec pb-1.5">
-          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-theme-text">
+      <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-theme-text-muted">
             <Grid3x3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-            <span>Custom AOI Soil Sampler</span>
+            <span>AOI Soil Sampler</span>
           </span>
           {aoiSummary && (
             <button

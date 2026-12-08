@@ -99,43 +99,13 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
 
   return (
     <div className="flex flex-col gap-3 select-none font-sans text-[12px]">
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text">
-            Draw &amp; Measure
-          </span>
-          {(toolVertices.length > 0 || importedShapes.length > 0) && (
-            <div className="flex items-center gap-1">
-              {toolVertices.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setToolVertices(toolVertices.slice(0, -1))}
-                  aria-label="Undo last vertex"
-                  className="p-1 rounded bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted hover:text-theme-text cursor-pointer"
-                  title="Undo last point"
-                >
-                  <Undo2 className="w-3 h-3" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleClear}
-                aria-label="Clear map geometry"
-                className="p-1 rounded bg-theme-btn-bg border border-theme-btn-border text-theme-text-muted hover:text-theme-text cursor-pointer"
-                title="Clear drawing"
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-        </div>
-
+      <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2">
         <div role="radiogroup" aria-label="Spatial Draw Mode" className="grid grid-cols-1 @[230px]:grid-cols-2 gap-1.5">
           {DRAW_MODES.map((m) => {
             const Icon = m.Icon
             const active = mapToolMode === m.id
             return (
-                <button
+              <button
                 key={m.id}
                 type="button"
                 role="radio"
@@ -154,12 +124,39 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
             )
           })}
         </div>
+
+        {(toolVertices.length > 0 || importedShapes.length > 0) && (
+          <div className="flex items-center justify-end gap-1.5">
+            {toolVertices.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setToolVertices(toolVertices.slice(0, -1))}
+                aria-label="Undo last vertex"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-semibold text-theme-text-muted hover:text-theme-text cursor-pointer"
+                title="Undo last point"
+              >
+                <Undo2 className="w-3 h-3" />
+                <span>Undo</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleClear}
+              aria-label="Clear map geometry"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-btn-bg border border-theme-btn-border text-[11px] font-semibold text-theme-text-muted hover:text-theme-text cursor-pointer"
+              title="Clear drawing"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Live Measurements Card */}
+      {/* Live Measurements */}
       {(distanceKm > 0 || areaSqM > 0) && (
-        <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text border-b border-theme-border-sec pb-1">
+        <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text-muted">
             Geodesic Readout
           </span>
           {distanceKm > 0 && (
@@ -199,8 +196,8 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
 
       {/* Export Drawn Geometry */}
       {activeShapes.length > 0 && (
-        <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text">
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text-muted">
             Export Geometry
           </span>
           <div className="flex flex-wrap gap-1.5">

@@ -185,10 +185,10 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
   return (
     <div className="flex flex-col gap-3 select-none font-sans text-[12px]">
       {/* 1. Vector / GPS CSV Import */}
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
+      <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text">
-            Import Vector / GPS CSV
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-theme-text-muted">
+            Vector / GPS CSV
           </span>
           <div className="flex items-center gap-1 shrink-0">
             {importedShapes.length > 0 && (
@@ -265,10 +265,10 @@ export const DataConnectPanel: React.FC<DataConnectPanelProps> = React.memo(({ o
       </div>
 
       {/* 2. QGIS & API Access */}
-      <div className="p-2.5 rounded-xl border border-theme-border bg-theme-card flex flex-col gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-theme-text border-b border-theme-border-sec pb-1.5">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-theme-text-muted">
           <Code2 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
-          <span>QGIS &amp; REST API Connect</span>
+          <span>QGIS &amp; REST API</span>
         </div>
 
         <div className="flex flex-col @[270px]:flex-row @[270px]:items-center justify-between gap-1.5 text-[11px]">

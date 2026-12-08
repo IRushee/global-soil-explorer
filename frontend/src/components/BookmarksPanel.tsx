@@ -87,11 +87,11 @@ export const BookmarksPanel: React.FC = React.memo(() => {
   }, [selectedCoordinate, bookmarks])
 
   return (
-    <div className="flex flex-col gap-4 font-sans text-[13px]">
+    <div className="flex flex-col gap-3 font-sans text-[13px]">
       {/* Bookmarks Section */}
-      <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
-        <div className="flex flex-wrap justify-between items-center gap-1.5 border-b border-theme-border-sec pb-1.5">
-          <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Saved Bookmarks</span>
+      <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2.5">
+        <div className="flex flex-wrap justify-between items-center gap-1.5">
+          <span className="font-extrabold text-theme-text-muted uppercase tracking-wider text-[11px]">Saved Bookmarks</span>
           {selectedCoordinate && !isCurrentBookmarked && (
             <button
               type="button"
@@ -193,9 +193,9 @@ export const BookmarksPanel: React.FC = React.memo(() => {
       </div>
 
       {/* Recent History Section */}
-      <div className="border border-theme-border bg-theme-card p-4 rounded-xl flex flex-col gap-3">
-        <div className="flex flex-wrap justify-between items-center border-b border-theme-border-sec pb-1.5 gap-1.5">
-          <span className="font-semibold text-theme-text uppercase tracking-wider text-[12px]">Recent Searches</span>
+      <div className="pb-3 border-b border-theme-border/40 flex flex-col gap-2.5">
+        <div className="flex flex-wrap justify-between items-center gap-1.5">
+          <span className="font-extrabold text-theme-text-muted uppercase tracking-wider text-[11px]">Recent Searches</span>
           {history.length > 0 && (
             confirmClearHistory ? (
               <div className="flex items-center gap-1.5 shrink-0">
