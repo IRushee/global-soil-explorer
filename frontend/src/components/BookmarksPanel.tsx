@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { Trash2, Edit, Check, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { useGlobalStore, Bookmark } from '../store'
+import { Bookmark, isSameCoordinate, useGlobalStore } from '../store'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { loadSoilObservationForCoordinate } from '../api/client'
 import { eventBus } from '../utils/eventBus'
@@ -83,9 +83,7 @@ export const BookmarksPanel: React.FC = React.memo(() => {
 
   const isCurrentBookmarked = useMemo(() => {
     if (!selectedCoordinate) return false
-    return (bookmarks as Bookmark[]).some(
-      (b) => b.latitude === selectedCoordinate.latitude && b.longitude === selectedCoordinate.longitude
-    )
+    return (bookmarks as Bookmark[]).some((b) => isSameCoordinate(b, selectedCoordinate))
   }, [selectedCoordinate, bookmarks])
 
   return (

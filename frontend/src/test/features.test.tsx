@@ -4,7 +4,7 @@ import { isChunkLoadError } from '../utils/lazyRetry'
 import { USDA_TEXTURE_ZONES, matchUsdaPolygonId, projectTexturePoint } from '../utils/textureTriangle'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { useGlobalStore } from '../store'
+import { isSameCoordinate, useGlobalStore } from '../store'
 import {
   AcknowledgementsPage,
   ContributionsPage,
@@ -883,5 +883,57 @@ describe('Global Soil Explorer Feature & Layer Upgrades', () => {
     expect(screen.getByText(/80% dominant/i)).toBeInTheDocument()
     expect(screen.getByText(/Thickness-Weighted Intervals/i)).toBeInTheDocument()
     expect(screen.getByText(/minor SMU component/i)).toBeInTheDocument()
+  })
+
+  test('isSameCoordinate handles bookmark tolerance and ZonalStatsCard exposes full HWSD properties', async () => {
+    expect(isSameCoordinate({ latitude: 28.6139, longitude: 77.209 }, { latitude: 28.613904, longitude: 77.209004 })).toBe(true)
+    expect(isSameCoordinate({ latitude: 28.6139, longitude: 77.209 }, { latitude: 28.62, longitude: 77.209 })).toBe(false)
+
+    render(<ZonalStatsCard />)
+    const select = screen.getByLabelText(/Soil Property/i)
+    expect(within(select).getByRole('option', { name: 'Total Nitrogen' })).toBeInTheDocument()
+    expect(within(select).getByRole('option', { name: 'Electrical Conductivity (EC)' })).toBeInTheDocument()
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        data: {
+          study_area_id: 'custom_polygon',
+          property_name: 'ph',
+          depth_layer: 'D1',
+          count: 16,
+          mean: 6.45,
+          min: 5.9,
+          max: 7.1,
+          std_dev: 0.3,
+          dominant_soil_class: 'Luvisols',
+        },
+      },
+    } as any)
+
+    useGlobalStore.setState({
+      mapToolMode: 'measure-area',
+      toolVertices: [
+        { latitude: 10, longitude: 20 },
+        { latitude: 12, longitude: 20 },
+        { latitude: 12, longitude: 22 },
+      ],
+    })
+    render(<SoilAnalysisPanel />)
+    fireEvent.click(screen.getByRole('button', { name: /Analyze Active Polygon/i }))
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Luvisols/i).length).toBeGreaterThan(0)
+    })
+    expect(postSpy).toHaveBeenCalledWith(
+      '/study-area/zonal-statistics',
+      expect.objectContaining({
+        polygon_coordinates: [
+          [10, 20],
+          [12, 20],
+          [12, 22],
+        ],
+      })
+    )
+    postSpy.mockRestore()
   })
 })

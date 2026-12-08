@@ -4,6 +4,18 @@ import type { CsvCoordinateRow, GisShape } from '../utils/gisFormats'
 import { configService } from '../services/config'
 import { studyAreaRegistry } from '../services/studyArea'
 
+export function isSameCoordinate(
+  a?: Coordinate | null,
+  b?: Coordinate | null,
+  toleranceDeg = 1e-5
+): boolean {
+  if (!a || !b) return false
+  return (
+    Math.abs(a.latitude - b.latitude) < toleranceDeg &&
+    Math.abs(a.longitude - b.longitude) < toleranceDeg
+  )
+}
+
 // Slices State Interfaces
 export interface ApplicationSlice {
   isInitialized: boolean
@@ -62,11 +74,9 @@ export interface SelectionSlice {
 export interface LayoutSlice {
   sidebarOpen: boolean
   infoPanelOpen: boolean
-  activePanelTab: 'summary' | 'profiles' | 'charts' | 'export'
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   setInfoPanelOpen: (open: boolean) => void
-  setActivePanelTab: (tab: 'summary' | 'profiles' | 'charts' | 'export') => void
 }
 
 export interface ConfigurationSlice {
@@ -92,7 +102,6 @@ export interface Bookmark extends Coordinate {
 export interface WorkspaceSlice {
   workspaceId: string
   bookmarks: Coordinate[]
-  savedProjects: any[]
   history: Coordinate[]
   addBookmark: (coord: Coordinate) => void
   removeBookmark: (coord: Coordinate) => void
@@ -220,11 +229,9 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   // LayoutSlice
   sidebarOpen: false,
   infoPanelOpen: true,
-  activePanelTab: 'summary',
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   setInfoPanelOpen: (infoPanelOpen) => set({ infoPanelOpen }),
-  setActivePanelTab: (activePanelTab) => set({ activePanelTab }),
 
   // ConfigurationSlice
   activeStudyArea: defaultStudyArea,
@@ -257,10 +264,9 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   // WorkspaceSlice
   workspaceId: 'workspace_default',
   bookmarks: readStoredValue<Coordinate[]>('gse_bookmarks', []),
-  savedProjects: [],
   history: readStoredValue<Coordinate[]>('gse_history', []),
   addBookmark: (coord) => set((state) => {
-    const exists = state.bookmarks.some(b => b.latitude === coord.latitude && b.longitude === coord.longitude)
+    const exists = state.bookmarks.some((b) => isSameCoordinate(b, coord))
     if (exists) return {}
 
     const newBookmark: Bookmark = {
@@ -275,20 +281,15 @@ export const useGlobalStore = create<GlobalStoreState>((set) => ({
   }),
   removeBookmark: (coord) =>
     set((state) => {
-      const next = state.bookmarks.filter(
-        (b) => b.latitude !== coord.latitude || b.longitude !== coord.longitude
-      )
+      const next = state.bookmarks.filter((b) => !isSameCoordinate(b, coord))
       writeStoredJson('gse_bookmarks', next)
       return { bookmarks: next }
     }),
   renameBookmark: (coord, newName) =>
     set((state) => {
-      const next = state.bookmarks.map((b) => {
-        if (b.latitude === coord.latitude && b.longitude === coord.longitude) {
-          return { ...b, name: newName }
-        }
-        return b
-      })
+      const next = state.bookmarks.map((b) =>
+        isSameCoordinate(b, coord) ? { ...b, name: newName } : b
+      )
       writeStoredJson('gse_bookmarks', next)
       return { bookmarks: next }
     }),

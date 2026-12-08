@@ -30,6 +30,10 @@ HORIZON_DEPTH_BOUNDS: dict[str, tuple[float, float]] = {
 PROPERTY_ALIASES: dict[str, str] = {
     "ph_water": "ph",
     "org_carbon": "organic_carbon",
+    "total_n": "total_nitrogen",
+    "ec": "electrical_conductivity",
+    "elec_cond": "electrical_conductivity",
+    "caco3": "calcium_carbonate",
     "bulk": "bulk_density",
     "coarse": "coarse_fragments",
     "awc": "available_water_capacity",

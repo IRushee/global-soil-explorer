@@ -2,7 +2,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { lazyWithRetry } from '../utils/lazyRetry'
 import { Link } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
-import { useGlobalStore } from '../store'
+import { isSameCoordinate, useGlobalStore } from '../store'
 import { useTheme } from '../providers/ThemeProvider'
 import { scientificRenderingEngine } from '../map/renderingEngine'
 import { normalizeBasemapId } from '../map/wrapper'
@@ -407,11 +407,7 @@ export const AppShell: React.FC = () => {
   const isCurrentBookmarked = useGlobalStore((s) => {
     const sel = s.selectedCoordinate
     if (!sel) return false
-    return s.bookmarks.some(
-      (b) =>
-        Math.abs(b.latitude - sel.latitude) < 1e-5 &&
-        Math.abs(b.longitude - sel.longitude) < 1e-5
-    )
+    return s.bookmarks.some((b) => isSameCoordinate(b, sel))
   })
 
   const [viewportWidth, setViewportWidth] = useState(() =>
@@ -577,9 +573,16 @@ export const AppShell: React.FC = () => {
     store.setSidebarOpen(savedSidebarOpen)
     store.setInfoPanelOpen(compactViewport && savedSidebarOpen ? false : savedInfoPanelOpen)
 
+    const urlArea = params.get('area')
     const savedStudyAreaId = localStorage.getItem('gse_active_study_area_id')
-    if (savedStudyAreaId && studyAreaRegistry.has(savedStudyAreaId)) {
-      const area = studyAreaRegistry.get(savedStudyAreaId)
+    const initialAreaId =
+      urlArea && studyAreaRegistry.has(urlArea)
+        ? urlArea
+        : savedStudyAreaId && studyAreaRegistry.has(savedStudyAreaId)
+          ? savedStudyAreaId
+          : null
+    if (initialAreaId) {
+      const area = studyAreaRegistry.get(initialAreaId)
       if (area) {
         store.setActiveStudyArea(area)
         eventBus.dispatch('StudyAreaChanged', area)
@@ -632,6 +635,7 @@ export const AppShell: React.FC = () => {
 
     const selectedLat = parseFloat(params.get('selected_lat') || '')
     const selectedLon = parseFloat(params.get('selected_lon') || '')
+    const urlProfileRaw = parseInt(params.get('profile') || '', 10)
     if (isValidLat(selectedLat) && isValidLon(selectedLon)) {
       const coord = { latitude: selectedLat, longitude: selectedLon }
       store.setSelectedCoordinate(coord)
@@ -639,6 +643,20 @@ export const AppShell: React.FC = () => {
       void loadSoilObservationForCoordinate(coord, {
         closeSidebar: true,
         errorContext: 'Failed to restore soil observation from URL:',
+      }).then(() => {
+        if (Number.isInteger(urlProfileRaw) && urlProfileRaw > 0) {
+          const latest = useGlobalStore.getState()
+          const profiles = latest.activeObservation?.profiles || []
+          if (profiles.length > 1) {
+            const clampedProfile = Math.min(urlProfileRaw, profiles.length - 1)
+            const targetLayers = profiles[clampedProfile]?.layers || []
+            const horizonIdx = Math.max(0, HORIZON_IDS.indexOf(latest.activeDepthHorizon as (typeof HORIZON_IDS)[number]))
+            latest.setActiveProfileIndex(clampedProfile)
+            latest.setActiveLayerIndex(
+              targetLayers.length > 0 ? Math.min(horizonIdx, targetLayers.length - 1) : null
+            )
+          }
+        }
       })
     }
 
@@ -659,6 +677,8 @@ export const AppShell: React.FC = () => {
         selectedCoordinate: selCoord,
         overlays,
         activeDepthHorizon: horizon,
+        activeStudyArea: studyArea,
+        activeProfileIndex: profIdx,
         basemap: activeBm,
         mapProjection: activeProj,
       } = useGlobalStore.getState()
@@ -670,8 +690,14 @@ export const AppShell: React.FC = () => {
       if (selCoord) {
         params.set('selected_lat', selCoord.latitude.toFixed(5))
         params.set('selected_lon', selCoord.longitude.toFixed(5))
+        if (profIdx > 0) {
+          params.set('profile', String(profIdx))
+        }
       }
 
+      if (studyArea?.id && studyArea.id !== 'world') {
+        params.set('area', studyArea.id)
+      }
       const visibleIds = overlays.filter((l) => l.visible).map((l) => l.id)
       if (visibleIds.length > 0) {
         params.set('layers', visibleIds.join(','))
@@ -702,6 +728,8 @@ export const AppShell: React.FC = () => {
         state.selectedCoordinate !== prevState.selectedCoordinate ||
         state.overlays !== prevState.overlays ||
         state.activeDepthHorizon !== prevState.activeDepthHorizon ||
+        state.activeStudyArea !== prevState.activeStudyArea ||
+        state.activeProfileIndex !== prevState.activeProfileIndex ||
         state.basemap !== prevState.basemap ||
         state.mapProjection !== prevState.mapProjection
       ) {
@@ -1154,6 +1182,20 @@ export const AppShell: React.FC = () => {
     if (changed) {
       store.setOverlays(updatedOverlays)
     }
+
+    // Keep inspected horizon in the right profile drawer aligned with map horizon
+    const activeObs = store.activeObservation
+    if (activeObs?.profiles?.length) {
+      const prof = activeObs.profiles[store.activeProfileIndex] ?? activeObs.profiles[0]
+      const layers = prof?.layers || []
+      const hIdx = HORIZON_IDS.indexOf(activeDepthHorizon as (typeof HORIZON_IDS)[number])
+      if (hIdx >= 0 && layers.length > 0) {
+        const clampedIdx = Math.min(hIdx, layers.length - 1)
+        if (store.activeLayerIndex !== clampedIdx) {
+          store.setActiveLayerIndex(clampedIdx)
+        }
+      }
+    }
   }, [activeDepthHorizon, isInitialized])
 
   // Synchronize active study area bounds to global window and re-register visible/materialized tile layers when study area changes
@@ -1407,11 +1449,7 @@ export const AppShell: React.FC = () => {
   const handleToggleBookmark = useCallback(() => {
     if (!selectedCoordinate) return
     if (isCurrentBookmarked) {
-      const target = useGlobalStore.getState().bookmarks.find(
-        (b) =>
-          Math.abs(b.latitude - selectedCoordinate.latitude) < 1e-5 &&
-          Math.abs(b.longitude - selectedCoordinate.longitude) < 1e-5
-      )
+      const target = useGlobalStore.getState().bookmarks.find((b) => isSameCoordinate(b, selectedCoordinate))
       if (target) removeBookmark(target)
       showToast('Removed site bookmark', 'info')
     } else {
@@ -1467,12 +1505,26 @@ export const AppShell: React.FC = () => {
   const handleProfileChange = useCallback((idx: number) => {
     const store = useGlobalStore.getState()
     const profiles = store.activeObservation?.profiles || []
+    const targetLayers = profiles[idx]?.layers || []
+    const horizonIdx = Math.max(
+      0,
+      HORIZON_IDS.indexOf(store.activeDepthHorizon as (typeof HORIZON_IDS)[number])
+    )
     store.setActiveProfileIndex(idx)
-    store.setActiveLayerIndex(profiles[idx]?.layers?.length ? 0 : null)
+    store.setActiveLayerIndex(
+      targetLayers.length > 0 ? Math.min(horizonIdx, targetLayers.length - 1) : null
+    )
   }, [])
 
   const handleLayerSelect = useCallback((idx: number | null) => {
-    useGlobalStore.getState().setActiveLayerIndex(idx)
+    const store = useGlobalStore.getState()
+    store.setActiveLayerIndex(idx)
+    if (idx !== null && idx >= 0 && idx < HORIZON_IDS.length) {
+      const targetHorizon = HORIZON_IDS[idx]
+      if (store.activeDepthHorizon !== targetHorizon) {
+        store.setActiveDepthHorizon(targetHorizon)
+      }
+    }
   }, [])
 
   const renderScientificProfile = () => {

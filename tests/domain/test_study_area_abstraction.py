@@ -139,3 +139,21 @@ def test_study_area_api_endpoints(client: TestClient) -> None:
     )
     assert res_zonal_d2.status_code == 200
     assert res_zonal_d2.json()["data"]["mean"] == 7.2
+
+    res_poly = client.post(
+        "/v1/study-area/zonal-statistics",
+        json={
+            "polygon_coordinates": [[10.0, 20.0], [15.0, 20.0], [15.0, 25.0]],
+            "property_name": "ph",
+            "depth_layer": "D1",
+        },
+    )
+    assert res_poly.status_code == 200
+    assert res_poly.json()["data"]["study_area_id"] == "custom_polygon"
+    assert res_poly.json()["data"]["mean"] == 6.5
+
+    res_bad_poly = client.post(
+        "/v1/study-area/zonal-statistics",
+        json={"polygon_coordinates": [[10.0, 20.0], [15.0, 20.0]]},
+    )
+    assert res_bad_poly.status_code == 400

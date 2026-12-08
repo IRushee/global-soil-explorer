@@ -7,13 +7,25 @@ import { useGlobalStore } from '../store'
 const SOIL_PROPERTY_OPTIONS = [
   { id: 'ph', label: 'Soil pH (H₂O)', unit: 'pH' },
   { id: 'organic_carbon', label: 'Organic Carbon', unit: '%' },
+  { id: 'total_nitrogen', label: 'Total Nitrogen', unit: 'g/kg' },
+  { id: 'cn_ratio', label: 'C/N Ratio', unit: '' },
   { id: 'sand', label: 'Sand Fraction', unit: '%' },
   { id: 'silt', label: 'Silt Fraction', unit: '%' },
   { id: 'clay', label: 'Clay Fraction', unit: '%' },
-  { id: 'cec_soil', label: 'CEC Soil', unit: 'cmol/kg' },
-  { id: 'base_saturation', label: 'Base Saturation', unit: '%' },
+  { id: 'coarse_fragments', label: 'Coarse Fragments', unit: '%' },
   { id: 'bulk_density', label: 'Bulk Density', unit: 'g/cm³' },
+  { id: 'ref_bulk_density', label: 'Reference Bulk Density', unit: 'g/cm³' },
   { id: 'available_water_capacity', label: 'Available Water Capacity', unit: 'mm' },
+  { id: 'cec_soil', label: 'CEC Soil', unit: 'cmolc/kg' },
+  { id: 'cec_clay', label: 'CEC Clay', unit: 'cmolc/kg' },
+  { id: 'effective_cec', label: 'Effective CEC', unit: 'cmolc/kg' },
+  { id: 'teb', label: 'Total Exchangeable Bases', unit: 'cmolc/kg' },
+  { id: 'base_saturation', label: 'Base Saturation', unit: '%' },
+  { id: 'aluminum_saturation', label: 'Aluminum Saturation', unit: '%' },
+  { id: 'esp', label: 'Exchangeable Sodium (ESP)', unit: '%' },
+  { id: 'electrical_conductivity', label: 'Electrical Conductivity (EC)', unit: 'dS/m' },
+  { id: 'calcium_carbonate', label: 'Calcium Carbonate (CaCO₃)', unit: '%' },
+  { id: 'gypsum', label: 'Gypsum', unit: '%' },
 ] as const
 
 interface ZonalStatsResult {

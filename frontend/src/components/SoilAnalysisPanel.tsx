@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { Download, GitCommitHorizontal, Grid3x3, Loader2, Square, Upload } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useGlobalStore } from '../store'
-import { soilApi } from '../api/client'
+import { apiClient, soilApi } from '../api/client'
 import { sampleLinePoints, samplePolygonGrid } from '../utils/gisMath'
 import { buildActiveToolShapes, downloadTextFile, recordsToCsv } from '../utils/gisFormats'
 import { extractObsHorizonSummary } from '../utils/soilIndices'
@@ -107,6 +107,61 @@ export const SoilAnalysisPanel: React.FC<SoilAnalysisPanelProps> = React.memo(({
     if (!activePoly || activePoly.coordinates.length < 3) return
     setIsSampling(true)
     try {
+      const polyVertices = activePoly.coordinates.map(
+        (c) => [c.latitude, c.longitude] as [number, number]
+      )
+      // Prefer authoritative backend PolygonStudyArea (.bilz + SQL zonal stats)
+      try {
+        const [phRes, ocRes, clayRes] = await Promise.all(
+          (['ph', 'organic_carbon', 'clay'] as const).map((prop) =>
+            apiClient.post<{
+              data: {
+                count: number
+                mean: number | null
+                min: number | null
+                max: number | null
+                std_dev: number | null
+                dominant_soil_class: string | null
+              }
+            }>('/study-area/zonal-statistics', {
+              polygon_coordinates: polyVertices,
+              property_name: prop,
+              depth_layer: activeDepthHorizon,
+            })
+          )
+        )
+        const ph = phRes.data?.data
+        const oc = ocRes.data?.data
+        const clay = clayRes.data?.data
+        const maxCount = Math.max(ph?.count ?? 0, oc?.count ?? 0, clay?.count ?? 0)
+        if (maxCount > 0 || ph?.dominant_soil_class) {
+          setAoiSummary({
+            sampled: maxCount,
+            validSoil: maxCount,
+            meanPh: ph?.mean !== null && ph?.mean !== undefined ? Number(ph.mean.toFixed(2)) : null,
+            meanOc: oc?.mean !== null && oc?.mean !== undefined ? Number(oc.mean.toFixed(2)) : null,
+            meanClay:
+              clay?.mean !== null && clay?.mean !== undefined ? Number(clay.mean.toFixed(2)) : null,
+            meanSoc30: null,
+            dominantWrb: ph?.dominant_soil_class || 'NoData / Water',
+            csvRows: [
+              {
+                horizon: activeDepthHorizon,
+                polygon_vertices: polyVertices.length,
+                observations: maxCount,
+                mean_ph: ph?.mean ?? '',
+                mean_organic_carbon_pct: oc?.mean ?? '',
+                mean_clay_pct: clay?.mean ?? '',
+                dominant_wrb: ph?.dominant_soil_class ?? '',
+              },
+            ],
+          })
+          return
+        }
+      } catch {
+        // Fallback cleanly to client grid sampling when offline or mocked
+      }
+
       const pts = samplePolygonGrid(activePoly.coordinates, 12)
       const obsList = await fetchUniqueGridObservations(pts)
       const summaries = pts.map((pt, idx) => ({ pt, ...extractObsHorizonSummary(obsList[idx], activeDepthHorizon) }))
