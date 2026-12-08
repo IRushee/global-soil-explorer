@@ -8,8 +8,7 @@ import struct
 from pathlib import Path
 
 import mapbox_vector_tile  # type: ignore[import-untyped]
-from fastapi.testclient import TestClient
-
+import shapely  # type: ignore[import-untyped]
 from backend.api.app import create_app
 from backend.application.service import ApplicationService
 from backend.application.zonal_statistics import ZonalStatisticsService
@@ -25,9 +24,16 @@ from backend.domain import (
     SoilProfile,
 )
 from backend.domain.value_objects.study_area import BoundingBoxStudyArea
-from backend.processing.tile_generator import TileGenerator
+from backend.processing.tile_generator import (
+    TILE_EXTENT,
+    TileGenerator,
+    _encode_mvt_tile,
+    _tile_grid_size,
+    _trace_grid_polygons,
+)
 from backend.repository.sqlite_repository import SQLiteSoilObservationRepository
 from backend.spatial.compressed_raster import build_bilz_from_raster
+from fastapi.testclient import TestClient
 
 
 def _write_world_hdr(hdr_path: Path) -> None:
@@ -109,8 +115,8 @@ def _create_scientific_db(db_path: Path) -> None:
     conn.execute('INSERT INTO "WRB_Library" VALUES (1, "HWSD")')
 
     # SMU 101: Valid soil, shallow LPq (D1 has data, D2/D3 are empty -7)
-    # Also WRB2_CODE = 19 (!= 1), WRB4 = "CRhi" (unresolved, fallback WRB2 "CR" -> "Cryosols"),
-    # ADD_PROP = 1 (unresolved code 1), 0-limitation codes (SWR=0, IL=0, ROOTS=0, PHASE1=0)
+    # WRB2_CODE=19 (!=1), WRB4="CRhi" -> fallback WRB2 "CR" ("Cryosols")
+    # ADD_PROP=1 (unresolved code 1), 0-limitation codes (SWR/IL/ROOTS/PHASE1=0)
     conn.execute('INSERT INTO "HWSD2_SMU" VALUES (101, "C", 1, 19)')
     conn.execute(
         'INSERT INTO "HWSD2_LAYERS" VALUES '
@@ -128,8 +134,8 @@ def _create_scientific_db(db_path: Path) -> None:
         '"W", 0, 0, 3, 0, 0, 0, 1, -7, "-", -7.0, -7.0, -7.0, NULL, -7.0)'
     )
 
-    # SMU 102: FAO90 fallback ("FLu"), two layers D1+D2 valid, D3 empty -> trims to 2 layers
-    # KOPPEN "D" is valid in domain (A..E) but absent from D_KOPPEN -> falls back to "D"
+    # SMU 102: FAO90 fallback ("FLu"), two valid horizons -> trims to 2 layers
+    # KOPPEN "D" is valid in domain (A..E), absent from D_KOPPEN -> fallback "D"
     conn.execute('INSERT INTO "HWSD2_SMU" VALUES (102, "D", 1, 24)')
     conn.execute(
         'INSERT INTO "HWSD2_LAYERS" VALUES '
@@ -223,7 +229,7 @@ def test_tile_generator_non_soil_exclusion_mask_and_share(tmp_path: Path) -> Non
         assert d1["hwsd_root_depth"] == {101: 3, 102: 3}
         assert d1["hwsd_share"] == {101: 75.0, 102: 60.0}
 
-        # D1 mask: 101/102 valid soil -> omitted; 202/222->2, 203->3, 204/214->4, 205->5, 206/216->6
+        # D1 mask: 101/102 omitted; 202/222->2, 203->3, 204/214->4, 205->5, 206/216->6
         assert 101 not in d1["hwsd_mask"]
         assert 102 not in d1["hwsd_mask"]
         assert d1["hwsd_mask"][202] == 2
@@ -235,14 +241,14 @@ def test_tile_generator_non_soil_exclusion_mask_and_share(tmp_path: Path) -> Non
         assert d1["hwsd_mask"][206] == 6
         assert d1["hwsd_mask"][216] == 6
 
-        # D2: SMU 101 is shallow (bedrock at D2 -> mask code 1), SMU 102 is valid -> omitted;
+        # D2: SMU 101 shallow (bedrock -> mask 1), SMU 102 valid -> omitted;
         # SHARE stays queried at D1 even when horizon='D2'
         d2 = gen.load_layer_caches(["hwsd_mask", "hwsd_share"], "D2")
         assert d2["hwsd_mask"][101] == 1
         assert 102 not in d2["hwsd_mask"]
         assert d2["hwsd_share"] == {101: 75.0, 102: 60.0}
 
-        # MVT encoding emits mask_code for masked units and omits valid soil SMU 101 at D1
+        # MVT encoding emits mask_code for masked units and omits SMU 101 at D1
         mvt_mask_d1 = gen.generate_tile(0, 0, 0, {"hwsd_mask": d1["hwsd_mask"]})
         feats_d1 = {
             f["id"]: f["properties"]
@@ -266,7 +272,7 @@ def test_tile_generator_non_soil_exclusion_mask_and_share(tmp_path: Path) -> Non
 def test_tile_generator_uncompressed_bil_hdr_parsing_and_fallback(
     tmp_path: Path,
 ) -> None:
-    """Verify uncompressed .bil reads companion .hdr or falls back to global defaults."""
+    """Verify uncompressed .bil reads companion .hdr or uses global defaults."""
     db_path = tmp_path / "minimal.db"
     conn = sqlite3.connect(str(db_path))
     conn.execute(
@@ -319,7 +325,7 @@ def test_tile_generator_uncompressed_bil_hdr_parsing_and_fallback(
 
 
 def test_zonal_statistics_weighted_area_and_awc_fixes() -> None:
-    """Verify share weighting, cos(lat) area weighting, non-soil AWC skip, D1 fallback."""
+    """Verify share weighting, cos(lat) area, non-soil AWC skip, and D1 fallback."""
 
     def _make_obs(
         profiles: tuple[SoilProfile, ...],
@@ -377,7 +383,7 @@ def test_zonal_statistics_weighted_area_and_awc_fixes() -> None:
 
     # SMU 2 (at lat ~ 60° where cos(60°) = 0.5):
     # Profile A has composition_share=None (defaults to 100.0) and pH=7.0
-    # Profile B is non-soil with AWC=0.0 and all chemical/physical measurements None -> skipped for AWC!
+    # Profile B is non-soil with AWC=0.0 and empty measurements -> skipped for AWC
     obs_high_lat = _make_obs(
         (
             SoilProfile(
@@ -420,7 +426,9 @@ def test_zonal_statistics_weighted_area_and_awc_fixes() -> None:
             return 1 if coord.latitude < 30.0 else 2
 
     class _FakeRepo:
-        def get_by_key(self, key: int, coordinate: Coordinate | None = None) -> SoilObservation:
+        def get_by_key(
+            self, key: int, coordinate: Coordinate | None = None
+        ) -> SoilObservation:
             return obs_low_lat if key == 1 else obs_high_lat
 
     app_svc = ApplicationService(
@@ -429,12 +437,19 @@ def test_zonal_statistics_weighted_area_and_awc_fixes() -> None:
     )
     zonal = ZonalStatisticsService(app_svc)
 
-    # Grid with cell_size_deg=60.0 over [-15, 75] yields two sample latitudes: 15.0° and 75.0°
+    # cell_size_deg=60.0 over [-15, 75] yields sample latitudes 15.0 and 75.0 deg
     area = BoundingBoxStudyArea(
-        id="lat_test", name="Lat Test", min_lat=-15.0, min_lon=0.0, max_lat=75.0, max_lon=60.0
+        id="lat_test",
+        name="Lat Test",
+        min_lat=-15.0,
+        min_lon=0.0,
+        max_lat=75.0,
+        max_lon=60.0,
     )
 
-    res_ph = zonal.compute_zonal_statistics(area, "ph", depth_layer="D1", cell_size_deg=60.0)
+    res_ph = zonal.compute_zonal_statistics(
+        area, "ph", depth_layer="D1", cell_size_deg=60.0
+    )
     w_low = math.cos(math.radians(15.0))
     w_high = math.cos(math.radians(75.0))
     # Weighted pH observations: (5.0, 80*w_low), (8.0, 20*w_low), (7.0, 100*w_high)
@@ -442,14 +457,15 @@ def test_zonal_statistics_weighted_area_and_awc_fixes() -> None:
     vals_ph = [5.0, 8.0, 7.0]
     exp_mean_ph = sum(w * v for w, v in zip(weights_ph, vals_ph)) / sum(weights_ph)
     exp_std_ph = math.sqrt(
-        sum(w * (v - exp_mean_ph) ** 2 for w, v in zip(weights_ph, vals_ph)) / sum(weights_ph)
+        sum(w * (v - exp_mean_ph) ** 2 for w, v in zip(weights_ph, vals_ph))
+        / sum(weights_ph)
     )
     assert res_ph["count"] == 3
     assert res_ph["mean"] == round(exp_mean_ph, 4)
     assert res_ph["std_dev"] == round(exp_std_ph, 4)
     assert res_ph["min"] == 5.0
     assert res_ph["max"] == 8.0
-    # 80 * cos(15°) (~77.27) > 100 * cos(75°) (~25.88) -> Fluvisols dominates despite smaller raw share!
+    # 80 * cos(15) (~77.27) > 100 * cos(75) (~25.88) -> Fluvisols dominates
     assert res_ph["dominant_soil_class"] == "Fluvisols"
 
     # AWC at D2: non-soil AWC=0 skipped, and D1 topsoil AWC used as fallback across D2!
@@ -465,15 +481,13 @@ def test_zonal_statistics_weighted_area_and_awc_fixes() -> None:
     assert res_awc_d2["mean"] == round(exp_mean_awc, 4)
 
 
-def test_repository_and_soil_api_scientific_fixes(
-    tmp_path: Path, monkeypatch: object
-) -> None:
-    """Verify shallow trimming, WRB4 fallback, WRB_Library, ADD_PROP=1, Koppen, and 0-codes."""
+def _setup_scientific_fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Build tiny self-contained .hdr, .bilz, and SQLite DB for scientific tests."""
     hdr_path = tmp_path / "test.hdr"
     _write_world_hdr(hdr_path)
     raw_bil = tmp_path / "test.bil"
     pixels = [65535] * 16
-    # Tile/coord (-22.5, -45.0) -> row 2, col 1 (index 9) or row 1, col 2 (index 6 -> 22.5, 45.0)
+    # row 1, col 2 (index 6 -> 22.5, 45.0) and row 1, col 1 (index 5 -> 22.5, -45.0)
     pixels[6] = 101
     pixels[5] = 102
     raw_bil.write_bytes(struct.pack("<16H", *pixels))
@@ -481,36 +495,41 @@ def test_repository_and_soil_api_scientific_fixes(
 
     db_path = tmp_path / "sci.db"
     _create_scientific_db(db_path)
+    return bilz_path, hdr_path, db_path
 
+
+def test_repository_scientific_fixes(tmp_path: Path) -> None:
+    """Verify shallow trimming, WRB4/FAO90/WRB_Library fallbacks, and unresolved."""
+    _, _, db_path = _setup_scientific_fixture(tmp_path)
     repo = SQLiteSoilObservationRepository(db_path)
     try:
         obs_101 = repo.get_by_key(101)
-        # Shallow profile trimmed to D1 only (0-20cm)
         assert len(obs_101.profiles[0].layers) == 1
         assert obs_101.profiles[0].layers[0].bottom_depth_cm == 20.0
-        # WRB_Library fallback to ID 1 ("HWSD") even when WRB2_CODE=19
         assert obs_101.metadata is not None
         assert obs_101.metadata.library == "HWSD"
-        # WRB4 fallback to WRB2 ("CR" -> "Cryosols")
         assert obs_101.profiles[0].classification.class_name == "Cryosols"
 
         obs_102 = repo.get_by_key(102)
-        # 2 valid horizons (D1, D2), trailing empty D3 trimmed
         assert len(obs_102.profiles[0].layers) == 2
         assert obs_102.profiles[0].layers[-1].bottom_depth_cm == 40.0
-        # FAO90 fallback ("FLu" -> "Umbric Fluvisols")
         assert obs_102.profiles[0].classification.class_name == "Umbric Fluvisols"
 
-        # Non-soil SMU 204 always keeps at least layers[0]
         obs_204 = repo.get_by_key(204)
         assert len(obs_204.profiles[0].layers) == 1
-        # Unresolved WRB4/WRB2/FAO90 still emits "Unresolved classification ..."
-        unresolved = repo._build_classification_from_values("ZZ99", "ZZ", "ZZx", None, None)
+        unresolved = repo._build_classification_from_values(
+            "ZZ99", "ZZ", "ZZx", None, None
+        )
         assert unresolved.class_name == "Unresolved classification ZZ99"
     finally:
         repo.close()
 
-    # API checks via FastAPI TestClient
+
+def test_soil_api_and_tiles_scientific_fixes(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    """Verify /v1/soil lookup codes, /v1/tiles layers, and /v1/study-area cache."""
+    bilz_path, hdr_path, db_path = _setup_scientific_fixture(tmp_path)
     mp = monkeypatch  # type: ignore[assignment]
     mp.setenv("HWSD_BIL_PATH", str(bilz_path))  # type: ignore[attr-defined]
     mp.setenv("HWSD_HDR_PATH", str(hdr_path))  # type: ignore[attr-defined]
@@ -518,7 +537,7 @@ def test_repository_and_soil_api_scientific_fixes(
 
     app = create_app()
     with TestClient(app) as client:
-        # SMU 101 at (22.5, 45.0): Koppen "C — Temperate", ADD_PROP=1, 0-codes suppressed
+        # SMU 101 at (22.5, 45.0): Koppen "C — Temperate", ADD_PROP=1, 0s suppressed
         res_101 = client.get("/v1/soil", params={"latitude": 22.5, "longitude": 45.0})
         assert res_101.status_code == 200
         payload_101 = res_101.json()
@@ -541,8 +560,7 @@ def test_repository_and_soil_api_scientific_fixes(
         )
         assert limits_101["codes"]["additional_property"] == 1
 
-        # SMU 102 at (22.5, -45.0): ADD_PROP=0 -> None (not "None"),
-        # missing Koppen "D" falls back cleanly to "D"
+        # SMU 102 at (22.5, -45.0): ADD_PROP=0 -> None, missing Koppen "D" -> "D"
         res_102 = client.get("/v1/soil", params={"latitude": 22.5, "longitude": -45.0})
         assert res_102.status_code == 200
         payload_102 = res_102.json()
@@ -551,7 +569,6 @@ def test_repository_and_soil_api_scientific_fixes(
         assert limits_102["additional_property_description"] is None
         assert limits_102["codes"]["additional_property"] == 0
 
-        # Tile router serves new hwsd_mask and hwsd_share layers
         res_mask = client.get("/v1/tiles/hwsd_mask/2/1/1.mvt?horizon=D1")
         assert res_mask.status_code == 200
         res_share = client.get("/v1/tiles/hwsd_share/2/2/1.mvt?horizon=D2")
@@ -562,7 +579,6 @@ def test_repository_and_soil_api_scientific_fixes(
             "share_pct": 75.0,
         }
 
-        # Zonal endpoint caches repeatable study-area metrics and matches legacy values
         res_z1 = client.post(
             "/v1/study-area/zonal-statistics",
             json={"study_area_id": "world", "property_name": "ph", "depth_layer": "D1"},
@@ -617,15 +633,6 @@ def test_overview_stencil_majority_prevents_speck_flip(tmp_path: Path) -> None:
 
 def test_native_grid_tracer_nested_holes_and_overview_256(tmp_path: Path) -> None:
     """Verify nested holes/islands trace validly and z=0 emits 256-grid cells."""
-    import shapely  # type: ignore[import-untyped]
-
-    from backend.processing.tile_generator import (
-        TILE_EXTENT,
-        _encode_mvt_tile,
-        _tile_grid_size,
-        _trace_grid_polygons,
-    )
-
     assert _tile_grid_size(0) == 512
     assert _tile_grid_size(3) == 512
     assert _tile_grid_size(4) == 256

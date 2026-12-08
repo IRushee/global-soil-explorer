@@ -276,7 +276,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                   title={`${h.id}: ${h.range} (${h.label})`}
                   aria-label={`Depth horizon ${h.id}: ${h.range} (${h.label})`}
                   aria-pressed={isActive}
-                  className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-all cursor-pointer text-center ${
+                  className={`py-1 rounded-lg text-[11px] font-bold font-mono transition-colors cursor-pointer text-center ${
                     isActive
                       ? 'bg-stone-900 text-white dark:bg-teal-500/25 dark:text-teal-300 shadow-sm'
                       : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-card/50'
@@ -589,7 +589,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                   onClick={(e) => toggleMetadata(layer.id, e)}
                                   aria-label={`Metadata for ${layer.title}`}
                                   aria-expanded={isMetaExpanded}
-                                  className={`p-1 rounded-lg border transition-all cursor-pointer ${
+                                  className={`p-1 rounded-lg border transition-colors cursor-pointer ${
                                     isMetaExpanded
                                       ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/15 dark:border-teal-400/40 dark:text-teal-300'
                                       : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'
@@ -604,7 +604,7 @@ export const LayerLegendPanel: React.FC = React.memo(() => {
                                   onClick={(e) => toggleLayerVisibility(layer.id, e)}
                                   aria-label={layer.visible ? `Hide ${layer.title}` : `Show ${layer.title}`}
                                   aria-pressed={layer.visible}
-                                  className={`p-1 rounded-lg border transition-all duration-150 cursor-pointer ${
+                                  className={`p-1 rounded-lg border transition-colors duration-150 cursor-pointer ${
                                     layer.visible
                                       ? 'bg-stone-900 text-white border-stone-900 dark:bg-teal-500/15 dark:border-teal-400/40 dark:text-teal-300'
                                       : 'bg-theme-btn-bg border-theme-btn-border text-theme-text-muted hover:text-theme-text'

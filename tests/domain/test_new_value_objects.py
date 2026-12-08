@@ -3,7 +3,6 @@
 from dataclasses import FrozenInstanceError
 
 import pytest
-
 from backend.domain import (
     ChemicalProperties,
     DatasetMetadata,

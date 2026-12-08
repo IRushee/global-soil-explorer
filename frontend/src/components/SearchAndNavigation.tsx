@@ -302,8 +302,8 @@ export const SearchBox: React.FC<{ isHeader?: boolean; onSelect?: () => void; pl
 
   const leftClass = sidebarOpen ? 'left-4' : 'left-16'
   return (
-    <div ref={dropdownRef} className={isHeader ? 'relative w-full font-sans' : `absolute top-4 ${leftClass} z-20 w-80 font-sans transition-all duration-300`}>
-      <div className="relative flex items-center bg-theme-panel border border-theme-border hover:border-teal-500/35 rounded-xl shadow-md transition-all duration-300">
+    <div ref={dropdownRef} className={isHeader ? 'relative w-full font-sans' : `absolute top-4 ${leftClass} z-20 w-80 font-sans transition-[left] duration-300`}>
+      <div className="relative flex items-center bg-theme-panel border border-theme-border hover:border-teal-500/35 rounded-xl shadow-md transition-colors duration-300">
         {onMenuClick ? (
           <button
             type="button"
@@ -462,12 +462,12 @@ export const NavigationControls: React.FC = React.memo(() => {
   const topOffset = sidebarOpen ? 'top-16' : 'top-28'
 
   return (
-    <div className={`absolute ${topOffset} left-4 z-20 flex flex-col gap-1.5 font-sans transition-all duration-300`}>
+    <div className={`absolute ${topOffset} left-4 z-20 flex flex-col gap-1.5 font-sans transition-[top] duration-300`}>
       <button
         type="button"
         onClick={handleZoomIn}
         aria-label="Zoom in"
-        className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-md border border-theme-border hover:border-teal-500/35 text-theme-text hover:text-teal-700 dark:hover:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-10 w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+        className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-md border border-theme-border hover:border-teal-500/35 text-theme-text hover:text-teal-700 dark:hover:text-teal-300 shadow-md transition-colors cursor-pointer flex items-center justify-center h-10 w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
         title="Zoom In"
       >
         <Plus className="w-4 h-4" aria-hidden="true" />
@@ -477,7 +477,7 @@ export const NavigationControls: React.FC = React.memo(() => {
         type="button"
         onClick={handleZoomOut}
         aria-label="Zoom out"
-        className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-md border border-theme-border hover:border-teal-500/35 text-theme-text hover:text-teal-700 dark:hover:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-10 w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+        className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-md border border-theme-border hover:border-teal-500/35 text-theme-text hover:text-teal-700 dark:hover:text-teal-300 shadow-md transition-colors cursor-pointer flex items-center justify-center h-10 w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
         title="Zoom Out"
       >
         <Minus className="w-4 h-4" aria-hidden="true" />
@@ -487,7 +487,7 @@ export const NavigationControls: React.FC = React.memo(() => {
         type="button"
         onClick={handleHome}
         aria-label="Reset map to home"
-        className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-md border border-theme-border hover:border-teal-500/35 text-theme-text hover:text-teal-700 dark:hover:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-10 w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+        className="p-2.5 rounded-xl bg-theme-panel backdrop-blur-md border border-theme-border hover:border-teal-500/35 text-theme-text hover:text-teal-700 dark:hover:text-teal-300 shadow-md transition-colors cursor-pointer flex items-center justify-center h-10 w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
         title="Reset Map to Home"
       >
         <Home className="w-4 h-4" aria-hidden="true" />

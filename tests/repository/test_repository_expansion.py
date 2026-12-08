@@ -2,10 +2,10 @@
 
 import concurrent.futures
 import random
+import sqlite3
 from pathlib import Path
 
 import pytest
-
 from backend.domain import Coordinate, SoilObservation
 from backend.repository.sqlite_repository import (
     SQLiteSoilObservationRepository,
@@ -73,12 +73,11 @@ def test_repository_concurrency() -> None:
 
     # Grab 200 random SMU IDs from the database
     db_conn = repo._db_path
-    import sqlite3
-
     c = sqlite3.connect(str(db_conn))
     cursor = c.cursor()
     cursor.execute(
-        "SELECT DISTINCT HWSD2_SMU_ID FROM HWSD2_LAYERS WHERE HWSD2_SMU_ID IS NOT NULL LIMIT 200"
+        "SELECT DISTINCT HWSD2_SMU_ID FROM HWSD2_LAYERS "
+        "WHERE HWSD2_SMU_ID IS NOT NULL LIMIT 200"
     )
     smu_ids = [row[0] for row in cursor.fetchall()]
     c.close()

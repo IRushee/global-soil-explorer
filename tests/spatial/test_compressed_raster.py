@@ -8,7 +8,6 @@ from pathlib import Path
 
 import mapbox_vector_tile  # type: ignore[import-untyped]
 import pytest
-
 from backend.domain import Coordinate
 from backend.processing.extract import extract_archive
 from backend.processing.shared.config import PreprocessingConfig
@@ -142,9 +141,7 @@ def test_tile_generator_from_bilz(tmp_path: Path) -> None:
 
 
 def test_tile_generator_vertical_rect_merge_and_decode(tmp_path: Path) -> None:
-    """Verify vertical run merging and C-oriented MVT decoding produce valid geometry."""
-    import mapbox_vector_tile  # type: ignore[import-untyped]
-
+    """Verify vertical run merging and MVT decoding produce valid geometry."""
     hdr_path = tmp_path / "HWSD2.hdr"
     _write_sample_hdr(hdr_path)
     raw_bil = tmp_path / "HWSD2.bil"
@@ -215,7 +212,7 @@ def test_tile_generator_grid_cache_and_mixed_single_multi_rects(tmp_path: Path) 
     hdr_path = tmp_path / "HWSD2.hdr"
     _write_sample_hdr(hdr_path)
     raw_bil = tmp_path / "HWSD2.bil"
-    # SMU 100 forms an L-shape (multi-rect), SMU 200 forms a single 2x2 block (single-rect)
+    # SMU 100 forms an L-shape (multi-rect), SMU 200 forms a 2x2 block (single-rect)
     pixels = [
         100, 100, 200, 200,
         100, 65535, 200, 200,

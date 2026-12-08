@@ -44,7 +44,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = React.memo(
 
   return (
     <div
-      className={`border-b border-theme-border-sec last:border-b-0 px-3.5 transition-all duration-200 flex flex-col ${
+      className={`border-b border-theme-border-sec last:border-b-0 px-3.5 transition-colors duration-200 flex flex-col ${
         collapsed ? 'py-2.5 gap-0' : 'py-3 gap-2'
       }`}
     >
@@ -259,7 +259,7 @@ export const ObservationSummary: React.FC<ObservationSummaryProps> = React.memo(
                           onClick: () => onProfileChange?.(idx),
                         }
                       : {})}
-                    className={`relative flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-left transition-all overflow-hidden ${
+                    className={`relative flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-left transition-colors overflow-hidden ${
                       interactive ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500' : ''
                     } ${
                       isActive
@@ -338,7 +338,7 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = React.memo(({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onChange(idx)}
-                className={`relative flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-200 cursor-pointer overflow-hidden group hover:scale-[1.01] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                className={`relative flex items-center justify-between px-3 py-2 rounded-lg transition-[transform,background-color,border-color,color] duration-200 cursor-pointer overflow-hidden group hover:scale-[1.01] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
                   isActive
                     ? 'bg-slate-900 text-white font-extrabold border border-slate-900 shadow-md dark:bg-teal-500/25 dark:text-teal-200 dark:border-teal-400'
                     : 'bg-theme-card border border-theme-border text-theme-btn-text hover:text-theme-text hover:bg-theme-btn-bg/70'
@@ -347,7 +347,7 @@ export const ProfileSelector: React.FC<ProfileSelectorProps> = React.memo(({
                 {shareVal !== null && (
                   <div
                     style={{ width: `${shareVal}%` }}
-                    className={`absolute left-0 top-0 bottom-0 pointer-events-none transition-all duration-300 opacity-15 ${
+                    className={`absolute left-0 top-0 bottom-0 pointer-events-none transition-[width,background-color] duration-300 opacity-15 ${
                       isActive ? 'bg-teal-400' : 'bg-slate-400'
                     }`}
                   />
@@ -889,7 +889,7 @@ export const ScientificPropertyTable: React.FC<ScientificPropertyTableProps> = R
 
       {/* Interactive Glossary Detail Card */}
       {selectedProp && PROPERTY_DEFINITIONS[selectedProp] && (
-        <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-[13px] leading-relaxed transition-all duration-200 shadow-premium">
+        <div className="mt-1.5 p-3 border border-theme-border rounded-xl bg-theme-bg/20 text-[13px] leading-relaxed transition-colors duration-200 shadow-premium">
           <div className="flex justify-between items-center mb-1 border-b border-theme-border pb-0.5">
             <span className="font-extrabold text-slate-900 dark:text-teal-300 text-[12px] uppercase tracking-wider">
               {PROPERTY_DEFINITIONS[selectedProp].label}

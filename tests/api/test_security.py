@@ -6,15 +6,16 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from backend.api.app import create_app
 from backend.repository.sqlite_repository import _validate_sql_identifier
 from backend.spatial.compressed_raster import build_bilz_from_raster
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
+def client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[TestClient, None, None]:
     """Provide a FastAPI TestClient backed by a tiny self-contained .bilz + DB."""
     hdr_path = tmp_path / "test.hdr"
     hdr_path.write_text(
@@ -77,7 +78,7 @@ def test_cors_headers(client: TestClient) -> None:
 
 
 def test_sql_identifier_validation() -> None:
-    """Verify SQL identifier validator allows valid names and rejects dangerous input."""
+    """Verify SQL identifier checks allow valid names and reject unsafe input."""
     assert _validate_sql_identifier("HWSD2_SMU") == "HWSD2_SMU"
     assert _validate_sql_identifier("D_WRB4") == "D_WRB4"
 

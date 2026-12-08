@@ -6,14 +6,16 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from backend.api.app import create_app
+from backend.processing.tile_generator import _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
 from backend.spatial.compressed_raster import build_bilz_from_raster
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
+def client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[TestClient, None, None]:
     """Provide a FastAPI TestClient backed by a tiny self-contained .bilz + DB."""
     hdr_path = tmp_path / "test.hdr"
     hdr_path.write_text(
@@ -57,9 +59,18 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestCli
 def test_multi_device_user_agent_headers(client: TestClient) -> None:
     """Verify backend handles requests from mobile and desktop User-Agents."""
     user_agents = [
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1",
-        "Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/120.0.6099.210 Mobile Safari/537.36",
-        "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
+        (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+            "Mobile/15E148 Safari/604.1"
+        ),
+        (
+            "Mozilla/5.0 (Linux; Android 14; SM-S918B) "
+            "Chrome/120.0.6099.210 Mobile Safari/537.36"
+        ),
+        (
+            "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:121.0) "
+            "Gecko/20100101 Firefox/121.0"
+        ),
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2_1) Safari/605.1.15",
     ]
 
@@ -101,8 +112,6 @@ def test_vector_tile_empty_ocean_cross_layer_cache(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Verify empty ocean coords skip DB/tile rendering across layers and horizons."""
-    from backend.processing.tile_generator import _EMPTY_TILE_BYTES, _EMPTY_TILE_ETAG
-
     # First request to ocean tile (z=2, x=0, y=0) populates empty coord cache
     res1 = client.get("/v1/tiles/hwsd_ph/2/0/0.mvt?horizon=D1")
     assert res1.status_code == 200
@@ -114,7 +123,7 @@ def test_vector_tile_empty_ocean_cross_layer_cache(
     tile_gen = app_obj.state.tile_generator  # type: ignore[union-attr]
 
     def _fail(*args: object, **kwargs: object) -> object:
-        raise AssertionError("Should not load layer cache or generate tile for empty coord")
+        raise AssertionError("Should not load layer cache or encode empty coord")
 
     monkeypatch.setattr(tile_gen, "load_layer_cache", _fail)
     monkeypatch.setattr(tile_gen, "generate_tile", _fail)

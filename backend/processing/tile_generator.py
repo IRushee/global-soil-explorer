@@ -17,9 +17,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-import mapbox_vector_tile  # type: ignore[import-untyped]
-import numpy as np  # type: ignore[import-not-found]
-import shapely  # type: ignore[import-untyped]
+import mapbox_vector_tile
+import numpy as np
+import shapely
 
 from backend.spatial.compressed_raster import BILZReader, parse_hdr_file
 

@@ -1525,7 +1525,7 @@ export const AppShell: React.FC = () => {
                   key={site.id}
                   type="button"
                   onClick={() => void selectCoordinateWithCommand(site.coordinate, site.zoom)}
-                  className="flex flex-col @[290px]:flex-row @[290px]:items-center justify-between gap-1 @[290px]:gap-2 p-2.5 rounded-xl bg-theme-card border border-theme-border hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-all cursor-pointer text-left group"
+                  className="flex flex-col @[290px]:flex-row @[290px]:items-center justify-between gap-1 @[290px]:gap-2 p-2.5 rounded-xl bg-theme-card border border-theme-border hover:border-teal-600/50 dark:hover:border-teal-400/50 transition-colors cursor-pointer text-left group"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-[12.5px] font-bold text-theme-text group-hover:text-teal-800 dark:group-hover:text-teal-300 leading-snug">
@@ -1734,7 +1734,7 @@ export const AppShell: React.FC = () => {
                 id="study-area-select"
                 value={activeStudyArea.id}
                 onChange={handleStudyAreaChange}
-                className="flex-1 min-w-0 bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1 rounded-lg text-theme-text text-[12.5px] font-medium outline-none transition-all cursor-pointer font-sans"
+                className="flex-1 min-w-0 bg-theme-btn-bg border border-theme-border hover:border-teal-500/30 px-2 py-1 rounded-lg text-theme-text text-[12.5px] font-medium outline-none transition-colors cursor-pointer font-sans"
               >
                 {studyAreaIds.map((areaId) => {
                   const area = studyAreaRegistry.get(areaId)
@@ -1846,7 +1846,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={depthUnits === 'cm'}
                     onClick={() => setDepthUnits('cm')}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       depthUnits === 'cm'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -1858,7 +1858,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={depthUnits === 'in'}
                     onClick={() => setDepthUnits('in')}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       depthUnits === 'in'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -1882,7 +1882,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={coordFormat === 'decimal'}
                     onClick={() => setCoordFormat('decimal')}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       coordFormat === 'decimal'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -1894,7 +1894,7 @@ export const AppShell: React.FC = () => {
                     type="button"
                     aria-pressed={coordFormat === 'dms'}
                     onClick={() => setCoordFormat('dms')}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       coordFormat === 'dms'
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -1920,7 +1920,7 @@ export const AppShell: React.FC = () => {
                     onClick={() => {
                       if (!basemapLabels) handleToggleBasemapLabels()
                     }}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       basemapLabels
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -1934,7 +1934,7 @@ export const AppShell: React.FC = () => {
                     onClick={() => {
                       if (basemapLabels) handleToggleBasemapLabels()
                     }}
-                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-all cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11.5px] font-semibold transition-colors cursor-pointer ${
                       !basemapLabels
                         ? 'bg-stone-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950'
                         : 'text-theme-text-muted hover:text-theme-text'
@@ -2307,7 +2307,7 @@ export const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => useGlobalStore.getState().setInfoPanelOpen(false)}
-                className="p-1 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-all duration-200 flex items-center justify-center"
+                className="p-1 rounded-lg text-stone-900 dark:text-slate-200 hover:bg-theme-btn-bg cursor-pointer transition-colors duration-200 flex items-center justify-center"
                 title="Collapse Scientific Panel"
                 aria-label="Collapse Scientific Panel"
                 aria-expanded={infoPanelOpen}
@@ -2383,7 +2383,7 @@ export const AppShell: React.FC = () => {
               aria-label="Explorer"
               aria-pressed={sidebarOpen && activeTab === 'data'}
               aria-expanded={sidebarOpen && activeTab === 'data'}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'data'
                   ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                   : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
@@ -2399,7 +2399,7 @@ export const AppShell: React.FC = () => {
               aria-label="Measure & Draw"
               aria-pressed={sidebarOpen && activeTab === 'measure'}
               aria-expanded={sidebarOpen && activeTab === 'measure'}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'measure'
                   ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                   : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
@@ -2415,7 +2415,7 @@ export const AppShell: React.FC = () => {
               aria-label="Soil Analysis"
               aria-pressed={sidebarOpen && activeTab === 'analyze'}
               aria-expanded={sidebarOpen && activeTab === 'analyze'}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'analyze'
                   ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                   : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
@@ -2431,7 +2431,7 @@ export const AppShell: React.FC = () => {
               aria-label="Import & API"
               aria-pressed={sidebarOpen && activeTab === 'import'}
               aria-expanded={sidebarOpen && activeTab === 'import'}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'import'
                   ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                   : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
@@ -2447,7 +2447,7 @@ export const AppShell: React.FC = () => {
               aria-label="Workspace"
               aria-pressed={sidebarOpen && activeTab === 'workspace'}
               aria-expanded={sidebarOpen && activeTab === 'workspace'}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'workspace'
                   ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                   : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
@@ -2466,7 +2466,7 @@ export const AppShell: React.FC = () => {
               aria-label="Settings"
               aria-pressed={sidebarOpen && activeTab === 'settings'}
               aria-expanded={sidebarOpen && activeTab === 'settings'}
-              className={`p-2 rounded-xl transition-all cursor-pointer flex items-center justify-center h-9 w-9 ${
+              className={`p-2 rounded-xl transition-colors cursor-pointer flex items-center justify-center h-9 w-9 ${
                 sidebarOpen && activeTab === 'settings'
                   ? 'bg-stone-900 text-white shadow-md border border-stone-900 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/35'
                   : 'text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent'
@@ -2485,7 +2485,7 @@ export const AppShell: React.FC = () => {
               }
               aria-label={nextThemeLabel}
               title={nextThemeLabel}
-              className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent transition-all cursor-pointer h-9 w-9 flex items-center justify-center"
+              className="p-2 rounded-xl text-theme-text-muted hover:text-theme-text hover:bg-theme-btn-bg border border-transparent transition-colors cursor-pointer h-9 w-9 flex items-center justify-center"
             >
               {theme === 'light' ? (
                 <Sun className="w-4.5 h-4.5 stroke-[2]" />
@@ -2574,7 +2574,7 @@ export const AppShell: React.FC = () => {
                       aria-label={`${bm.name} Basemap`}
                       onClick={() => handleSelectBasemap(bm.id)}
                       title={`${bm.name} (${bm.desc})`}
-                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-all text-left ${
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors text-left ${
                         isSelected
                           ? 'bg-stone-900 text-white border-stone-900 shadow-sm dark:bg-teal-500/20 dark:border-teal-400 dark:text-teal-200'
                           : 'border-transparent hover:bg-theme-btn-bg text-theme-text-sec hover:text-theme-text'
@@ -2700,7 +2700,7 @@ export const AppShell: React.FC = () => {
             }}
             aria-label="Open Scientific Profile Panel"
             aria-expanded={infoPanelOpen}
-            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-sm border border-r-0 border-theme-border hover:border-stone-800 text-stone-950 dark:text-teal-300 shadow-md transition-all cursor-pointer flex items-center justify-center h-12 w-9 pointer-events-auto select-none"
+            className="absolute top-1/2 -translate-y-1/2 right-0 z-20 p-2.5 rounded-l-xl bg-theme-panel backdrop-blur-sm border border-r-0 border-theme-border hover:border-stone-800 text-stone-950 dark:text-teal-300 shadow-md transition-colors cursor-pointer flex items-center justify-center h-12 w-9 pointer-events-auto select-none"
             title="Open Scientific Panel"
           >
             <ChevronLeft className="w-5 h-5 stroke-[2] dark:stroke-[1.75]" />

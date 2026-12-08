@@ -6,8 +6,6 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from backend.api.app import create_app
 from backend.domain.value_objects.coordinate import Coordinate
 from backend.domain.value_objects.study_area import (
@@ -16,10 +14,13 @@ from backend.domain.value_objects.study_area import (
     PolygonStudyArea,
 )
 from backend.spatial.compressed_raster import build_bilz_from_raster
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
+def client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[TestClient, None, None]:
     """Provide a FastAPI TestClient backed by a tiny self-contained .bilz + DB."""
     hdr_path = tmp_path / "test.hdr"
     hdr_path.write_text(

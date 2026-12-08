@@ -7,8 +7,6 @@ from pathlib import Path
 
 import mapbox_vector_tile  # type: ignore[import-untyped]
 import pytest
-from fastapi.testclient import TestClient
-
 from backend.api.app import create_app
 from backend.processing.tile_generator import (
     _EMPTY_TILE_BYTES,
@@ -23,6 +21,7 @@ from backend.processing.tile_generator import (
     _map_wrb,
 )
 from backend.spatial.compressed_raster import build_bilz_from_raster
+from fastapi.testclient import TestClient
 
 
 def _write_world_hdr(hdr_path: Path) -> None:

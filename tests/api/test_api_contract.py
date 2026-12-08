@@ -145,5 +145,5 @@ def test_api_contract_deprecation_duplication(client: TestClient) -> None:
     assert "properties" in layer_schema["properties"]
     prop_field = layer_schema["properties"]["properties"]
 
-    # In OpenAPI 3.1.0/Pydantic v2, deprecated fields are marked with a 'deprecated' attribute
+    # In OpenAPI 3.1.0/Pydantic v2, deprecated fields include 'deprecated' attribute
     assert prop_field.get("deprecated") is True or "deprecated" in prop_field

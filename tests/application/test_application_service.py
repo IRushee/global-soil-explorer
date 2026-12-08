@@ -144,9 +144,9 @@ def test_application_service_domain_reconstruction_failure() -> None:
     mock_lookup = MagicMock(spec=SpatialLookupService)
     mock_lookup.resolve.return_value = 42
 
-    # Construct invalid observation (e.g. empty profiles list, raising InvalidObservationError)
+    # Construct invalid observation (empty profiles -> InvalidObservationError)
     mock_obs = MagicMock(spec=SoilObservation)
-    mock_obs.profiles = ()  # Empty profiles causes InvalidObservationError on reconstruction
+    mock_obs.profiles = ()  # Empty profiles trigger InvalidObservationError
 
     mock_repo = MagicMock(spec=SoilObservationRepository)
     mock_repo.get_by_key.return_value = mock_obs
@@ -199,7 +199,7 @@ class TestHWSDIntegration:
         self.lookup_service.close()
 
     def test_integration_valid_land(self) -> None:
-        """Verify that a valid land coordinate returns a fully populated SoilObservation."""
+        """Verify that a valid land coordinate returns a populated SoilObservation."""
         coord = Coordinate(52.0, 10.0)  # Germany
         obs = self.app_service.get_soil_observation(coord)
 
@@ -248,7 +248,7 @@ class TestHWSDIntegration:
         assert has_technosols
 
     def test_integration_repeated_queries(self) -> None:
-        """Verify that repeated queries on the same coordinate yield identical results."""
+        """Verify repeated queries on the same coordinate yield identical results."""
         coord = Coordinate(52.0, 10.0)
 
         obs1 = self.app_service.get_soil_observation(coord)
