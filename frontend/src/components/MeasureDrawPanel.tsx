@@ -135,11 +135,12 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
             const Icon = m.Icon
             const active = mapToolMode === m.id
             return (
-              <button
+                <button
                 key={m.id}
                 type="button"
                 role="radio"
                 aria-checked={active}
+                title={m.hint}
                 onClick={() => handleSelectMode(m.id)}
                 className={`flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg border text-[11.5px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
                   active
@@ -153,10 +154,6 @@ export const MeasureDrawPanel: React.FC<MeasureDrawPanelProps> = React.memo(({ o
             )
           })}
         </div>
-
-        <p className="text-[11px] text-theme-text-muted leading-snug">
-          {DRAW_MODES.find((b) => b.id === mapToolMode)?.hint || 'Click vertices on the map canvas.'}
-        </p>
       </div>
 
       {/* Live Measurements Card */}

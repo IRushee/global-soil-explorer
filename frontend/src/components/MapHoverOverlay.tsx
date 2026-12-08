@@ -276,12 +276,9 @@ export const MapHoverOverlay: React.FC<MapHoverOverlayProps> = React.memo(({ map
           }}
           className="px-2.5 py-1.5 bg-theme-panel backdrop-blur-md border border-theme-border/80 rounded-xl shadow-premium text-[11px] font-sans text-theme-text flex flex-col gap-0.5 select-none"
         >
-          <div className="font-extrabold text-[9px] text-teal-800 dark:text-teal-300 uppercase tracking-wider">
-            Soil Property
-          </div>
-          <div className="font-bold text-theme-text-sec">{hoverProperties}</div>
+          <div className="font-bold text-theme-text">{hoverProperties}</div>
           {hoverSmuId !== null && (
-            <div className="text-[9px] text-theme-text-muted">SMU ID: {hoverSmuId}</div>
+            <div className="text-[9.5px] font-mono text-theme-text-muted">SMU {hoverSmuId}</div>
           )}
         </div>
       )}

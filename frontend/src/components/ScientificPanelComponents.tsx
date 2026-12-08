@@ -1127,9 +1127,8 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
 
         {weightedIntervals.length > 0 && (
           <div className="grid grid-cols-1 gap-1 px-2.5 py-2 rounded-xl bg-theme-btn-bg/45 border border-theme-border-sec text-[11px] tabular-nums">
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">
-              <span>Thickness-Weighted Intervals</span>
-              <span className="font-mono font-normal">Topsoil &amp; Root Zone</span>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-theme-text-muted">
+              Thickness-Weighted Intervals
             </div>
             {weightedIntervals.map((summary) => (
               <div
@@ -1173,8 +1172,8 @@ export const LayerList: React.FC<LayerListProps> = React.memo(({
             activeProfileIndex={activeProfileIndex}
           />
         ) : (
-          <div className="text-center py-5 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
-            Select a depth horizon above to inspect measurements.
+          <div className="text-center py-4 border border-dashed border-theme-border rounded-xl text-[12px] text-theme-text-muted italic bg-theme-panel/40 select-none">
+            Select a horizon above.
           </div>
         )}
       </div>

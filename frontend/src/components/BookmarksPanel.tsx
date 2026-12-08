@@ -188,8 +188,8 @@ export const BookmarksPanel: React.FC = React.memo(() => {
             ))}
           </ul>
         ) : (
-          <div className="text-theme-text-muted italic text-[13px] text-center p-2">
-            No bookmarks saved. Click a location on map to save it.
+          <div className="text-theme-text-muted italic text-[12.5px] text-center p-2">
+            No bookmarks saved.
           </div>
         )}
       </div>
@@ -253,8 +253,8 @@ export const BookmarksPanel: React.FC = React.memo(() => {
             })}
           </ul>
         ) : (
-          <div className="text-theme-text-muted italic text-[13px] text-center p-2">
-            No recent search history.
+          <div className="text-theme-text-muted italic text-[12.5px] text-center p-2">
+            No recent searches.
           </div>
         )}
       </div>

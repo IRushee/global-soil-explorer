@@ -1492,23 +1492,9 @@ export const AppShell: React.FC = () => {
                 HWSD v2.0
               </span>
             </div>
-            <p className="text-[12.5px] text-theme-text-muted">
-              Open-source Web GIS for querying FAO/IIASA Harmonized World Soil Database v2.0 profiles, depth horizons, and regional statistics.
+            <p className="text-[11.5px] font-mono text-theme-text-muted">
+              HWSD v2.0 · 30″ grid · 0–200 cm · WRB 2022 &amp; FAO-90
             </p>
-            <div className="grid grid-cols-1 @[270px]:grid-cols-3 gap-1.5 pt-1">
-              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
-                <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">~1 km</div>
-                <div className="text-[10px] text-theme-text-muted leading-tight">30 arc-sec</div>
-              </div>
-              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
-                <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">D1–D7</div>
-                <div className="text-[10px] text-theme-text-muted leading-tight">0–200 cm</div>
-              </div>
-              <div className="p-2 rounded-lg bg-theme-card border border-theme-border text-center min-w-0">
-                <div className="text-[12px] font-mono font-extrabold text-theme-text whitespace-nowrap">WRB 2022</div>
-                <div className="text-[10px] text-theme-text-muted leading-tight">&amp; FAO-90</div>
-              </div>
-            </div>
           </div>
 
           {/* One-Click Benchmark Soil Sites & Guided Tour */}
@@ -1549,49 +1535,6 @@ export const AppShell: React.FC = () => {
                   </span>
                 </button>
               ))}
-            </div>
-          </div>
-
-          {/* Concise Quick-Start Guide */}
-          <div className="flex flex-col gap-2">
-            <span className="text-[11px] font-bold text-theme-text-muted uppercase tracking-wider">
-              Quick Start
-            </span>
-
-            <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-600/30 dark:border-teal-500/30 font-bold font-mono text-[11px] shrink-0 mt-0.5">
-                1
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="font-semibold text-theme-text text-[12.5px]">Select Any Location</span>
-                <span className="text-[12px] text-theme-text-sec">
-                  Click the map or search places/coordinates in the top-left bar.
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-600/30 dark:border-teal-500/30 font-bold font-mono text-[11px] shrink-0 mt-0.5">
-                2
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="font-semibold text-theme-text text-[12.5px]">Inspect Horizons &amp; Glossary</span>
-                <span className="text-[12px] text-theme-text-sec">
-                  Switch D1–D7 layers, compare pinned sites, and click properties for definitions.
-                </span>
-              </div>
-            </div>
-
-            <div className="flex gap-2.5 items-start p-2.5 rounded-xl bg-theme-card border border-theme-border">
-              <div className="flex items-center justify-center w-5 h-5 rounded-full bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-600/30 dark:border-teal-500/30 font-bold font-mono text-[11px] shrink-0 mt-0.5">
-                3
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="font-semibold text-theme-text text-[12.5px]">Overlay Maps &amp; Zonal Stats</span>
-                <span className="text-[12px] text-theme-text-sec">
-                  Open <strong className="text-theme-text">Explorer</strong> on the left to toggle thematic soil tiles and compute regional statistics.
-                </span>
-              </div>
             </div>
           </div>
         </div>
@@ -1648,7 +1591,7 @@ export const AppShell: React.FC = () => {
               </span>
             </div>
             <p className="text-[12.5px] text-theme-text-sec leading-relaxed">
-              This coordinate falls outside terrestrial soil coverage in the <strong className="text-theme-text">HWSD v2.0</strong> mask (ocean/marine shelf, inland water body, permanent glacier/ice, sealed urban zone, or unmapped rock).
+              Outside mapped <strong className="text-theme-text">HWSD v2.0</strong> soil coverage (ocean, water, glacier, urban, or rock).
             </p>
             {historyCounts.undoCount > 0 && (
               <button
